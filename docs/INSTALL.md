@@ -1,140 +1,225 @@
-# Installer Affût
+# Installing Affût
 
-Ce document décrit l'installation à la main. La voie recommandée est de faire l'installation avec Claude Code sur le
-serveur, qui suit [INSTALL-AVEC-CLAUDE.md](INSTALL-AVEC-CLAUDE.md) et vous pose les questions dans l'ordre ; les étapes
-ci-dessous restent valables et vous servent à vérifier ce qui a été fait.
+This document describes a manual installation. The recommended way is to install with a coding agent (for example
+Claude Code) on the server, which follows [INSTALL-WITH-AN-AGENT.md](INSTALL-WITH-AN-AGENT.md) and asks you the
+questions in order; the steps below remain valid and let you check what was done.
 
-Une installation sert **un foyer** (une à quelques personnes qui cherchent ensemble). Elle comprend un serveur web,
-des commandes lancées à intervalles réguliers (collecte, tâches, enrichissement), deux bases SQLite et les données de
-référence de votre région.
+An installation serves **one household** (one to a few people searching together). It consists of a web server,
+commands run at regular intervals (collection, tasks, enrichment, criteria), two SQLite databases and the reference
+data of your region.
 
-Sommaire : prérequis · installation avec Docker · installation sans Docker · première connexion · tâches planifiées ·
-mise à jour et sauvegarde · dépannage.
+Contents: requirements · configuration first · installation with Docker · installation without Docker · reverse
+proxy · first sign-in · scheduled tasks · update and backup · troubleshooting.
 
-## 1. Prérequis
+## 1. Requirements
 
-- Un serveur Linux joignable depuis Internet (un petit VPS suffit pour le serveur web ; la construction des données
-  de région demande plus de mémoire et de disque, voir [REGION.md](REGION.md)).
-- Un nom de domaine (ou un sous-domaine) qui pointe vers ce serveur, et un certificat https. Caddy l'obtient seul ;
-  avec nginx, utilisez par exemple certbot. Affût refuse une `public_url` en http hors `localhost`.
-- Un compte chez au moins un fournisseur d'identité (Google, Microsoft, GitHub, GitLab, ou un serveur OIDC à vous),
-  pour y créer l'application de connexion : [SSO.md](SSO.md). Affût n'a pas de mot de passe local.
-- Avec Docker : Docker Engine et le greffon Compose 2.24 ou plus récent.
-- Sans Docker : Python 3.12 ou plus récent, [uv](https://docs.astral.sh/uv/), systemd, nginx ou Caddy.
-- Facultatif : Node.js 20 ou plus récent pour lancer les tests JavaScript.
+- A Linux server reachable from the Internet (a small VPS is enough for the web server; building the region data
+  needs more memory and disk, see [REGION.md](REGION.md)).
+- A domain name (or a subdomain) pointing to this server, and an https certificate. Caddy obtains one by itself; with
+  nginx, use for example certbot. Affût refuses an http `public_url` outside `localhost`.
+- An account with at least one identity provider (Google, Microsoft, GitHub, GitLab, or an OIDC server of your own),
+  to create the sign-in application there: [SSO.md](SSO.md). Affût has no local password.
+- With Docker: Docker Engine and the Compose plugin 2.24 or newer.
+- Without Docker: Python 3.12 or newer, [uv](https://docs.astral.sh/uv/), systemd, nginx or Caddy.
+- Optional: Node.js 20 or newer to run the JavaScript tests.
+- Optional: a language model. **Affût works fully without any model**; with one, it also completes the listing
+  sheets and evaluates the criteria that read text or photos (section 2.4).
 
-## 2. Configuration commune
+## 2. Configuration first
 
-Deux fichiers, quelle que soit la méthode :
-
-| Fichier | Contenu | Modèle |
-|---|---|---|
-| `affut.toml` | Le déploiement : URL publique, fournisseurs SSO, région, sources, chemins. Aucun secret. | [`affut.example.toml`](../affut.example.toml) |
-| fichier d'environnement | Les secrets : secrets clients SSO, jetons, mots de passe. Mode 0600. | [`deploy/affut.env.example`](../deploy/affut.env.example) |
-
-Toutes les clés sont décrites dans [CONFIGURATION.md](CONFIGURATION.md). Le minimum à changer dans la copie de
-`affut.example.toml` :
-
-1. `[server] public_url` : l'adresse que vous taperez dans le navigateur, avec le `/` final
-   (`https://affut.example.org/`, ou `https://example.org/affut/` derrière un préfixe).
-2. `[server] trusted_proxies` : l'adresse du reverse proxy vu par Affût (`127.0.0.1` sans Docker ; `172.30.57.1`
-   avec le `compose.yaml` fourni et un proxy installé sur l'hôte).
-3. `[auth.providers.<clé>]` : au moins un fournisseur, avec son `client_id` ([SSO.md](SSO.md)). Son secret va dans le
-   fichier d'environnement : `AFFUT_AUTH_<CLÉ>_CLIENT_SECRET`.
-4. `[sources] enabled` : les sources que vous avez le droit d'utiliser ([SOURCES.md](SOURCES.md)). Commencez par
-   `["captures"]` ou une liste vide si vous hésitez.
-5. Facultatif : la section `[household]` (graine du foyer : zone, budget, destinations), copiée en base au premier
-   démarrage. Sans elle, le propriétaire renseigne ces réglages dans la page Réglages.
-
-Vérifiez le fichier avant de démarrer quoi que ce soit :
+Write and check the configuration **before** installing any service. Each answer is written at once and checked;
+`python -m appart setup status` tells you at any time where you stand (read-only; exit code 0 when nothing is
+missing, 1 otherwise, 2 when `affut.toml` is invalid; `--json` for a stable output, `--online` to also test the
+mailbox and the running server).
 
 ```sh
-cd app && uv run python -m appart --config ../affut.toml config check   # « ok: … » ou la liste des erreurs
-cd app && uv run python -m appart --config ../affut.toml config show    # configuration résolue, secrets masqués
+cd app && uv run python -m appart --config ../affut.toml setup status
 ```
 
-Le serveur web refuse de démarrer sur une configuration invalide.
+The order, the one `setup status` follows:
 
-## 3. Installation avec Docker
+1. Public URL of the instance.
+2. Sign-in provider (SSO).
+3. Mailbox for the alerts (optional, renting only).
+4. Rent or buy, zone, budget, destinations (the seed `[household]`).
+5. Model (yes or no, which backend) and "which criteria matter to you?".
+6. Region data.
+7. Start, bootstrap of the owner, scheduled tasks.
 
-Les fichiers sont dans [`deploy/`](../deploy) : `Dockerfile` (image multi-étapes, utilisateur non root `affut`,
-dépendances installées par uv depuis les `uv.lock`), `compose.yaml` (service `web` et service `scheduler`),
-`entrypoint.sh`, `scheduler.py`.
+Two files, whatever the method:
+
+| File | Content | Template |
+|---|---|---|
+| `affut.toml` | The deployment: public URL, SSO providers, region, sources, paths, model. No secret. | [`affut.example.toml`](../affut.example.toml) |
+| environment file | The secrets: SSO client secrets, tokens, IMAP credentials, API key. Mode 0600. | [`deploy/affut.env.example`](../deploy/affut.env.example) |
+
+Every key is described in [CONFIGURATION.md](CONFIGURATION.md). A variable of the environment always overrides the
+same setting in `affut.toml`.
+
+### 2.1 URL and sign-in
+
+1. `[server] public_url`: the address you will type in the browser, with the final `/`
+   (`https://affut.example.org/`, or `https://example.org/affut/` behind a prefix).
+2. `[server] trusted_proxies`: the address of the reverse proxy as seen by Affût (`127.0.0.1` without Docker;
+   `172.30.57.1` with the provided `compose.yaml` and a proxy installed on the host).
+3. `[auth.providers.<key>]`: at least one provider, with its `client_id` ([SSO.md](SSO.md)). Its secret goes in the
+   environment file: `AFFUT_AUTH_<KEY>_CLIENT_SECRET`.
+
+### 2.2 Sources and the alert mailbox
+
+`[sources] enabled`: the sources you are allowed to use ([SOURCES.md](SOURCES.md)). Start with `["captures"]` or an
+empty list if in doubt.
+
+The `mail` source reads the e-mail alerts that listing sites send to a mailbox **dedicated** to them (create one,
+with IMAP enabled). Its server goes in `[sources.mail]` (`host`, `port`, `folders`, `sites`, `authserv_id`); its
+credentials go only in the environment file:
 
 ```sh
-git clone <adresse du dépôt> affut && cd affut
-cp affut.example.toml deploy/affut.toml          # puis éditez-le (section 2)
-cp deploy/affut.env.example deploy/affut.env     # puis remplissez les secrets
+AFFUT_IMAP_USER=alerts@example.org
+AFFUT_IMAP_PASSWORD=…        # typed by you, never by an agent
+```
+
+The former `[sources.mail] env_file` (a `KEY=value` file with `IMAP_USER`, `IMAP_PASSWORD`) is deprecated: still read,
+with a warning; the variables take precedence. Then check the mailbox, read-only:
+
+```sh
+cd app && uv run python -m appart --config ../affut.toml mail check
+```
+
+It prints the messages per folder, the id seen in `Authentication-Results` (to copy into `authserv_id`), the type of
+the latest messages and, per configured site, how many alerts it recognises. It writes nothing and exits with code 1
+when the connection fails. A message of type `verification` is an alert to confirm: open its link yourself from your
+mailbox. When buying, the `mail` source is not used (renting only).
+
+### 2.3 The household
+
+Optional: the section `[household]` (seed of the household: rent or buy, zone, budget, destinations), copied into the
+database on the first start. Without it, the owner enters these settings in the Réglages page. See
+[PERSONNALISER.md](PERSONNALISER.md).
+
+### 2.4 The model (optional)
+
+`[enrich] enabled = false` is a complete installation: collection, scores, filters, maps and every criterion that
+reads facts (`field`, `keyword`, `poi`) work. With `enabled = true`, choose one of three backends:
+
+| `backend` | What it calls | Settings and secret |
+|---|---|---|
+| `cli` | The `claude` command-line tool, without interface, installed on the server (not in the Docker image). | `claude_bin`, `model` (default `sonnet`). |
+| `api` | The Anthropic API. | `model` (full id, required); `ANTHROPIC_API_KEY` in the environment. |
+| `openai` | Any OpenAI-compatible chat-completions endpoint (a hosted service or a local server). | `base_url`, `model`; the key in the variable named by `api_key_env` (default `OPENAI_API_KEY`). |
+
+The cost of model calls is yours; the calls are capped per run and per day ([PERSONNALISER.md](PERSONNALISER.md),
+"Cost, cache and budget").
+
+### 2.5 Your criteria
+
+Ask yourself which criteria matter to you. Most are a setting of each member in the page (weights, cuts, likes); a
+sentence becomes a criterion created in the page; anything else is a criterion written on the server, as a folder
+`<criteria_dir>/<slug>/criterion.toml` ([PERSONNALISER.md](PERSONNALISER.md)). `criteria_dir` is
+`[paths] criteria_dir` (variable `AFFUT_CRITERIA_DIR`), by default `criteria/` next to `affut.toml`. It is ignored by
+git and never committed; it must not be under `var_dir`. Check it with:
+
+```sh
+cd app && uv run python -m appart --config ../affut.toml criteria check
+```
+
+### 2.6 Check the file
+
+Check the file before starting anything:
+
+```sh
+cd app && uv run python -m appart --config ../affut.toml config check   # "ok: …" or the list of errors
+cd app && uv run python -m appart --config ../affut.toml config show    # resolved configuration, secrets masked
+```
+
+The web server refuses to start on an invalid configuration.
+
+## 3. Installation with Docker
+
+The files are in [`deploy/`](../deploy): `Dockerfile` (multi-stage image, non-root user `affut`, dependencies
+installed by uv from the `uv.lock` files), `compose.yaml` (service `web` and service `scheduler`), `entrypoint.sh`,
+`scheduler.py`.
+
+```sh
+git clone <repository address> affut && cd affut
+cp affut.example.toml deploy/affut.toml          # then edit it (section 2)
+cp deploy/affut.env.example deploy/affut.env     # then fill in the secrets
 chmod 600 deploy/affut.env
+mkdir -p deploy/criteria                         # your criteria written on the server (ignored by git)
 docker compose -f deploy/compose.yaml run --rm --no-deps web appart config check
 docker compose -f deploy/compose.yaml up -d --build
 ```
 
-`deploy/affut.toml` et `deploy/affut.env` sont ignorés par git. Dans le conteneur, `affut.toml` est monté en
-`/srv/affut/affut.toml` : les chemins relatifs de l'exemple (`./var`, `./data`, `./routing/data`) tombent dans les
-trois volumes nommés `affut-var`, `affut-data` et `affut-routing`. Gardez-les relatifs.
+`deploy/affut.toml`, `deploy/affut.env` and `deploy/criteria/` are ignored by git. In the container, `affut.toml` is
+mounted as `/srv/affut/affut.toml`: the relative paths of the example (`./var`, `./data`, `./routing/data`) land in
+the three named volumes `affut-var`, `affut-data` and `affut-routing`. Keep them relative. `deploy/criteria/` is
+mounted read-only as `/srv/affut/criteria` (the default `criteria_dir`), in the `scheduler` service only: the web
+server never sees the code of your criteria.
 
-Ce que fait `compose.yaml` :
+What `compose.yaml` does:
 
-- `web` écoute sur `127.0.0.1:8767` de l'hôte seulement. Mettez un reverse proxy en https devant
+- `web` listens on `127.0.0.1:8767` of the host only. Put an https reverse proxy in front
   ([section 5](#5-reverse-proxy)).
-- `scheduler` partage le réseau de `web` : les commandes joignent le serveur à `http://127.0.0.1:8767` (la valeur par
-  défaut de `server.internal_url`) avec le jeton de service. Il lance les commandes périodiques une à une selon
-  `AFFUT_SCHEDULE` (par défaut `jobs=5m collect=3h enrich=1h duel-reasons=6h answer-notes=6h criteria=1h`) et garde
-  l'heure du dernier lancement dans `var/scheduler.json`.
-- Les conteneurs tournent en lecture seule, sans privilège, avec `restart: unless-stopped`.
+- `scheduler` shares the network of `web`: the commands reach the server at `http://127.0.0.1:8767` (the default of
+  `server.internal_url`) with the service token. It runs the periodic commands one at a time following
+  `AFFUT_SCHEDULE` (by default `jobs=5m collect=3h enrich=1h duel-reasons=6h answer-notes=6h criteria=1h`) and keeps
+  the time of the last run in `var/scheduler.json`.
+- The containers run read-only, unprivileged, with `restart: unless-stopped`.
 
-Le moteur de routage local (Valhalla, plusieurs centaines de Mo) n'est pas dans l'image par défaut. Pour l'inclure :
+The local routing engine (Valhalla, several hundred MB) is not in the default image. To include it:
 
 ```sh
 AFFUT_WITH_ROUTING=1 docker compose -f deploy/compose.yaml build
 ```
 
-Sans lui, les temps en voiture et à vélo sont des estimations à vol d'oiseau (`[routing] enabled = false`).
+Without it, car and bike times are straight-line estimates (`[routing] enabled = false`).
 
-Lancer une commande à la main :
+Running a command by hand:
 
 ```sh
+docker compose -f deploy/compose.yaml exec scheduler /opt/affut/deploy/entrypoint.sh appart setup status
 docker compose -f deploy/compose.yaml exec scheduler /opt/affut/deploy/entrypoint.sh appart status
 docker compose -f deploy/compose.yaml exec scheduler /opt/affut/deploy/entrypoint.sh appart region build
 ```
 
-L'enrichissement par l'outil en ligne de commande `claude` (`[enrich] backend = "cli"`) n'est pas disponible dans
-l'image : utilisez `backend = "api"` avec `ANTHROPIC_API_KEY`, ou laissez `[enrich] enabled = false`.
+The `cli` backend (the `claude` command-line tool) is not available in the image: use `backend = "api"` or
+`backend = "openai"`, or keep `[enrich] enabled = false`.
 
-## 4. Installation sans Docker (systemd)
+## 4. Installation without Docker (systemd)
 
-Les unités d'exemple sont dans [`deploy/systemd/`](../deploy/systemd). Elles supposent le code dans `/opt/affut`,
-un utilisateur système `affut`, la configuration dans `/etc/affut/` et les données dans `/var/lib/affut/`.
+The example units are in [`deploy/systemd/`](../deploy/systemd). They assume the code in `/opt/affut`, a system user
+`affut`, the configuration in `/etc/affut/` and the data in `/var/lib/affut/`.
 
 ```sh
 sudo useradd --system --home-dir /var/lib/affut --shell /usr/sbin/nologin affut
-sudo git clone <adresse du dépôt> /opt/affut
+sudo git clone <repository address> /opt/affut
 cd /opt/affut
 sudo uv sync --project app --frozen --no-dev --group build
 sudo uv sync --project web --frozen --no-dev
-sudo python3 extension/build.py                  # le .zip de l'extension servi par la page ext/
+sudo python3 extension/build.py                  # the extension .zip served by the page ext/
 sudo install -d -o affut -g affut -m 0750 /var/lib/affut /var/lib/affut/var /var/lib/affut/data /var/lib/affut/routing
 sudo install -d -m 0755 /etc/affut
+sudo install -d -o root -g affut -m 0750 /etc/affut/criteria   # criteria written on the server, read-only for affut
 sudo cp affut.example.toml /etc/affut/affut.toml
 sudo install -m 0640 -g affut deploy/affut.env.example /etc/affut/affut.env
 ```
 
-Dans `/etc/affut/affut.toml`, donnez des chemins **absolus** (un chemin relatif part du dossier du fichier, ici
-`/etc/affut`, qui n'est pas inscriptible par le service) :
+In `/etc/affut/affut.toml`, give **absolute** paths (a relative path starts from the folder of the file, here
+`/etc/affut`, which the service cannot write):
 
 ```toml
 [paths]
 var_dir = "/var/lib/affut/var"
 data_dir = "/var/lib/affut/data"
 routing_dir = "/var/lib/affut/routing"
+criteria_dir = "/etc/affut/criteria"        # the default; files root:affut, mode 640
 ```
 
-Le serveur web et les commandes lisent les fichiers de référence de la région dans `paths.data_dir`. Le barème des
-plafonds de loyer est livré avec le code (pack `fr`, `packs/fr/rent_caps.json`) ; ajoutez les communes de votre zone
-et leur zone Pinel dans `<data_dir>/rent_caps.json` (voir [CONFIGURATION.md](CONFIGURATION.md)).
+The web server and the commands read the reference files of the region in `paths.data_dir`. The table of rent caps
+ships with the code (pack `fr`, `packs/fr/rent_caps.json`); add the towns of your zone and their Pinel zone in
+`<data_dir>/rent_caps.json` (see [CONFIGURATION.md](CONFIGURATION.md)).
 
-Puis vérifiez et installez les services (commandes root : relisez-les avant) :
+Then check and install the services (root commands: read them first):
 
 ```sh
 sudo -u affut env AFFUT_CONFIG=/etc/affut/affut.toml /opt/affut/app/.venv/bin/python -m appart --config /etc/affut/affut.toml config check
@@ -142,106 +227,111 @@ sudo cp deploy/systemd/affut-web.service deploy/systemd/affut@.service deploy/sy
 sudo systemctl daemon-reload
 sudo systemctl enable --now affut-web.service
 sudo systemctl enable --now affut-jobs.timer affut-collect.timer
-# facultatif, seulement avec [enrich] enabled = true :
+# optional, only with [enrich] enabled = true:
 sudo systemctl enable --now affut-enrich.timer affut-duel-reasons.timer affut-answer-notes.timer
-# critères personnalisés (les méthodes sans modèle tournent même avec [enrich] enabled = false) :
+# household criteria (those without a model run even with [enrich] enabled = false):
 sudo systemctl enable --now affut-criteria.timer
 ```
 
-`affut@.service` lance une commande de `app/` (`affut@collect.service` lance `python -m appart collect`). Si vous
-changez `[server] port`, reportez-le sur la ligne `ExecStart` de `affut-web.service`. `trusted_proxies` n'a pas à y
-être répété : uvicorn est lancé avec `--no-proxy-headers` et c'est le serveur qui lit `X-Forwarded-For`, seulement
-quand la connexion vient d'une adresse de cette liste.
+`affut@.service` runs a command of `app/` (`affut@collect.service` runs `python -m appart collect`). If you change
+`[server] port`, carry it over to the `ExecStart` line of `affut-web.service`. `trusted_proxies` need not be repeated
+there: uvicorn is started with `--no-proxy-headers` and the server itself reads `X-Forwarded-For`, only when the
+connection comes from an address of that list.
 
-Moteur de routage (facultatif) : voir [REGION.md](REGION.md) et `routing/README.md`.
+Routing engine (optional): see [REGION.md](REGION.md) and `routing/README.md`.
 
 ## 5. Reverse proxy
 
-- nginx : [`deploy/nginx/affut.conf`](../deploy/nginx/affut.conf). Deux variantes : à la racine d'un nom
-  (`https://affut.example.org/`) ou sous un préfixe (`https://example.org/affut/`). Limite de débit sur `auth/`,
-  en-têtes `X-Forwarded-*`, taille des requêtes portée à 4 Mo pour les captures.
-- Caddy : [`deploy/caddy/Caddyfile`](../deploy/caddy/Caddyfile). Certificat automatique. La limite de débit demande un
-  module tiers (indiqué dans le fichier) ; le serveur limite lui-même les essais sur `auth/*`.
+- nginx: [`deploy/nginx/affut.conf`](../deploy/nginx/affut.conf). Two variants: at the root of a name
+  (`https://affut.example.org/`) or under a prefix (`https://example.org/affut/`). Rate limit on `auth/`,
+  `X-Forwarded-*` headers, request size raised to 4 MB for captures.
+- Caddy: [`deploy/caddy/Caddyfile`](../deploy/caddy/Caddyfile). Automatic certificate. The rate limit needs a
+  third-party module (noted in the file); the server itself limits attempts on `auth/*`.
 
-Dans les deux cas, le serveur reste monté à la racine et le proxy retire le préfixe. Les URL absolues (retour SSO,
-liens d'invitation) viennent uniquement de `public_url` : la valeur de `public_url` et l'adresse réelle doivent
-correspondre exactement, préfixe compris.
+In both cases the server stays mounted at the root and the proxy strips the prefix. Absolute URLs (SSO return,
+invitation links) come only from `public_url`: the value of `public_url` and the real address must match exactly,
+prefix included.
 
-## 6. Première connexion : amorçage du propriétaire
+## 6. First sign-in: bootstrap of the owner
 
-Au premier démarrage, s'il n'existe aucun propriétaire ayant déjà ouvert une session par SSO et qu'au moins un
-fournisseur est déclaré dans `[auth.providers]`, le serveur écrit **une fois** dans son journal un lien d'amorçage,
-valable 24 heures (`[auth] bootstrap_ttl_hours`) et à usage unique. Tant que ce lien reste valable, un redémarrage
-n'en écrit pas d'autre ; s'il a expiré sans servir, le démarrage suivant en écrit un nouveau :
+On the first start, if no owner has ever opened a session by SSO and at least one provider is declared in
+`[auth.providers]`, the server writes **once** in its log a bootstrap link, valid 24 hours
+(`[auth] bootstrap_ttl_hours`) and single-use. While that link is valid, a restart writes no other; if it expired
+unused, the next start writes a new one:
 
 ```
 Affût : aucun propriétaire. Ouvrez https://affut.example.org/auth/bootstrap#t=afi_… (valable 24 h, usage unique)
 ```
 
-Pour le retrouver :
+To find it:
 
 ```sh
 docker compose -f deploy/compose.yaml logs web | grep auth/bootstrap     # Docker
 journalctl -u affut-web.service | grep auth/bootstrap                     # systemd
 ```
 
-Ouvrez ce lien, choisissez votre fournisseur et connectez-vous : vous devenez propriétaire du foyer. Sur une
-installation migrée, la page propose aussi de reprendre un membre existant qui n'a pas encore de compte (`p1`,
-`p2`) au lieu d'en créer un nouveau. Ensuite :
+Open this link, choose your provider and sign in: you become the owner of the household. On a migrated
+installation, the page also offers to take over an existing member that has no account yet (`p1`, `p2`) instead of
+creating a new one. Then:
 
-1. Page Réglages : nom du foyer, destinations, zone de recherche, budget, critères (si vous n'avez pas mis de graine
-   `[household]`).
-2. Invitez les autres membres (Réglages, Membres : un lien d'invitation par personne, à usage unique, valable 72 h
-   par défaut, `[auth] invitation_ttl_hours`). Rôles : `member` (écrit), `viewer` (lecture seule). Une invitation
-   peut être réservée à une adresse e-mail : elle ne vaut alors que si le fournisseur déclare cette adresse
-   vérifiée.
-3. Construisez les données de la région : [REGION.md](REGION.md).
-4. Pour l'extension, chaque membre de rôle `member` ou propriétaire crée son jeton d'API (un `viewer` n'en a pas) :
+1. Réglages page: household name, destinations, search zone, budget, criteria (if you put no `[household]` seed).
+2. Invite the other members (Réglages, Membres: one invitation link per person, single-use, valid 72 h by default,
+   `[auth] invitation_ttl_hours`). Roles: `member` (writes), `viewer` (read-only). An invitation can be reserved to
+   an e-mail address: it then works only if the provider declares that address verified.
+3. Build the region data: [REGION.md](REGION.md).
+4. For the extension, each member of role `member` or owner creates their API token (a `viewer` has none):
    [EXTENSION.md](EXTENSION.md).
 
-Lien perdu ou expiré, ou propriétaire qui a perdu son accès : la commande suivante révoque les liens d'amorçage en
-cours et en imprime un nouveau (elle s'arrête en erreur si aucun fournisseur n'est déclaré).
+`setup status` should now report every line as done.
+
+Lost or expired link, or an owner who lost their access: the following command revokes the pending bootstrap links
+and prints a new one (it stops with an error if no provider is declared).
 
 ```sh
 docker compose -f deploy/compose.yaml exec web /opt/affut/deploy/entrypoint.sh dash auth bootstrap-token   # Docker
 sudo -u affut env AFFUT_CONFIG=/etc/affut/affut.toml sh -c 'cd /opt/affut/web && .venv/bin/python -m dash.auth bootstrap-token'
 ```
 
-## 7. Tâches planifiées
+## 7. Scheduled tasks
 
-| Commande | Rythme proposé | Rôle |
+| Command | Suggested pace | Role |
 |---|---|---|
-| `jobs` | 5 min | Recalculs demandés par un changement de réglage (zone, destination). |
-| `collect` | 3 h | Collecte des sources de `[sources] enabled`, historique, retraits, features, doublons. |
-| `enrich` | 1 h | Complément des fiches par un modèle ; ne fait rien tant que `[enrich] enabled = false`. |
-| `duel-reasons`, `answer-notes` | 6 h | Lecture par le modèle des textes libres saisis dans la page ; idem. En achat : arrêt propre, « location seulement ». |
-| `criteria` | 1 h | Critères personnalisés ([PERSONNALISER.md](PERSONNALISER.md)) : méthodes sans modèle, puis au plus `[advanced.criteria] per_run_cap` appels au modèle (20) ; la part modèle ne fait rien tant que `[enrich] enabled = false`. |
+| `jobs` | 5 min | Recomputations requested by a settings change (zone, destination, criterion). |
+| `collect` | 3 h | Collection from the sources of `[sources] enabled`, history, removals, features, duplicates. |
+| `enrich` | 1 h | Completion of the listing sheets by a model; does nothing while `[enrich] enabled = false`. |
+| `duel-reasons`, `answer-notes` | 6 h | The model reads the free texts typed in the page; same. When buying: clean stop, « location seulement ». |
+| `criteria` | 1 h | Household criteria ([PERSONNALISER.md](PERSONNALISER.md)): reads `criteria_dir`, runs the analyzers without a model, then the model calls within the budget of `[advanced.criteria]` (`per_run_cap`, `photo_per_run_cap`, `calls_per_day`); the model part does nothing while `[enrich] enabled = false`. |
 
-Docker : service `scheduler` (variable `AFFUT_SCHEDULE`). systemd : les minuteries `affut-*.timer`. Un rythme de
-collecte plus serré multiplie les requêtes vers les sites : restez sobre ([SOURCES.md](SOURCES.md)).
+Docker: the `scheduler` service (variable `AFFUT_SCHEDULE`). systemd: the timers `affut-*.timer`. A tighter collection
+pace multiplies requests to the sites: stay sober ([SOURCES.md](SOURCES.md)).
 
-## 8. Mise à jour et sauvegarde
+## 8. Update and backup
 
-À sauvegarder : `var/dashboard.db` (membres, réglages, notes, statuts : **non reconstructible**), `affut.toml`, le
-fichier de secrets, `var/captures/`. `var/appart.db` et les données de région se reconstruisent.
+To back up: `var/dashboard.db` (members, settings, scores, statuses: **cannot be rebuilt**), `affut.toml`, the
+secrets file, `criteria_dir` and `criteria-wishlist.md` (your criteria and the list of requests: they exist nowhere
+else), `var/captures/`. `var/appart.db` and the region data can be rebuilt (the cache of model answers it holds only
+costs calls again).
 
-Copie cohérente d'une base SQLite en service :
+Consistent copy of a SQLite database in service:
 
 ```sh
-sqlite3 /var/lib/affut/var/dashboard.db ".backup '/sauvegardes/dashboard-$(date +%F).db'"
+sqlite3 /var/lib/affut/var/dashboard.db ".backup '/backups/dashboard-$(date +%F).db'"
 ```
 
-Mise à jour : `git pull`, puis `docker compose -f deploy/compose.yaml up -d --build`, ou sans Docker
-`uv sync` des deux projets et `systemctl restart affut-web.service`. Les migrations de base sont additives et se font
-au démarrage.
+Update: `git pull`, then `docker compose -f deploy/compose.yaml up -d --build`, or without Docker `uv sync` of both
+projects and `systemctl restart affut-web.service`. Database migrations are additive and run at start-up. Your
+`criteria_dir` is outside the code: an update never touches it; run `criteria check` after an update.
 
-## 9. Dépannage
+## 9. Troubleshooting
 
-| Symptôme | Piste |
+| Symptom | Lead |
 |---|---|
-| Le serveur ne démarre pas | `appart config check` : chaque erreur donne le chemin de la clé fautive. |
-| « redirect_uri mismatch » chez le fournisseur | L'URL de retour déclarée doit être exactement `<public_url>auth/callback/<clé>` ([SSO.md](SSO.md)). |
-| Connexion refusée, page 403 « pas invité » | Aucun compte n'est créé sans invitation : passez par le lien d'amorçage ou d'invitation. |
-| Requêtes modifiantes refusées (`bad_origin`) | `public_url` ne correspond pas à l'adresse du navigateur (schéma, nom, port, préfixe). |
-| Les tâches reçoivent 401 | Le jeton de service diffère entre le web et les commandes : même `AFFUT_SERVICE_TOKEN`, ou même `var_dir`. |
-| Carte vide, pas de temps de trajet | Données de région absentes : [REGION.md](REGION.md). |
+| Where am I? | `appart setup status`: one line per step, with what is missing. |
+| The server does not start | `appart config check`: each error gives the path of the faulty key. |
+| "redirect_uri mismatch" at the provider | The declared return URL must be exactly `<public_url>auth/callback/<key>` ([SSO.md](SSO.md)). |
+| Sign-in refused, page 403 « pas invité » | No account is created without an invitation: go through the bootstrap or invitation link. |
+| Changing requests refused (`bad_origin`) | `public_url` does not match the browser address (scheme, name, port, prefix). |
+| The tasks get 401 | The service token differs between the web and the commands: same `AFFUT_SERVICE_TOKEN`, or same `var_dir`. |
+| Empty map, no travel time | Region data missing: [REGION.md](REGION.md). |
+| No mail alert collected | `appart mail check`: connection, folders, alerts recognised per site. |
+| A criterion of `criteria_dir` is not shown | `appart criteria check <slug>`: schema, module, permissions (a file writable by the group is refused). |

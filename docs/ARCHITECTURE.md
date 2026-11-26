@@ -695,7 +695,7 @@ tout le foyer : chaque écriture (réglages ou destination) l'augmente de 1. Arc
 
 Les couches 1 à 4 sont fusionnées en profondeur, dans cet ordre, par `appart.config.load_config()`. L'objet rendu
 garde `Config.raw` avec les **mêmes sections qu'aujourd'hui** (`dedup`, `transit`, `journeys`, `energy`,
-`surface_eff`…) : le code qui lit `cfg.raw["dedup"]` ne change pas. Une section d'`affut.toml` nommée
+`surface_eff`…; `surface_eff` removed in lot K (see ARCHITECTURE-K §12.1)) : le code qui lit `cfg.raw["dedup"]` ne change pas. Une section d'`affut.toml` nommée
 `[advanced.<section>]` surcharge la section de même nom des couches 1 à 3.
 
 `affut.toml` est cherché dans : `AFFUT_CONFIG`, puis `./affut.toml`, puis `/etc/affut/affut.toml`. Il est validé par
@@ -810,7 +810,7 @@ Correspondance depuis l'actuel `app/config.toml` :
 | `[journeys]` autres clés, `[transit]` autres clés | `defaults.toml` |
 | `[transit] coverage_iso_file`, `coverage_iso_minutes` | dérivés de `search.zone` du foyer |
 | `[energy*]` | `packs/fr/pack.toml` |
-| `[surface_eff] needed_bedrooms` | critère `office` : 2 s'il est actif, 1 sinon (§7) ; les autres clés dans `defaults.toml` |
+| `[surface_eff] needed_bedrooms` | critère `office` : 2 s'il est actif, 1 sinon (§7) ; les autres clés dans `defaults.toml`. Section and criterion removed in lot K (see ARCHITECTURE-K §12.1). |
 | `[dashboard] url` | `server.internal_url` |
 | `[captures] dir`, `dashboard_db` | `[paths]` |
 | `[dedup]`, `[http]`, `[removal]`, `[recheck]`, `[context]`, `[duel_reasons]`, `[routing]` (hors `enabled`) | `defaults.toml`, inchangés |
@@ -871,6 +871,10 @@ actuelle ; les défauts d'une installation neuve sont indiqués après.
   "setup": { "done": true, "done_at": "2026-11-25T20:00:00Z" }
 }
 ```
+
+> Note: the criteria `office`, `pets`, `layout`, `summer` and `aesthetic` in this example were removed in lot K (see
+> ARCHITECTURE-K §12.1); stored keys such as `weights.layout` are ignored. Household tastes are now household
+> criteria (`x_<slug>`, see [PERSONNALISER.md](PERSONNALISER.md)).
 
 - `search.zone.kind` : `isochrone` (`destination`, `minutes`) | `departments` (`codes`) | `communes` (`insee`) |
   `radius` (`lat`, `lon`, `km`). Le fichier `communes_scope.json` en est dérivé par le job `scope-build`.
@@ -1084,6 +1088,9 @@ dans `GET api/household`, et lu directement par les tests Node. Une entrée :
   "requires": ["enrich"], "features": ["home.outdoor.cat_safe"], "prompt": "pets" }
 ```
 
+> Note: the entry `pets` shown here was removed in lot K (see ARCHITECTURE-K §12.1); the fields of an entry are
+> unchanged.
+
 | Champ | Sens |
 |---|---|
 | `id` | Stable, `[a-z][a-z0-9_]*`, jamais préfixé par `d_`. |
@@ -1134,6 +1141,10 @@ restent calculées.
 | `energy_cost` | optional | `fr` | part énergie de `cost` (DPE, tarifs). Inactif : coût = loyer + charges. |
 | `rent_cap` | optional | `fr` | `weights.capped` ; `plafonds.py` ; ligne `capped` |
 | `employer_reserved` | optional | `fr` | coupures `employer`, `employer_probable` ; `employer.py` ; paramètre `eligible` |
+
+> Note: `layout`, `summer`, `aesthetic`, `office` and `pets` were removed in lot K, and the floor like `tiles` with
+> them (see ARCHITECTURE-K §12.1); the registry has 12 entries, `supermarket` and `pharmacy` became `optional`, and
+> `safety` requires the `fr` pack.
 
 `employer_reserved.eligible = true` laisse l'étiquette affichée et coupe les deux coupures. `CRITERIA` de
 `web/dash/app.py` (liste figée pour `duel-reasons`) est remplacée par les `weight_key` du registre résolu.
