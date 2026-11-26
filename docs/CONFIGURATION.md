@@ -121,6 +121,12 @@ The table below is generated from the schema and the defaults of the code
 | `routing.enabled` | boolean | `true` |  | False: straight-line estimate. |
 | **`[journeys]`** | table |  |  | Public-transport journeys. |
 | `journeys.enabled` | boolean | `true` |  | False: no door-to-door journey. |
+| **`[assistant]`** | table |  |  | The conversation with the household's assistant, a coding agent that runs on the server (docs/ARCHITECTURE.md §14, `prompts/assistant.md`). |
+| `assistant.enabled` | boolean | `false` |  | Turns the conversation on for the owners. The Réglages page (owner) can override it; `setup status` shows the result. |
+| `assistant.command` | text | — | 2000 characters at most | Optional. A command launched by `python -m appart assistant serve` for each message (spawned mode): prompt and message on its standard input, its output is the answer. Split like a shell line, never run through a shell; `{prompt_file}`, `{repo}`, `{criteria_dir}` are replaced. Runs with the rights of the user of `serve`. |
+| `assistant.timeout_seconds` | integer | `900` | ≥ 30, ≤ 7200 | Spawned mode: the command is stopped after this delay. |
+| `assistant.pass_env` | list | `[]` | items: `^[A-Z_][A-Z0-9_]*$`, no duplicates | Spawned mode: environment variables given to the command (e.g. the key of your agent). No other variable of the server's environment is passed on. |
+| `assistant.allow_insecure` | boolean | `false` |  | Spawned mode: also start when `server.public_url` is not https or in demo mode (refused otherwise: anyone reaching the page could run commands on the server). |
 | **`[household]`** | table | — |  | Seed of the household: copied into the database on the first start, ignored afterwards. |
 | **`[advanced]`** | table | — | names: `^[a-z][a-z0-9_]*$` | Overrides of the algorithm parameters. |
 | **`[advanced.criteria]`** | table | — |  | Household criteria, created in the page or written on the server (`python -m appart criteria`). |

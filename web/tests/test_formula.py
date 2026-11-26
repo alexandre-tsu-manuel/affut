@@ -118,7 +118,7 @@ def test_migration_is_additive_on_a_database_of_the_older_version(env):
     conn = sqlite3.connect(path)
     now = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     accounts = {"members", "identities", "invitations", "sessions", "api_tokens", "household_settings", "destinations", "jobs",
-                "custom_criteria", "local_criteria"}
+                "custom_criteria", "local_criteria", "assistant_messages", "assistant_workers"}
     assert now - tables == {"formulas", "contact_ratings", "status_history"} | accounts                       # tables added, none changed or dropped
     # every existing row as it was (the status history only adds its one-time marker to meta, and its counter)
     after = {t: conn.execute(f"SELECT * FROM {t} ORDER BY 1, 2").fetchall() for t in tables}

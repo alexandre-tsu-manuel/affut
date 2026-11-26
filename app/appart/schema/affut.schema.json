@@ -133,6 +133,16 @@
       "type": "object", "additionalProperties": false,
       "properties": { "enabled": { "type": "boolean" } }
     },
+    "assistant": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "command": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "timeout_seconds": { "type": "integer", "minimum": 30, "maximum": 7200 },
+        "pass_env": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]*$" } },
+        "allow_insecure": { "type": "boolean" }
+      }
+    },
     "household": { "type": "object" },
     "advanced": {
       "type": "object",

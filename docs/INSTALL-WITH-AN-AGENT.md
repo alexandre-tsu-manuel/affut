@@ -203,6 +203,9 @@ binary).
 
 ### 5b. "Which criteria matter to you?"
 
+If the services already run and the owner is signed in, prefer to ask this question **in the page's conversation**
+(section "After the installation" below): the owner answers in the page, you see real listings with them.
+
 Ask the question in plain words and let the user list what matters ("no ground floor", "a room to work from home",
 "10 minutes' walk from a school"). For **each** sentence, first write a row in `criteria-wishlist.md`, next to
 `affut.toml` (never committed, rule 2), then choose, in this order:
@@ -351,3 +354,19 @@ Tick each point in front of the user:
 End with a summary: what is installed, where the files are (`affut.toml`, secrets file, `criteria_dir`,
 `criteria-wishlist.md`), what is left to the user (invite the members, install the extension:
 [EXTENSION.md](EXTENSION.md), backups: [INSTALL.md](INSTALL.md) §8).
+
+## After the installation: hand over to the conversation in the page
+
+Once the owner is signed in (step 7b), the rest of the household's search (step 4's details, step 5b's wishes, and
+every later change) is best done **by talking in the page**: the panel « Parlez à votre assistant », which the
+first-run screen opens. Tell the user so, then offer to switch:
+
+1. Ask the owner to turn the conversation on (Réglages, block « Assistant », or the button of the panel), or, with
+   their agreement, write `[assistant] enabled = true` in `affut.toml`.
+2. Follow [prompts/assistant.md](../prompts/assistant.md) from then on, in this same session: you loop on `appart
+   assistant wait` and answer in the page. Use the `appart` form of the installation (step 7a); under Docker add
+   `-T` to `exec` so that `reply` reads its standard input.
+3. `setup status` step 5 shows « assistant: on · attached session connected ».
+
+The same rules hold in the conversation (the brief repeats them). A user who prefers a terminal can stay here; the
+page's form steps also work without any agent.

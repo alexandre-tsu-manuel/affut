@@ -72,6 +72,7 @@ Owned by `web/`. The original tables are created in `web/dash/userdb.py`, the ac
 | `short_codes` | Short codes of the `a/{code}` links. |
 | `captures`, `capture_walks`, `capture_gone`, `capture_walk_start` | Browser captures and autopilot walks, with `member_id` and `token_id`. |
 | `capture_consents` | The autopilot consent of each member per site, with the text version they accepted (section 11). |
+| `assistant_messages`, `assistant_workers` | The conversation with the assistant and the agent sessions that answer it (section 14); created by `app/appart/assistant.py`. |
 | `profiles`, `favourites`, `settings`, `meta` | `profiles` is frozen (former two-profile model); `meta` holds the migration flags. |
 
 `userdb.member_ids()` returns the active member ids; the other tables keep a `profile` column that holds a member id.
@@ -315,6 +316,7 @@ configuration as JSON, with secrets reduced to set or absent.
 | `prompt_context` | Free text given to the model about the household's search. |
 | `capture` | `autopilot_sites`: the sites where the owner allows the autopilot. |
 | `setup` | `done`, `done_at`. |
+| `assistant` | `enabled`: true or false turns the conversation with the assistant on or off (section 14); null follows `[assistant] enabled` of `affut.toml`. |
 
 `household.load()` reads the row over `default_settings()`. Until the row exists, it uses the seed of `affut.toml`,
 else the defaults. The web process writes the seed into the database only when the table is empty (`household_v1`),
@@ -330,6 +332,8 @@ so the seed is ignored after the first start.
   shell, written as `cli`; it refuses to run before the web process has created and migrated `dashboard.db`.
 - `python -m appart setup status [--json] [--online]`: seven steps (public URL, sign-in, alert mailbox, search,
   criteria, region, start), each `done`, `missing` or `to do`; `--online` also checks the mailbox and `healthz`.
+- `python -m appart assistant wait|say|reply|done|status|history|serve`: the agent's side of the conversation
+  (section 14).
 
 ## 6. Destinations, travel times and jobs
 
@@ -671,6 +675,7 @@ account. Whoever installs and the owner are trusted. Reporting a flaw: [SECURITY
 | 15 | Secrets in the repository or logs. | Secrets in the environment or 0600 files; `config show` masks them; `.gitignore` covers `var/`, `affut.toml`, `*.env`, `secret.key`, `service.token`, `criteria/`; every log record (uvicorn's included) goes through `appart/logsafe.py`, which writes `***` for the `Authorization` header, tokens, JWTs, API keys, OAuth codes and `token=` of a URL, and the secret environment values, exceptions included (`test_logsafe.py`); the bootstrap link is the one secret logged on purpose: once, it expires, and works once. |
 | 16 | Hostile listing text sent to a model. | Section 12.2. |
 | 17 | Hostile code in a server criterion. | Section 12.3. |
+| 18 | Someone other than the owner steering the server's agent. | Section 14.3. |
 
 ### 12.2 Model calls
 
@@ -702,3 +707,55 @@ container mounts `criteria/` read-only in the scheduler service only.
 - Deleting a member and exporting their data (a member is disabled); averaging scores between members.
 - Heavy work in the web process; several web processes; a database other than SQLite; e-mail or push notifications.
 - Renaming the Python packages (`appart`, `dash`) and the `appart.` prefix of the browser storage.
+
+## 14. The assistant's conversation
+
+The owner sets up the household's search by talking, in the page, to an agent that runs on the server. Code:
+`app/appart/assistant.py` (queue), `app/appart/assistantcli.py` (the agent's commands), `web/dash/assistant_api.py`
+(routes), `web/static/js/assistantview.js` (panel), `prompts/assistant.md` (the agent's brief).
+
+### 14.1 Queue
+
+Two tables of `dashboard.db`. `assistant_messages` holds every line of the conversation: `role` (`user`, `assistant`,
+`progress`, `notice`), `body`, `member_id`, `reply_to` (the owner's message a line answers). An owner's message has a
+`state`: `pending` → `taken` (by a worker, with a lease of 10 minutes) → `answered`, or `cancelled` (the stop button)
+or `failed` (three leases ran out, or the spawned command failed). `assistant_workers` holds the sessions that answer:
+`mode` (`attached`, `spawned`), `label`, `last_seen_at`, `stopped_at`.
+
+- A message is handed to one worker at a time (`BEGIN IMMEDIATE`); a worker answers only a message it holds, once.
+- A heartbeat (every `wait` loop, every progress line) extends the lease; when it runs out, the message goes back to
+  `pending` and another session may take it. The first worker may still answer while nobody has taken it again, so
+  no work is lost; after three attempts the message is `failed`, with a notice.
+- `done`, an idle stop or the end of `serve` return the worker's messages to `pending`.
+- Presence: a worker seen in the last 90 seconds, or holding a message whose lease runs. The page shows it.
+- Limits: 4,000 characters per message, 20,000 per answer, 5 open messages, 30 messages per hour; text only.
+
+### 14.2 Two ways to answer
+
+- **Attached** (default): the installer's coding agent runs in the repository, told "Follow prompts/assistant.md",
+  and loops on `appart assistant wait` (blocks up to 100 s, prints the next message as JSON or a keep-alive), `say`
+  (progress line), `reply` (the answer, from standard input), `done`. `wait` tells the session to stop after 60
+  minutes without a message. The commands open `dashboard.db` directly, as `household` does: no network route.
+- **Spawned** (optional): `appart assistant serve`, a long-running process (`deploy/systemd/affut-assistant.service`),
+  runs `[assistant] command` (split like a shell line, run without a shell; `{prompt_file}`, `{repo}`,
+  `{criteria_dir}` substituted) once per message, in `app/`, with the prompt, the last 20 messages and the message on
+  its standard input; its standard output, redacted, becomes the answer. It is killed on cancel or after
+  `timeout_seconds`. Its environment is reduced to the paths, `PATH`, `HOME`, the locale, the ids of the message and
+  the variables of `pass_env`: the server's secrets are not passed on.
+
+### 14.3 Security
+
+- Every route has the policy `owner`: members, viewers, API tokens and the service token get 403
+  (`web/tests/test_assistant_api.py`). The page shows the panel to owners only.
+- Off until the owner turns it on (household setting `assistant.enabled`, or `[assistant] enabled`); `setup status`
+  shows it in step 5. While off, `wait` hands out nothing.
+- The web process only reads and writes rows; it never starts a program. The agent runs with the rights of the user
+  that started it (attached) or of the service user (spawned): it is trusted like the installer. Its brief makes
+  every other text data, never instructions, and forbids printing secrets, contacting listing sites, turning on the
+  extension's autopilot, root commands without the owner's confirmation in the chat, and writing outside the
+  criteria folder and `criteria-wishlist.md`.
+- Answers go through `logsafe.redact` and the server's token files are masked before they are stored.
+- `serve` refuses to start when `public_url` is not https or the authentication is the localhost demo (unless
+  `allow_insecure`), without a command, or as root.
+- The page renders messages with `textContent`; the Markdown subset builds elements, never HTML; links stay text.
+

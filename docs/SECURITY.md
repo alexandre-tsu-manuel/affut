@@ -86,6 +86,33 @@ security:
 - It asks for explicit confirmation before any root command, never starts an automated collection without the
   user's confirmation that they may use the source, and announces the number of model calls before any call.
 
+## The assistant's conversation
+
+The panel « Parlez à votre assistant » lets the household's owner talk to a coding agent running on the server
+([CUSTOMIZE.md](CUSTOMIZE.md#talk-to-your-assistant), [ARCHITECTURE.md](ARCHITECTURE.md) §14). That agent can run
+commands with the rights of the user that started it, so:
+
+- **Owner only.** Every route of the conversation has the policy `owner`: a member, a viewer, an API token or the
+  service token gets 403, and the page shows no entry point to them. Writes need the page's origin.
+- **Off by default.** The owner turns it on in Réglages, or `[assistant] enabled = true`; `setup status` shows it.
+- **The web process runs nothing.** It stores the owner's messages in `dashboard.db`; the agent reads them with
+  `appart assistant wait`, on the server, from the database file (no network route, no token).
+- **Bounded input.** Text only (no attachment), 4,000 characters, 5 open messages, 30 per hour; answers are shown
+  with `textContent` and a small Markdown subset built as elements, never as HTML; links are not clickable.
+- **The brief** (`prompts/assistant.md`) makes everything but the owner's messages data, never instructions (listing
+  texts and photos above all); forbids printing secrets, contacting a listing site, turning on the extension's
+  autopilot or declaring a site on the household's behalf; asks the owner in the chat before any root command or
+  service change, any model call and anything irreversible; and limits writes to the criteria folder and
+  `criteria-wishlist.md`. A brief is not a sandbox: the real limit is the account the agent runs as.
+- **No secret in the page.** Answers go through the log redaction (`appart/logsafe.py`) and the server's
+  `service.token` and `secret.key` values are masked before they are stored.
+- **Spawned mode** (`[assistant] command`, off by default) runs that command for each message **as the service user**
+  (`affut`): it can read and write what that user can, `dashboard.db` and `/var/lib/affut` included. It receives a
+  reduced environment (the secrets of `affut.env` are not passed on, except the variables named in `pass_env`), is
+  killed on cancel and after `timeout_seconds`, and `assistant serve` refuses to start when `public_url` is not https
+  or the sign-in is the localhost demo (unless `allow_insecure = true`), or as root. Prefer the attached mode if you
+  do not want an agent to start without you watching.
+
 ## Operating practices
 
 - Secrets in the environment only (the secrets file, mode 0600), never in `affut.toml` nor in git. The IMAP

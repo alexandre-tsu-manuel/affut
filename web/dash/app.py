@@ -533,6 +533,7 @@ def create_app() -> FastAPI:
     from . import members_api; app.include_router(members_api.router)    # api/me, api/household*, tokens, invitations
     from . import settings_api; app.include_router(settings_api.router)  # household settings, destinations, jobs
     from . import criteria_api; app.include_router(criteria_api.router)  # custom criteria (docs/ARCHITECTURE.md §8.9)
+    from . import assistant_api; app.include_router(assistant_api.router)  # the assistant's conversation (§14)
     auth.install(app)                                                      # auth/*, healthz, origin check, headers
     app.mount("/static", NoCacheStatic(directory=STATIC), name="static")
     return app

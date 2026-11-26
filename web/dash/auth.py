@@ -680,6 +680,9 @@ POLICY: dict[tuple[str, str], str] = {
     ("GET", "/api/household/criteria/custom"): _V, ("POST", "/api/household/criteria/custom"): P_OWNER,
     ("PUT", "/api/household/criteria/custom/{}"): P_OWNER, ("DELETE", "/api/household/criteria/custom/{}"): P_OWNER,
     ("POST", "/api/household/criteria/custom/test"): P_OWNER, ("GET", "/api/household/criteria/custom/test"): P_OWNER,
+    # the conversation with the assistant (dash/assistant_api.py; docs/ARCHITECTURE.md §14): owners only, never a token
+    ("GET", "/api/assistant"): P_OWNER, ("POST", "/api/assistant/messages"): P_OWNER,
+    ("POST", "/api/assistant/messages/{}/cancel"): P_OWNER, ("PUT", "/api/assistant/enabled"): P_OWNER,
     # service
     ("GET", "/api/duel-reasons"): P_SERVICE, ("PUT", "/api/duels/{}/mapping"): P_SERVICE,
     ("PUT", "/api/answer-notes/{}/result"): P_SERVICE,

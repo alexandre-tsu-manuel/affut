@@ -355,6 +355,35 @@ def step_criteria(s: Step, d, ctx) -> None:
             s.add(TODO, f"{WISHLIST}: {len(waiting)} request(s) decided, not active yet (#{', #'.join(waiting)})")
         parts.append(f"wish list: {len(rows)} request(s)")
     s.rows.insert(0, {"status": DONE, "text": " · ".join(parts)})
+    _assistant_row(s, d, ctx)
+
+
+def _assistant_row(s: Step, d, ctx) -> None:
+    """The conversation with the assistant (docs/ARCHITECTURE.md §14): off is a `to do`, never a `missing` (it is
+    optional); on: connected or away, the open messages, and why spawned mode would refuse to start."""
+    from . import assistant as q
+    h = ctx.get("household")
+    on, source = q.effective_enabled(d, h.settings if h is not None else None)
+    if not on:
+        s.add(TODO, "assistant: off (the owner turns it on in the page, Réglages > Assistant, or [assistant] "
+                    "enabled = true); then launch your coding agent in the repository: \"Follow prompts/assistant.md\"")
+        return
+    parts = [f"assistant: on ({source})"]
+    conn = _ro(d.path("dashboard_db"))
+    if conn is not None:
+        try:
+            if "assistant_workers" in _tables(conn):
+                p = q.presence(conn)
+                parts.append(f"{p['mode']} session connected" if p["connected"] else
+                             "no session connected" + (f" (last seen {p['last_seen_at']})" if p["last_seen_at"] else ""))
+                if p["pending"]:
+                    parts.append(f"{p['pending']} message(s) waiting")
+        finally:
+            conn.close()
+    if str(q.configured(d).get("command") or "").strip():
+        why = q.spawn_refusal(d)
+        parts.append(f"spawned mode refused: {why}" if why else "spawned mode configured (assistant serve)")
+    s.add(DONE, " · ".join(parts))
 
 
 # The region pipeline is not run automatically (it downloads data): the timetable is refreshed by hand.
