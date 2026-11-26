@@ -634,9 +634,67 @@ def _tables(conn) -> set[str]:
     return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
 
+def group_rows(conn) -> dict[int, dict]:
+    """{listing id: {"group", "kind", "flat"}} of every listing in a duplicate group (`listing_dups`, `dup_groups`,
+    written by features/dedup.py): `group` "dup-<group id>" (the label of `features.dup_group`), `kind` "same" (one
+    home published several times) or "lots" (twin lots of one programme, each lot its own flat), `flat`
+    "flat-<smallest listing id of the flat>" (None for a lot of an older database without `flat_id`). {} without
+    the tables."""
+    if not {"listing_dups", "dup_groups"} <= _tables(conn):
+        return {}
+    has_flat = "flat_id" in {r[1] for r in conn.execute("PRAGMA table_info(listing_dups)")}
+    out = {}
+    for r in conn.execute("SELECT d.listing_id, d.group_id, g.kind, " + ("d.flat_id" if has_flat else "NULL")
+                          + " FROM listing_dups d JOIN dup_groups g ON g.group_id = d.group_id"):
+        lid, gid, kind, flat = r[0], r[1], r[2] if r[2] in ("same", "lots") else "same", r[3]
+        if flat is None and kind == "same":
+            flat = gid                                   # one home: the group is the flat
+        out[lid] = {"group": f"dup-{gid}", "kind": kind, "flat": None if flat is None else f"flat-{flat}"}
+    return out
+
+
+def programme_rows(conn) -> dict[int, dict]:
+    """{listing id: {"id", "lots", "listings"}} of the listings that belong to a new-build programme (table
+    `programmes`, features/programme.py); {} without the table."""
+    from .features import programme
+    try:
+        rows = programme.load_rows(conn)
+    except (ValueError, TypeError):                      # an unreadable row: no programme rather than a failed run
+        return {}
+    return {lid: programme.of(row) for lid, row in rows.items() if isinstance(row, dict) and row.get("id")}
+
+
+def relatives(conn, ids) -> list[int]:
+    """The listings, whatever their status, that share a duplicate group or a programme with one of `ids` and are
+    not among them (what `consolidate` receives besides the listings evaluated), in id order."""
+    ids = {int(i) for i in ids}
+    groups, progs = group_rows(conn), programme_rows(conn)
+    g_of = {groups[i]["group"] for i in ids if i in groups}
+    p_of = {progs[i]["id"] for i in ids if i in progs}
+    more = {i for i, g in groups.items() if g["group"] in g_of} | {i for i, p in progs.items() if p["id"] in p_of}
+    return sorted(more - ids)
+
+
+def legacy_rows(conn) -> dict[int, dict]:
+    """{listing id: frozen legacy data} (table legacy_fields, db.migrate_legacy_fields); {} without the table."""
+    if "legacy_fields" not in _tables(conn):
+        return {}
+    out = {}
+    for lid, data in conn.execute("SELECT listing_id, data FROM legacy_fields"):
+        try:
+            d = json.loads(data)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(d, dict) and d:
+            out[lid] = d
+    return out
+
+
 def load_listings(conn, ids=None, limit: int | None = None) -> list[dict]:
     """Active listings (or the ids given, whatever their status, in that order), most recent first, each with
-    `_sheet` (the enrichment sheet when its status is ok), `_enrich_hash` and `_features`."""
+    `_sheet` (the enrichment sheet when its status is ok), `_enrich_hash`, `_features`, `_dup` (group_rows: its
+    duplicate group and flat, None when published once), `_programme` (programme_rows: its new-build programme,
+    None outside any) and `_legacy` (legacy_rows: frozen legacy data, None for a listing collected since)."""
     have = _tables(conn)
     joins, cols = "", "l.*"
     if "enrichments" in have:
@@ -656,8 +714,11 @@ def load_listings(conn, ids=None, limit: int | None = None) -> list[dict]:
     if limit:
         sql += f" LIMIT {int(limit)}"
     out = []
+    groups, progs, legacy = group_rows(conn), programme_rows(conn), legacy_rows(conn)
     for r in conn.execute(sql, args):
         x = dict(r)
+        x["_dup"], x["_programme"] = groups.get(x["id"]), progs.get(x["id"])
+        x["_legacy"] = legacy.get(x["id"])
         sheet = None
         if x.pop("_e_status", None) == "ok" and x.get("_e_data"):
             try:

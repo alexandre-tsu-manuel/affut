@@ -115,6 +115,22 @@ def test_check_result_types():
     assert critrun.check_result("tri", {}, Result(True, 2.0))["status"] == "failed"
 
 
+def test_scale_keeps_full_precision(cfg, conn, fake, tmp_path):
+    from appart.critapi import Result
+    from test_critlocal import setup_dirs, write
+    assert critrun.check_result("scale", {}, Result.score(1 / 3))["score"] == 1 / 3          # not rounded
+    cfg.raw["enrich"]["enabled"] = False
+    cdir = setup_dirs(cfg, tmp_path)
+    write(cdir, slug="tiers", toml='label = "Tiers"\nanswer = "scale"\n[value]\nmodule = "evaluate.py"\n',
+          module="from appart.critapi import Result\n\n\ndef evaluate(listing, answers, params):\n"
+                 "    return Result.score(1 / 3, evidence='un tiers')\n")
+    ids = listings(conn, 2)
+    assert critrun.run(cfg)["evaluated"] == 2
+    assert {r[0] for r in conn.execute("SELECT score FROM criteria_evals")} == {1 / 3}
+    assert critrun.run(cfg)["evaluated"] == 0                    # the stored value compares equal: no rewrite
+    assert customcrit.served(conn, customcrit.household_now(cfg)) == {i: {"x_tiers": 1 / 3} for i in ids}
+
+
 # ------------------------------------------------------------------------------------------------ disk criteria
 DISK_TOML = """label = "Une pièce bureau"
 answer = "tri"
