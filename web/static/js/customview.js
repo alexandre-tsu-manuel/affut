@@ -42,8 +42,17 @@ const ANALYZER_TEXT = { text: "texte de l'annonce", photos: 'photos', plan: 'pla
 const statusText = (status, data) => (status === 409 && data && data.detail === 'limit'
   ? `Au plus ${data.max} critères personnalisés actifs : désactivez-en un d'abord.`
   : status === 409 && data && data.detail === 'disk_criterion'
-    ? `Ce critère est ${DISK_TEXT} (dossier ${String(data.path || '')}) : il se modifie dans son fichier criterion.toml.`
+    ? `Ce critère est ${DISK_TEXT} (dossier ${shortPath(data.path)}) : il se modifie dans son fichier criterion.toml.`
     : STATUS_TEXT[status] || (status >= 500 ? `Erreur du serveur (${status}) : réessayez plus tard.` : `Refusé (${status}).`));
+// The folder of a server criterion as the page shows it: its last two parts (`criteria/<slug>/`), never the whole
+// absolute path of the server (a temporary directory in the demo, a system path elsewhere: noise for the reader, and
+// no business of the page). A short or relative path is shown as it is.
+export function shortPath(p) {
+  const parts = String(p || '').split(/[\\/]+/).filter(Boolean);
+  if (!parts.length) return '';
+  const tail = parts.slice(-2).join('/') + '/';
+  return parts.length > 2 || /^([\\/]|[A-Za-z]:)/.test(String(p)) ? '…/' + tail : tail;
+}
 const isDisk = c => !!c && ((c.custom && c.custom.origin === 'disk') || c.origin === 'disk');
 
 // custom.css, linked once next to the page's other stylesheets (as settingsview.js links settings.css).
@@ -275,7 +284,7 @@ export function mountSettings(root, ctx = {}) {
       d.phrase ? el('p', { class: 'set-hint', text: d.phrase }) : null,
       el('p', { class: 'set-hint', text: `Réponse : ${how.join(', ')}.` }),
       asks.length ? el('ul', { class: 'cc-asks' }, asks.map(t => el('li', { text: t }))) : null,
-      el('p', { class: 'set-hint cc-path' }, 'Dossier : ', el('code', { text: d.path || `${String(c.id).replace(/^x_/, '')}/` }),
+      el('p', { class: 'set-hint cc-path' }, 'Dossier : ', el('code', { text: d.path ? shortPath(d.path) : `${String(c.id).replace(/^x_/, '')}/` }),
         ' — modifiable seulement dans son fichier criterion.toml.'),
       rate ? el('p', { class: 'set-hint cc-rate', text: rate }) : null,
       d.error ? el('p', { class: 'set-warn', text: `Dossier invalide ou absent : ${d.error}` }) : null,

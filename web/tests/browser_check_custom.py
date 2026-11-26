@@ -276,8 +276,8 @@ def disk(browser, base, outside, tmp):
     text = page.inner_text(li)
     check("défini sur le serveur" in text, f"{S} « défini sur le serveur » sur le critère du disque")
     folder = page.inner_text(f"{li} .cc-path code")
-    want = (tmp / "criteria" / "piece_bureau").as_posix()
-    check(folder == want, f"{S} son dossier affiché ({folder})")
+    # shortened: the last two parts of the folder, never the server's absolute (here temporary) path
+    check(folder == "…/criteria/piece_bureau/" and tmp.as_posix() not in page.inner_text(li), f"{S} son dossier affiché, raccourci ({folder})")
     check(page.locator(f"{li} button").count() == 0 and page.locator("li[data-id=x_sejour] button").count() == 0,
           f"{S} lecture seule : aucun bouton sur les critères du serveur")
     check(page.locator("li[data-id=x_rez_de_chaussee] button:text-is('Modifier')").count() == 1,

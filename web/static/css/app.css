@@ -33,6 +33,8 @@
   --c-drive: var(--score-4); --c-paris: var(--score-2); --c-cost: var(--accent); --c-capped: var(--accent-ink);
   --c-surface: var(--good); --c-parking: var(--info); --c-outdoor: #8fb2ff;
   --c-safety: var(--brand-ink); --c-supermarket: var(--medium); --c-pharmacy: #2e8f57;
+  /* the household's own criteria (ui.js critColor): by rank, from the chart series hues */
+  --c-x0: var(--series-5); --c-x1: var(--series-6); --c-x2: var(--series-7); --c-x3: var(--series-8);
   --scrim: rgba(15, 15, 40, 0.5); --on-photo-bg: rgba(15, 15, 40, 0.72); --on-photo: #ffffff;
   --tap: 40px;
   --gutter-l: max(16px, env(safe-area-inset-left, 0px)); --gutter-r: max(16px, env(safe-area-inset-right, 0px));
