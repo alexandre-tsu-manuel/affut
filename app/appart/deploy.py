@@ -75,6 +75,7 @@ DEFAULTS: dict = {
                "timeout_seconds": 300, "max_photos": 6},              # model: "sonnet" with the cli backend
     "routing": {"enabled": True},
     "journeys": {"enabled": True},
+    "assistant": {"enabled": False, "timeout_seconds": 900, "pass_env": [], "allow_insecure": False},
 }
 # defaults of [sources.mail]: the only source of them (mail.mail_conf reads them too)
 MAIL_DEFAULTS = {"port": 993, "folders": ["INBOX"], "sites": ["leboncoin", "seloger", "pap"]}

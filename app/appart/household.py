@@ -71,6 +71,7 @@ def default_settings(pack_fr: bool = True) -> dict:
         "prompt_context": "",
         "capture": {"autopilot_sites": []},
         "setup": {"done": False, "done_at": None},
+        "assistant": {"enabled": None},
     }
 
 

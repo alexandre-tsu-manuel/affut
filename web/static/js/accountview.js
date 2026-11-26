@@ -54,6 +54,7 @@ export function drawMenu(hooks) {
     item('acct-account', 'Mon compte', hooks.account),
     can('settings') && setupPending() && hooks.setup ? item('acct-setup', 'Premiers réglages (à terminer)', hooks.setup) : null,
     can('settings') ? item('acct-settings', 'Réglages du foyer', hooks.settings) : null,
+    can('settings') && hooks.assistant ? item('acct-assistant', 'Parlez à votre assistant', hooks.assistant) : null,
     S.meResp && S.meResp.via === 'session' ? item('acct-logout', 'Se déconnecter', logout) : null);
 }
 const setupPending = () => !!(S.household && S.household.setup && S.household.setup.done === false);
@@ -244,7 +245,7 @@ export async function openModule(name, ctx) {
   let mod = null;
   try { mod = await import(`./${name}view.js`); } catch { mod = null; }
   const box = dialog(), body = box.querySelector('#account-body');
-  body.replaceChildren(h('h2', { id: 'account-title', text: name === 'setup' ? 'Premiers réglages' : 'Réglages du foyer' }));
+  body.replaceChildren(h('h2', { id: 'account-title', text: name === 'setup' ? 'Premiers réglages' : name === 'assistant' ? 'Assistant' : 'Réglages du foyer' }));
   openSheet(box);
   if (mod) {
     const root = h('div', { id: `${name}-root` }); body.append(root);

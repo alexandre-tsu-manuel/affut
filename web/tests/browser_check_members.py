@@ -185,7 +185,7 @@ def settings(browser, tmp, servers):
     page.evaluate("sessionStorage.removeItem('appart.setup.later')")
     page.evaluate("""window.__appart.S.household.setup = { done: false, missing: ['zone'] }""")
     opened = page.evaluate("""import('./static/js/accountview.js').then(m => m.maybeOpenSetup({ household: window.__appart.S.household, me: window.__appart.S.meResp, reload: async () => {} }))""")
-    page.wait_for_selector("#setup-root .setup-card", timeout=10000)
+    page.wait_for_selector("#setup-root .setup-chat, #setup-root .setup-card", timeout=10000)   # the conversation first
     check(opened and page.locator("#account-title").inner_text() == "Premiers réglages" and page.locator("#setup-missing").count() == 0,
           f"{L} foyer pas encore réglé : l'assistant du lot G s'ouvre tout seul pour la propriétaire")
     page.locator("#setup-root .setup-later").click(); page.wait_for_timeout(700)

@@ -460,6 +460,7 @@ const accountHooks = {
   account: () => openAccount(),
   settings: () => openModule('settings', moduleCtx()),
   setup: () => openModule('setup', moduleCtx()),
+  assistant: () => openModule('assistant', moduleCtx()),
 };
 const moduleCtx = () => ({ household: S.household, me: S.meResp, reload: async () => { await reloadHousehold(); } });
 function accountUi() { drawMenu(accountHooks); document.body.classList.toggle('read-only', !canWrite()); }
