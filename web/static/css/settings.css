@@ -4,6 +4,10 @@
 .set-header h1 { margin: 0; font-size: var(--t-xl); }
 .set-header p { margin: var(--s1) 0 0; }
 .set-nav { display: flex; gap: var(--s2); overflow-x: auto; padding-bottom: var(--s1); scrollbar-width: thin; position: sticky; top: var(--header-h, 0); z-index: 2; background: var(--surface-2); padding-top: var(--s2); }
+/* inside the side sheet the scrolling box is the sheet body: stick to its very top edge, over its top padding, so that
+   nothing of the page scrolls above the menu */
+.sheet .set-nav { top: calc(-1 * var(--s5)); }
+@media (max-width: 899px) { .sheet .set-nav { top: 0; } }          /* the sheet body has no top padding there */
 .set-nav a { flex: none; padding: var(--s1) var(--s3); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong); color: var(--ink-2); text-decoration: none; font-size: var(--t-s); font-weight: var(--fw-medium); white-space: nowrap; }
 .set-nav a:hover { background: var(--surface); color: var(--ink); }
 .set-nav a:focus-visible { outline: none; box-shadow: var(--focus-ring); }

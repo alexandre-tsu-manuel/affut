@@ -282,6 +282,13 @@ export function createMap(ctx) {
     add({ id: 'blur-line', type: 'line', source: 'blur', paint: { 'line-color': ['get', 'color'], 'line-width': 1.2, 'line-dasharray': [2, 2] } });
     const st = name => ['boolean', ['feature-state', name], false];
     add({ id: 'approx-ring', type: 'line', source: 'approx', paint: { 'line-color': ink, 'line-width': 1.6, 'line-dasharray': [1.5, 1.5], 'line-opacity': 0.8 } });
+    // the drive destination: drawn under the bubbles (a page marker would sit above them and hide a flat)
+    const w = A.ref.workplace;
+    if (w && isNum(w.lat) && isNum(w.lon) && !map.getSource('workplace')) map.addSource('workplace', { type: 'geojson', data: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [w.lon, w.lat] }, properties: { label: destLabelFor('drive', S.settings) || 'Destination' } }] } });
+    if (map.getSource('workplace')) {
+      add({ id: 'workplace-dot', type: 'circle', source: 'workplace', paint: { 'circle-radius': 6, 'circle-color': ink, 'circle-stroke-color': surface, 'circle-stroke-width': 2.5 } });
+      add({ id: 'workplace-label', type: 'symbol', source: 'workplace', layout: { 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.7], 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': ink, 'text-halo-color': surface, 'text-halo-width': 2.5 } });
+    }
     const on = ['any', st('selected'), ['get', 'sel']];
     add({ id: 'listings', type: 'circle', source: 'listings', layout: { 'circle-sort-key': ['get', 'rank'] }, paint: {
       'circle-radius': ['+', ['get', 'r'], ['case', on, 5, st('hover'), 3, 0]], 'circle-color': ['get', 'color'], 'circle-opacity': ['case', ['get', 'approx'], 0.75, 1],
@@ -402,7 +409,6 @@ h('span', { text: 'contour doré : score de 85 ou plus' }),
         map.addControl(new window.maplibregl.NavigationControl({ showCompass: false }), 'top-right');
         map.on('style.load', () => { ready = true; zoneStep = null; addLayers(); if (!fitted) self.fit(); });
         map.on('error', e => { if (!ready && e && e.error) fail(`Le fond de carte ne se charge pas (${e.error.message || 'réseau'}). Vérifiez la connexion puis rechargez.`); });
-        if (w) new window.maplibregl.Marker({ element: h('div', { class: 'work-marker', text: destLabelFor('drive', S.settings) || 'Destination' }) }).setLngLat([w.lon, w.lat]).addTo(map);
         map.on('mousemove', e => { if (touch) return; const k = pick(e.point, 8), b = k && byId.get(k); map.getCanvas().style.cursor = k ? 'pointer' : ''; self.hoverId(k); showTip(b && !b.single ? b : null); ctx.onHover(b && b.single ? b.keys[0] : null); const st = !k && showStation(e.point); if (k) showStation(null); if (st) map.getCanvas().style.cursor = 'help'; showZone(k || st ? null : e.point); });
         let touch = false;
         map.on('touchstart', () => { touch = true; });

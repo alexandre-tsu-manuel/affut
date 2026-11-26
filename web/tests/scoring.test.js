@@ -548,7 +548,7 @@ test('a destination added: a criterion of its own, with defaults by mode; not co
   // a transit destination scored from its door-to-door journey
   const t = effective({}, seedHousehold({ dests: [DRIVE_D, { ...school, role: 'score' }] }));
   const tl = score(l, t).lines.find(x => x.key === 'd_m4n5p6q7');
-  near(tl.sub, (60 - 40) / (60 - 25)); assert.match(tl.raw, /École en 40 min à pied/);
+  near(tl.sub, (60 - 40) / (60 - 25)); assert.match(tl.raw, /École en 40 min porte à porte/);
   // archived: its keys stay in the formula, not scored
   const kept = mergeSettings({ weights: { d_zzzzzzzz: 5 }, cuts: { d_zzzzzzzz: { on: true, max: 10 } }, d_zzzzzzzz: { full: 1 } });
   assert.equal(kept.weights.d_zzzzzzzz, 5); assert.deepEqual(kept.d_zzzzzzzz, { full: 1 });

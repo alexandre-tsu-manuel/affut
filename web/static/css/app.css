@@ -159,7 +159,7 @@ summary { cursor: pointer; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); padding: 0 var(--gutter-r) var(--sp-8) var(--gutter-l); max-width: 1240px; margin: 0 auto; align-items: start; }
 main { min-width: 0; overflow-x: clip; }
 .hero { position: relative; padding: var(--sp-7) 0 var(--s5); display: grid; gap: var(--s3); }
-.hero .rings { right: -140px; top: -170px; width: 560px; height: 560px; }
+.hero .rings { right: -140px; top: -170px; width: 560px; height: 560px; z-index: -1; }   /* under every card and tile of the page */
 .hero h1, .hero .summary, .hero .filters { position: relative; }
 .summary { color: var(--ink-2); font-size: var(--t-m); margin: 0; max-width: 70ch; min-height: 1.5em; }
 .summary b { color: var(--ink); font-weight: 700; }
@@ -436,6 +436,7 @@ body.gallery-open { overflow: hidden; }
 .mini img, .mini .ph { width: 76px; height: 56px; object-fit: cover; border-radius: var(--r-s); background: var(--surface-2); display: block; font-size: 0; }
 .mini .t1 { font: 700 var(--t-m)/1.2 var(--font-display); }
 .mini .t2 { font-size: var(--t-xs); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .t2.trip { white-space: normal; overflow: visible; line-height: 1.7; }   /* the trip wraps: a line badge is never cut */
 .map-wrap { position: relative; min-width: 0; border-radius: var(--r-l); overflow: hidden; background: var(--surface-2); }
 #map { position: absolute; inset: 0; width: 100%; height: 100%; }
 .map-layers { position: absolute; top: var(--s3); left: var(--s3); z-index: 2; background: var(--surface-3); border-radius: var(--r-m); box-shadow: var(--shadow-2); padding: 0 var(--s4); max-width: min(310px, calc(100% - 70px)); font-size: var(--t-s); }

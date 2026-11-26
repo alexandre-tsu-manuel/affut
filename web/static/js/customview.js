@@ -251,7 +251,7 @@ export function mountSettings(root, ctx = {}) {
     const active = st.list.filter(c => c.enabled && !isDisk(c)).length;   // the cap counts the page's criteria
     box.replaceChildren(...[
       el('h3', { text: 'Vos critères' }),
-      el('p', { class: 'set-hint', text: `Une phrase vérifiée sur chaque annonce, par le modèle ou par une règle simple. ${st.limit} critères actifs au plus (${active} actuellement). Pas de distance à une école dans cette version : aucune école dans les données.` }),
+      el('p', { class: 'set-hint', text: `Une phrase vérifiée sur chaque annonce, par le modèle ou par une règle simple. ${st.limit} critères actifs au plus${st.list.some(isDisk) ? ' ajoutés depuis cette page' : ''} (${active} actuellement). Pas de distance à une école dans cette version : aucune école dans les données.` }),
       st.list.some(isDisk) ? el('p', { class: 'set-hint', text: `Les critères « ${DISK_TEXT} » sont écrits dans un dossier de l'installation : ils se lisent ici et se modifient dans leur fichier, pas depuis cette page.` }) : null,
       st.enrich ? null : el('p', { class: 'set-warn', text: 'Le modèle est désactivé sur cette installation ([enrich] enabled) : les critères « lu par le modèle » ne sont pas évalués et ne comptent pas dans les notes.' }),
       st.list.length ? el('ul', { class: 'set-list' }, st.list.map(row)) : el('p', { class: 'set-hint', text: 'Aucun critère personnalisé pour le moment.' }),

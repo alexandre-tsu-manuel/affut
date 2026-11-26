@@ -243,7 +243,7 @@ export function mapBubble(l, s, hh) {
 export const WORDS = {
   rent: {
     kind: 'rent', choice: 'Louer', price: 'Loyer', priceCC: 'Loyer CC', cost: 'Coût total', costLong: 'Coût total par mois',
-    perMonth: 'par mois', ppm: 'Loyer au m² utile', budget: 'Loyer maximal (€)', unknownPrice: 'coût inconnu',
+    perMonth: 'par mois', ppm: 'Loyer au m²', budget: 'Loyer maximal (€)', unknownPrice: 'coût inconnu',
     samePrice: 'même prix', samePubs: 'Même loyer', diffPubs: 'Loyers différents', history: 'Historique du loyer',
     searchTerm: 'loyer', wanted: 'demande de location ?', listings: 'appartements', mapRange: (lo, hi) => `de ${lo} à ${hi}`,
   },

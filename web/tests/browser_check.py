@@ -2482,7 +2482,7 @@ def journeys(browser, base):
         page.goto(base); wait_cards(page)
         page.evaluate("(() => { const s = window.__appart.S.settings.paris; s.period = 'offpeak'; s.hubs = { 'Châtelet-les-Halles': 1, 'La Défense': 0, 'Charles de Gaulle-Étoile': 0, 'Auber/Saint-Lazare': 0, 'Gare du Nord': 0 }; })()")
         lines = page.evaluate("[...document.querySelectorAll('#cards .door-line')].slice(0, 30).map(e => e.textContent)")
-        good = [t for t in lines if re.match(r"^Châtelet en (≈ )?\d+ min à pied : \d+ min à pied", t)]
+        good = [t for t in lines if re.match(r"^Châtelet en (≈ )?\d+ min porte à porte : \d+ min à pied", t)]
         check(len(lines) >= 5 and len(good) == len(lines) and not any("<" in t or ">" in t for t in lines),
               f"{L} cartes : « {lines[0] if lines else '?'} » ({len(good)} lignes sur {len(lines)} au bon format, aucun balisage)")
         st = page.evaluate("""(() => { const gs = window.__appart.S.groups.filter(g => g.l.paris && g.l.paris.door && g.l.paris.door.offpeak), acc = window.__appart.S.settings.paris.access;
@@ -2491,7 +2491,7 @@ def journeys(browser, base):
             bike: gs.filter(g => g.l.paris.door.offpeak.bike < g.l.paris.door.offpeak.min).length }; })()""")
         check(st["n"] > 0.8 * st["all"] and st["wrong"] == 0, f"{L} note « Accès Paris » : temps à pied (bus compris) pour {st['n']} annonces sur {st['all']} (réglage « {st['access']} »), {st['bus']} avec bus, {st['approx']} en position approximative")
         txt = page.evaluate("document.querySelector('#cards').textContent")
-        check(("à vélo : " in txt) == (st["bike"] > 0) or "à vélo : " in txt, f"{L} l'alternative « à vélo : N min » apparaît quand le vélo est plus rapide")
+        check(("à vélo jusqu'à la gare : " in txt) == (st["bike"] > 0) or "à vélo jusqu'à la gare : " in txt, f"{L} l'alternative « à vélo jusqu'à la gare : N min » apparaît quand le vélo est plus rapide")
         shot(page, f"trajets-{width}-{scheme}-liste")
         # map: the selected flat's journey, then the bus lines near it
         page.goto(base + "#carte"); page.wait_for_timeout(300); wait_map(page)
@@ -2537,7 +2537,7 @@ def journeys(browser, base):
         has_bus = page.evaluate(f"!!window.__appart.S.groups.find(x => x.key === {json.dumps(key)}).l.paris.door.offpeak.bus")
         check(d["head"].startswith("Vers Châtelet") and 1 <= len(d["rows"]) <= 3 and d["tagged"] == 1 and d["legs"] >= 2 and d["open"] == 1 and (d["hints"] >= 1) == has_bus and "<" not in d["text"],
               f"{L} détail : tableau « {d['head']} » de {len(d['rows'])} mode(s), le temps affiché marqué, trajet déplié étape par étape ({d['legs']} étapes){', fréquence et dernier départ du bus' if has_bus else ''}")
-        check(re.match(r"^Châtelet en (≈ )?\d+ min à pied : ", d["line"]) is not None and "horaires prévus" in d["text"] and "Temps moyen sans regarder les horaires : attente moyenne comprise" in d["text"],
+        check(re.match(r"^Châtelet en (≈ )?\d+ min porte à porte : ", d["line"]) is not None and "horaires prévus" in d["text"] and "Temps moyen sans regarder les horaires : attente moyenne comprise" in d["text"],
               f"{L} détail : « {d['line'][:90]} » et la méthode dite en clair (temps moyen, attente moyenne comprise)")
         check(d["heads"][-2:] == ["Temps moyen", "Au bon moment"] and "Attente moyenne" in d["heads"] and len(d["waits"]) >= 1 and "d'attente en moyenne" in d["waits"][0] and re.search(r"toutes les \d+ min|trop rares", d["waits"][0]) is not None,
               f"{L} détail : attente moyenne par montée (« {d['waits'][0][:110] if d['waits'] else '?'} »)")
