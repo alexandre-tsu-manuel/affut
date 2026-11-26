@@ -248,9 +248,11 @@ export const ROWS = [
   }, { full: true }),
   // ---- Annonce
   R('pubs', 'annonce', 'Sources et prix', null, f => {
-    const ms = f.g.members, base = ms[0];
-    const lines = ms.map(m => { const gap = m !== base && isNum(m.rent) && isNum(base.rent) ? Math.round(m.rent - base.rent) : null;
-      return { text: `${sourceName(m.source)} : ${isNum(m.rent) ? euro(m.rent) : 'loyer ?'}${[ms.length > 1 && m === base ? 'prix affiché' : null, gap === null ? null : gap === 0 ? 'même prix' : `${gap > 0 ? '+' : '−'}${fmt0(Math.abs(gap))} €`,
+    const ms = f.g.members, base = ms[0], sale = deal.isSale(base);
+    // a sale: its price and the gap between prices (deal.pubDiff), never a rent
+    const amount = m => (sale ? (isNum(m.price) ? euro(m.price) : 'prix ?') : isNum(m.rent) ? euro(m.rent) : 'loyer ?');
+    const lines = ms.map(m => { const gap = m === base ? null : sale ? deal.pubDiff(m, base).gap : isNum(m.rent) && isNum(base.rent) ? Math.round(m.rent - base.rent) : null;
+      return { text: `${sourceName(m.source)} : ${amount(m)}${[ms.length > 1 && m === base ? 'prix affiché' : null, gap === null ? null : gap === 0 ? 'même prix' : `${gap > 0 ? '+' : '−'}${fmt0(Math.abs(gap))} €`,
         m.status !== 'active' ? PUB_STATUS[m.status] || null : null].filter(Boolean).map(x => `, ${x}`).join('')}`, url: m.url && /^https?:\/\//.test(m.url) ? m.url : null, source: sourceName(m.source) }; });
     return cell(ms.length > 1 ? `${ms.length} publications` : sourceName(base.source), null, { links: lines, eq: lines.map(x => x.text).join('|') });
   }),
@@ -325,11 +327,13 @@ export function rowEqual(cells) {
 // env.household (optional): a household that buys gets the cost rows of deal.compareRows in place of the rent ones;
 // its custom criteria (custom.compareRows) get one row each at the end of their group. A household that rents without
 // custom criterion: the rows above, unchanged.
-const RENT_ONLY = new Set(['cost', 'rent_cc', 'rent_hc', 'charges', 'energy', 'ppm', 'capped']);
+const RENT_ONLY = new Set(['cost', 'rent_cc', 'rent_hc', 'charges', 'energy', 'ppm', 'capped', 'furnished']);      // furnished: a rent criterion
 const groupId = label => { const k = String(label || '').toLowerCase(); const g = GROUPS.find(([id, lab]) => id === k || lab.toLowerCase() === k); return g ? g[0] : 'logement'; };
 const dealRow = d => R(d.id, d.group || 'cout', d.label, d.dir, (f, env) => {
   const v = d.get(f.l, env.settings, env.household || null) || {};
-  if (v.value == null) return d.dir ? unk(v.text || v.note || null) : cell(v.text || UNKNOWN, null);
+  // a bare "inconnu(e)" says nothing more than the grey « non précisé » of the cell: only a reason is kept as its note
+  const why = [v.text, v.note].find(t => t && !/^inconnue?s?$/.test(t)) || null;
+  if (v.value == null) return d.dir ? unk(why) : cell(v.text || UNKNOWN, null);
   return cell(v.text, Math.round(v.value), { note: v.note || null, strong: d.id === 'cost' });
 });
 // A household criterion's cell (custom.compareRows value(l, s) -> {text, note, evidence, unknown, missing}), under the

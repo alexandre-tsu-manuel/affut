@@ -644,6 +644,7 @@ body.view-questions .filters, body.view-questions .summary:empty { display: none
 .cost-parts .est { font-style: normal; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: var(--r-pill); padding: 0 .5em; margin-left: .5em; white-space: nowrap; }
 .cost-table { width: auto; min-width: min(100%, 320px); }
 .cost-table tr.total td { font-weight: 700; border-top: 1.5px solid var(--line-strong); }
+.cost-table tr.unk td.num { color: var(--muted); font-style: italic; }
 .cost-sec > p { margin: var(--s2) 0 0; }
 .checks { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: 6px; }
 .checks li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); align-items: baseline; }

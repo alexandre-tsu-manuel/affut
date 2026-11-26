@@ -105,21 +105,23 @@ export function priceNote(price, priceMax) {
   return price <= full ? 1 : price >= priceMax ? 0 : (priceMax - price) / (priceMax - full);
 }
 
-// The parts of a monthly cost in words: [{key, label, value, text}], value null for an unknown part.
-const PARTS = [['loan', 'mensualité', null], ['insurance', 'assurance', null], ['condo', 'charges', 'charges inconnues'],
-  ['energy', 'énergie', 'énergie inconnue'], ['tax', 'taxe foncière', 'taxe foncière inconnue']];
+// The parts of a monthly cost in words: [{key, label, value, text, unknown}], value null for an unknown part (`unknown`:
+// its words then, "taxe foncière non précisée").
+// An unknown part reads "non précisé(e)", the word the comparison uses for a value the listing does not give.
+const PARTS = [['loan', 'mensualité', null], ['insurance', 'assurance', null], ['condo', 'charges copro', 'charges copro non précisées'],
+  ['energy', 'énergie', 'énergie non précisée'], ['tax', 'taxe foncière', 'taxe foncière non précisée']];
 export function costParts(c, s) {
   const energyOn = !(s && Array.isArray(s._off) && s._off.includes('energy_cost'));
   return PARTS.filter(([k]) => k !== 'energy' || energyOn).map(([key, label, unknown]) => {
     const v = c[key];
-    return { key, label, value: isNum(v) ? v : null, text: isNum(v) ? `${label} ${euros(v)}` : unknown || `${label} inconnue` };
+    return { key, label, value: isNum(v) ? v : null, text: isNum(v) ? `${label} ${euros(v)}` : unknown || `${label} non précisé` };
   });
 }
 
 // Cards and detail. Rental (or no sale): {kind: 'rent'}, keep the rent code. Sale:
 //   {kind: 'buy', main, sub, parts, price, priceM2, total, complete, missing, reason}
 //   main  "≈ 1 920 € par mois" (rate entered), else the price "349 000 €", else "prix inconnu"
-//   sub   "mensualité 1 595 € · assurance 79 € · charges 150 € · énergie 96 € · taxe foncière inconnue", or the reason
+//   sub   "mensualité 1 595 € · assurance 79 € · charges copro 150 € · énergie 96 € · taxe foncière non précisée", or the reason
 //         of a missing monthly cost ("taux d'emprunt non saisi : coût par mois non calculé"); null when nothing to add
 //   price "349 000 €" | null, priceM2 "4 986 €/m²" | null; total: the number behind main (null without rate)
 export function priceBlock(l, s, hh) {

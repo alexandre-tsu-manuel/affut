@@ -8,6 +8,7 @@
 // Another lot adds a section with registerSection({ id, title, render, save }, { before: 'etat' }).
 // Every text goes through textContent / setAttribute (never as HTML). The stylesheet is loaded by this module.
 // Nothing touches the DOM at import time: the pure helpers are tested under node (web/tests/settings.test.js).
+import { WORDS } from './deal.js';
 
 const CSS_ID = 'settings-css';
 export const MAP_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/';
@@ -454,13 +455,23 @@ export function zoneEditor(ctx, s) {
   };
 }
 
+// The criteria a household of this kind is offered (§10.3): a criterion with `deals` counts only for those kinds (the
+// furnished, rent cap and employer housing criteria are rent only); its label in the household's words (the cost
+// criterion of a household that buys is a monthly cost estimate, not the "total cost" of a rent).
+export const dealKind = s => (s && s.search && s.search.kind === 'buy' ? 'buy' : 'rent');
+export const offered = (c, kind) => !(Array.isArray(c.deals) && c.deals.length && !c.deals.includes(kind));
+export const critLabel = (c, kind) => (c.id === 'cost' && kind === 'buy' ? WORDS.buy.cost : c.label);
+
 // Optional criteria, on or off, with their description (and the employer's `eligible` parameter).
 export function criteriaEditor(ctx, s) {
   const on = new Set(s.criteria.enabled);
   const params = s.criteria.params || {};
   const rows = [];
   const node = el('div', { class: 'set-crit' });
-  for (const c of ctx.criteria().filter(c => c.kind === 'optional')) {
+  // a household that buys: the rent-only criteria (rent cap, employer housing: `deals: ["rent"]`, §10.3) are not offered;
+  // their stored state is kept as it is (apply() leaves the ids it does not show untouched)
+  const kind = dealKind(s);
+  for (const c of ctx.criteria().filter(c => c.kind === 'optional' && offered(c, kind))) {
     const box = check(c.label, on.has(c.id), { value: c.id, name: 'criterion' });
     const extra = [];
     let eligible = null;
@@ -469,7 +480,7 @@ export function criteriaEditor(ctx, s) {
       extra.push(el('div', { class: 'set-sub' }, eligible.box));
     }
     const notes = [];
-    if (c.available === false) notes.push('indisponible sur cette installation' + (c.requires && c.requires.length ? ` (service ${c.requires.join(', ')} arrêté)` : ''));
+    if (c.available === false && c.unavailable_reason !== 'rent_only') notes.push('indisponible sur cette installation' + (c.requires && c.requires.length ? ` (service ${c.requires.join(', ')} arrêté)` : ''));
     if (c.pack) notes.push(`pack « ${c.pack} »`);
     rows.push({ c, box, eligible });
     add(node, el('div', { class: 'set-crit-row', 'data-path': `criteria.enabled.${c.id}` }, box.box,
@@ -690,9 +701,9 @@ registerSection({
   intro: 'Les critères de base comptent toujours. Ceux-ci s’ajoutent si le foyer le souhaite.',
   render(ctx, body) {
     const ed = criteriaEditor(ctx, ctx.settings);
-    const base = ctx.criteria().filter(c => c.kind === 'base');
+    const kind = dealKind(ctx.settings), base = ctx.criteria().filter(c => c.kind === 'base' && offered(c, kind));
     add(body, ed.el, base.length ? el('details', { class: 'set-details' }, el('summary', { text: `Critères toujours actifs (${base.length})` }),
-      el('p', { class: 'set-hint', text: base.map(c => c.label).join(' · ') })) : null);
+      el('p', { class: 'set-hint', text: base.map(c => critLabel(c, kind)).join(' · ') })) : null);
     // custom criteria (docs/ARCHITECTURE.md §8.3): customview.js draws its block here
     const box = el('div', { class: 'set-custom' });
     add(body, box);
@@ -707,9 +718,9 @@ registerSection({
   intro: 'Les poids de départ d’un nouveau membre (de 0 à 100) ; chacun règle ensuite les siens. Vide : la valeur proposée par Affût.',
   render(ctx, body) {
     const dw = ctx.settings.default_weights || {};
-    const rows = ctx.criteria().filter(c => c.weight_key && c.enabled !== false);
+    const kind = dealKind(ctx.settings), rows = ctx.criteria().filter(c => c.weight_key && c.enabled !== false && offered(c, kind));
     const inputs = rows.map(c => ({ c, i: numInput(dw[c.weight_key], { name: 'w_' + c.weight_key, placeholder: String(c.default_weight ?? 0), inputmode: 'numeric' }) }));
-    add(body, el('div', { class: 'set-grid' }, inputs.map(({ c, i }) => field(c.kind === 'destination' ? `Trajet : ${c.label}` : c.label, i, { path: `default_weights.${c.weight_key}` }))));
+    add(body, el('div', { class: 'set-grid' }, inputs.map(({ c, i }) => field(c.kind === 'destination' ? `Trajet : ${c.label}` : critLabel(c, kind), i, { path: `default_weights.${c.weight_key}` }))));
     body._apply = t => {
       const errs = [];
       t.default_weights ||= {};

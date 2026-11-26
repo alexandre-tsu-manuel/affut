@@ -19,7 +19,8 @@ test('the card adds the badge as a warning, with the reason as plain text in its
   const src = readFileSync(new URL('../static/js/cards.js', import.meta.url), 'utf8');
   const line = src.split('\n').find(s => s.includes('wantedSuspect(l)'));
   assert.ok(line, 'cards.js tests wantedSuspect(l)');
-  assert.match(line, /if \(wantedSuspect\(l\)\) add\(WANTED_BADGE, 'warn', /);
+  // a sale reads « demande d'achat ? » (deal.WORDS.buy.wanted), a rent the scoring's WANTED_BADGE
+  assert.match(line, /if \(wantedSuspect\(l\)\) add\(sale \? deal\.WORDS\.buy\.wanted : WANTED_BADGE, 'warn', /);
   assert.match(line, /l\.ad_kind_reason/);
   assert.ok(!/innerHTML|<abbr|<span/.test(line), 'the reason is never written as markup');
   assert.match(src, /import \{[^}]*\bwantedSuspect\b[^}]*\bWANTED_BADGE\b[^}]*\} from '\.\/scoring\.js'/);

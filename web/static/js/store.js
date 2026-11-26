@@ -194,6 +194,8 @@ export async function renameMember(id, name) {
 // Take the answers of api/me and api/household (loadAll, reloadHousehold; the tests give their own household).
 export function adopt(meR, hh) {
   S.meResp = meR || null; S.household = hh || null; setMe(meR); setHousehold(hh); touchFormula();
+  // the last step of a purchase is an offer, not an application for a lease: same stored status, the household's word
+  STATUS_LABELS.candidate = deal.kindOf(hh) === 'buy' ? 'Offre faite' : 'Candidaté';
   S.me = me() ? me().id : null;
   // what the household changes in the page: its destinations and custom criteria in the questions, the
   // questions it leaves out, the ranges, chips and sort keys of its kind (rent or buy) in the filters

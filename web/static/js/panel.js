@@ -64,7 +64,19 @@ function destSpec(d) {
     params: [P2(id, 'plateau', 'Plateau, en minutes', 1, 40, 1), P2(id, 'exponent', 'Exposant', 0.5, 5, 0.1)],
     curve: { x0: 0, x1: 60, unit: 'min', f: s => x => curveAt(p(s).curve, x) ?? driveCurve(x, p(s).plateau, p(s).exponent) } };
 }
-const specOf = (key, d) => (d && !(d.id === 'paris' && d.mode === 'transit') ? destSpec(d) : SPEC[key]);
+// A household that buys: the cost criterion is the estimated monthly cost of a sale (scoring.js buyBranch), on the scale
+// `cost_buy` {full, zero} (stored, else derived from price_max and the rate: deal.costScale), never the rent scale `cost`.
+// Without a rate the note is on the price (deal.priceNote): nothing to set here then, the help says so.
+function costBuySpec() {
+  const cb = S.settings.cost_buy || {}, ok = Number.isFinite(cb.full) && Number.isFinite(cb.zero) && cb.zero > cb.full;
+  const step = 100, x0 = ok ? Math.max(0, Math.floor(cb.full * 0.6 / step) * step) : 0, x1 = ok ? Math.ceil(cb.zero * 1.25 / step) * step : 0;
+  // one of the pair edited alone would not be read (buyBranch takes a stored pair only): each input writes both
+  const pair = ['cost_buy.full', 'cost_buy.zero'];
+  return { help: deal.WORDS.buy.costHelp + (ok ? ' Avec le taux : 100 % en dessous du premier montant, 0 % au second.' : ''),
+    params: ok ? [{ ...P('cost_buy.full', '100 % jusqu\'à (€ par mois)', 0, 10000, 50), with: pair }, { ...P('cost_buy.zero', '0 % à partir de (€ par mois)', 100, 15000, 50), with: pair }] : [],
+    curve: ok ? { x0, x1, unit: '€', f: s => x => { const c = s.cost_buy && Number.isFinite(s.cost_buy.full) && Number.isFinite(s.cost_buy.zero) && s.cost_buy.zero > s.cost_buy.full ? s.cost_buy : cb; return curveAt(c.curve, x) ?? falling(x, c.full, c.zero); } } : null };
+}
+const specOf = (key, d) => (d && !(d.id === 'paris' && d.mode === 'transit') ? destSpec(d) : key === 'cost' && S.settings._kind === 'buy' ? costBuySpec() : SPEC[key]);
 // "Travail", "École (le trajet de Chloé)": a destination as the panel names it
 const destTitle = d => { const x = hhDest(d.id), who = x && x.who && !x.mine ? ` (trajet de ${x.who})` : ''; return `${d.label || (d.mode === 'drive' ? 'Trajet en voiture' : d.mode === 'bike' ? 'Trajet à vélo' : 'Transports en commun')}${who}`; };
 const CUTS = [
@@ -81,7 +93,12 @@ const CUTS_MORE = [
 
 function numInput(p, onChange) {
   const input = h('input', { type: 'number', min: p.min, max: p.max, step: p.step, value: get(p.path) ?? effectiveAt(p.path) ?? '', id: 'p-' + keysOf(p.path).join('.').replace(/[^\w]+/g, '-'), inputmode: 'decimal' });
-  input.addEventListener('input', () => { const v = parseFloat(input.value); if (Number.isFinite(v)) { set(p.path, v); onChange(); } });
+  input.addEventListener('input', () => {
+    const v = parseFloat(input.value); if (!Number.isFinite(v)) return;
+    // a pair read together (p.with): the other value is written too, from the effective formula, when not stored yet
+    for (const q of p.with || []) if (q !== p.path && get(q) == null && effectiveAt(q) != null) set(q, effectiveAt(q));
+    set(p.path, v); onChange();
+  });
   return h('label', { class: 'param' }, h('span', { text: p.label }), input);
 }
 function curveSvg(c) {

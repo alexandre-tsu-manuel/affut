@@ -125,10 +125,13 @@ export function capText(l) {
 function badges(g) {
   const l = g.l, r = g.result, out = [], add = (text, cls = '', title) => { out.push(h('span', { class: 'badge ' + cls, title, text })); };
   for (const f of r.flags) add(f, 'warn', 'Temps estimé à moins de 5 min du seuil : à vérifier sur un vrai trajet');
-  if (l.capped.kind === 'intermediate') add('logement intermédiaire', 'good', 'Loyer plafonné, sous conditions de ressources');
-  else if (l.capped.kind === 'mention') add('mention Pinel ou plafonds', 'good', String(l.capped.label || ''));
-  else if (r.capHint) add('loyer au plafond Pinel/LLI ?', 'info', capText(l));
-  if (l.capped.kind === 'social') add('logement social ?', 'warn', 'Attribution différente du parc privé');
+  // a sale has no rent cap (the API sends no `capped`): the rent-only badges below are left out for it
+  const sale = deal.isSale(l), capped = (!sale && l.capped) || {};
+  if (capped.kind === 'intermediate') add('logement intermédiaire', 'good', 'Loyer plafonné, sous conditions de ressources');
+  else if (capped.kind === 'mention') add('mention Pinel ou plafonds', 'good', String(capped.label || ''));
+  else if (!sale && r.capHint) add('loyer au plafond Pinel/LLI ?', 'info', capText(l));
+  if (capped.kind === 'social') add('logement social ?', 'warn', 'Attribution différente du parc privé');
+  if (sale && deal.SALE_KIND_LABEL[l.sale_kind]) add(deal.SALE_KIND_LABEL[l.sale_kind], 'warn', l.sale_kind_reason ? `L'annonce dit : « ${l.sale_kind_reason} »` : 'Vente particulière : à vérifier');
   if (l.parking === 'yes') add('parking', 'good');
   else if (l.parking === 'no') add('pas de parking', 'bad');
   else if (l.parking === 'optional') add('parking en option', 'info');
@@ -149,13 +152,14 @@ function badges(g) {
   if (sv && sv.includes('parmi les plus calmes')) add('commune parmi les plus calmes', 'good', 'Violences aux personnes, chiffres de la commune : voir le détail');
   else if (sv && sv.includes('parmi les plus exposées')) add('commune parmi les plus exposées', 'warn', 'Violences aux personnes, chiffres de la commune : voir le détail');
   if (ar.supermarket && isNum(ar.supermarket.walk_min) && ar.supermarket.walk_min <= 5 && ar.pharmacy && isNum(ar.pharmacy.walk_min) && ar.pharmacy.walk_min <= 7) add(`commerces à ${Math.max(1, Math.round(ar.supermarket.walk_min))} min`, 'good', 'Supermarché et pharmacie à pied');
-  if (wantedSuspect(l)) add(WANTED_BADGE, 'warn', l.ad_kind_reason ? `L'annonce ressemble à une recherche de logement : « ${l.ad_kind_reason} »` : "L'annonce ressemble à une recherche de logement, pas à une offre : à vérifier");
+  if (wantedSuspect(l)) add(sale ? deal.WORDS.buy.wanted : WANTED_BADGE, 'warn', l.ad_kind_reason ? `L'annonce ressemble à une recherche de logement : « ${l.ad_kind_reason} »` : "L'annonce ressemble à une recherche de logement, pas à une offre : à vérifier");
   // housing reserved through Action Logement: a discreet badge when the profile's cut lets it through (when it cuts,
   // the "exclue : …" badge below already says it, with the quoted sentence)
   if (employerLabel(l) && !employerCut(l, S.settings)) add(employerLabel(l), 'info', l.employer_scheme_reason ? `L'annonce dit : ${l.employer_scheme_reason}` : 'Logement réservé aux salariés des entreprises cotisant à Action Logement');
   if (roomOnlyFlag(l)) add('chambre en colocation ?', 'warn', l.room_only === true ? (l.room_only_reason || "Le texte indique qu'une seule chambre est louée dans une colocation") : 'Le texte parle de colocation : vérifier que le logement entier est loué');
-  if (l.furnished_doubt) add('meublé ?', 'warn', 'Le texte parle de meublé alors que le site annonce une location vide');
-  if (l.rent_cc_estimated) add('charges estimées', 'unknown', `Seul le loyer hors charges est annoncé. Charges estimées : ${chargesEstimateText(l) || 'montant inconnu'}`);
+  if (!sale && l.furnished_doubt) add('meublé ?', 'warn', 'Le texte parle de meublé alors que le site annonce une location vide');
+  if (sale) { /* no rent, no rent charges: the co-ownership charges are in the price block */ }
+  else if (l.rent_cc_estimated) add('charges estimées', 'unknown', `Seul le loyer hors charges est annoncé. Charges estimées : ${chargesEstimateText(l) || 'montant inconnu'}`);
   else if (l.rent_basis === 'hc') add('charges ?', 'unknown', 'Seul le loyer hors charges est connu');
   if (hasLegacyTransit() && (!l.paris || !l.paris.complete)) add(`accès ${destName('en transports')} ?`, 'unknown', 'Hors de la zone couverte par les données de gares : note neutre et basse en attendant');
   if (approx(l)) add('adresse approximative', 'unknown', 'Seule la commune est connue : distances calculées depuis son centre');
@@ -582,7 +586,7 @@ function facts(g) {
   add('Parking', { yes: 'oui', no: 'non', optional: 'en option ou en supplément', nearby: 'dans la rue seulement' }[l.parking] || 'inconnu');
   add('Cave', yn(l.cellar));
   add('Extérieur', g.result.subs.outdoor.raw);
-  add('Meublé', yn(l.furnished));
+  if (!deal.isSale(l)) add('Meublé', yn(l.furnished));        // a rent criterion: nothing to say of a sale
   add('DPE, GES', `${l.dpe || 'inconnu'}, ${l.ges || 'inconnu'}`);
   add('Climatisation', yn(l.summer.ac));
   add('Traversant, volets', `${yn(l.summer.through)}, ${yn(l.summer.shutters)}`);
@@ -657,7 +661,10 @@ function saleCost(pb) {
   const rows = [], row = (k, v, cls) => rows.push(h('tr', { class: cls }, h('td', { text: k }), h('td', { class: 'num', text: v })));
   if (pb.price) row('Prix', pb.price);
   if (pb.priceM2) row('Prix au m²', pb.priceM2);
-  for (const p of pb.parts) row(p.label.charAt(0).toUpperCase() + p.label.slice(1), p.value != null ? euro(p.value) : 'inconnu');
+  // the long names of the parts; an unknown part says "non précisé(e)", never 0 €
+  const LONG = { loan: 'Mensualité du prêt', insurance: 'Assurance emprunteur', condo: 'Charges de copropriété', energy: 'Énergie, estimée', tax: 'Taxe foncière' };
+  const UNK = { condo: 'non précisées', energy: 'non précisée', tax: 'non précisée' };
+  for (const p of pb.parts) row(LONG[p.key] || p.label, p.value != null ? euro(p.value) : UNK[p.key] || 'non précisé', p.value != null ? null : 'unk');
   if (pb.total != null) row(pb.complete ? 'Coût par mois estimé' : 'Coût par mois estimé, incomplet', `≈\u00a0${euro(pb.total)}`, 'total');
   const out = [h('h4', { text: deal.WORDS.buy.costLong }), h('div', { class: 'tbl-wrap' }, h('table', { class: 'cost-table' }, h('tbody', {}, rows)))];
   out.push(h('p', { class: 'dim', text: pb.reason ? (pb.sub || 'prix inconnu') : deal.WORDS.buy.costHelp }));
@@ -712,7 +719,7 @@ export function buildDetails(g) {
     const w = strip.firstElementChild ? strip.firstElementChild.getBoundingClientRect().width + 8 : 1;
     counter.textContent = photoCount(l, Math.min(pics.length, Math.round(strip.scrollLeft / w) + 1) - 1, pics.length);
   }, { passive: true });
-  const cap = g.result.capHint || l.capped.kind ? capText(l) : null;
+  const cap = !deal.isSale(l) && (g.result.capHint || (l.capped && l.capped.kind)) ? capText(l) : null;
   const ev = Object.entries(l.evidence || {});
   const EV = { parking: 'Parking', cellar: 'Cave', cooling: 'Climatisation', top_floor: 'Dernier étage', through: 'Traversant', shutters: 'Volets', rent_cap: 'Loyer plafonné', furnished: 'Meublé' };
   const sec = (title, ...kids) => h('section', {}, h('h3', { text: title }), kids);
