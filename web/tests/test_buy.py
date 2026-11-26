@@ -1,4 +1,4 @@
-"""Rent or buy, sub-lot H2 (docs/ARCHITECTURE-H.md §11.2.3): the served shape of a sale, and a rental's shape left
+"""Rent or buy (docs/ARCHITECTURE.md §10.1): the served shape of a sale, and a rental's shape left
 exactly as it was. No database, no network."""
 import sys
 from pathlib import Path

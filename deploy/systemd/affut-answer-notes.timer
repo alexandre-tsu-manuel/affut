@@ -1,6 +1,6 @@
 # Free-text answers of the Questions page, read by the model; does nothing while [enrich] enabled = false.
 [Unit]
-Description=Affût - answer-notes (toutes les 6 heures)
+Description=Affût - answer-notes (every 6 hours)
 
 [Timer]
 Unit=affut@answer-notes.service

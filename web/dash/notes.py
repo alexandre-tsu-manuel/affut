@@ -147,7 +147,7 @@ def post_note(n: NoteIn, actor: Actor = Depends(auth.current_actor)):
 def put_result(note_id: int, body: ResultIn):
     """Written by the analysis job: the interpretation of one note, or why it failed. Never applies anything."""
     if (body.result is None) == (body.error is None):
-        raise HTTPException(422, "result ou error, l'un des deux")
+        raise HTTPException(422, "exactly one of result or error")
     conn = _conn()
     try:
         r = conn.execute("SELECT * FROM answer_notes WHERE id=?", (note_id,)).fetchone()

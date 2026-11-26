@@ -1,5 +1,5 @@
 """Criteria written on the server: discovery, validation, fingerprints and sync of `<criteria_dir>/<slug>/`
-(docs/ARCHITECTURE-K.md §12.2.2, §12.2.6, §12.2.9).
+(docs/ARCHITECTURE.md §8.4, §8.7, §12.3).
 
     critlocal.criteria_dir(cfg) -> Path
     critlocal.folders(cfg) -> list                 # discover() after the location check (Refused under var_dir)
@@ -115,7 +115,7 @@ def _under(p: Path, root: Path) -> bool:
 
 
 def refusal(cfg, cdir: Path | None = None) -> str | None:
-    """Why criteria_dir may not be used (§12.2.9 bound 3), or None."""
+    """Why criteria_dir may not be used (§12.3), or None."""
     cdir = Path(cdir or criteria_dir(cfg)).resolve()
     for w in _web_dirs(cfg):
         if _under(cdir, w):
@@ -138,7 +138,7 @@ def _err(path: str, message: str) -> dict:
 
 
 def _perm_errors(p: Path, root: Path, label: str) -> list[dict]:
-    """§12.2.9 bound 4: no file or folder writable by the group or the others, no symbolic link leaving `root`, an
+    """§12.3: no file or folder writable by the group or the others, no symbolic link leaving `root`, an
     owner that is the current user or root."""
     out = []
     try:
@@ -289,7 +289,7 @@ def _coherence_errors(d: dict, has_module: bool) -> list[dict]:
 
 
 def fingerprint(d: dict, module_source: bytes | None) -> str:
-    """sha256([API_VERSION, answer, every ask_fp, params, sha256 of the module])[:16] (§12.2.5): the label, the
+    """sha256([API_VERSION, answer, every ask_fp, params, sha256 of the module])[:16] (§8.8): the label, the
     description, the weight, the curve or the values never change it (no computation)."""
     from . import critapi
     from .analyzers import ask_fp
@@ -403,7 +403,7 @@ def _page_rows(conn) -> list:
 
 
 def _limits(cfg, fs: list[dict], conn) -> None:
-    """§12.2.6: no collision with a page criterion; [criteria] max_model and max_total over the active criteria
+    """§8.4: no collision with a page criterion; [criteria] max_model and max_total over the active criteria
     (page ones first, then the folders by slug): the folders beyond get an error."""
     from . import customcrit as cc
     from .analyzers import MODEL_ANALYZERS
@@ -447,7 +447,7 @@ def _state_of(f: dict, old: dict | None) -> str:
 
 
 def sync(cfg, enqueue: bool = True) -> dict:
-    """Folders -> local_criteria of dashboard.db (§12.2.8): one row per folder (`def` the validated criterion.toml as
+    """Folders -> local_criteria of dashboard.db (§8.4): one row per folder (`def` the validated criterion.toml as
     JSON, never the code; `version` None and `error` set when invalid), `removed_at` for a folder gone. Idempotent:
     an unchanged folder rewrites nothing. A new or changed active criterion gets a job criteria-eval (`enqueue`).
     Returns {"new", "changed", "unchanged", "removed", "errors": {id: message}, "jobs", "refused"}."""
@@ -513,7 +513,7 @@ def load_module(crit: dict, allow_code: bool = False) -> types.ModuleType:
     mod.__file__ = path
     sys.modules[name] = mod                     # dataclasses and typing look the module up by name
     try:
-        exec(compile(source, path, "exec"), mod.__dict__)  # noqa: S102 - the installer's own code (§12.2.9)
+        exec(compile(source, path, "exec"), mod.__dict__)  # noqa: S102 - the installer's own code (§12.3)
     except BaseException:
         sys.modules.pop(name, None)
         raise
@@ -709,7 +709,7 @@ def _absent(cid, slug, path, errors=()) -> dict:
 
 
 def check(cfg, slug: str | None = None, allow_code: bool = False) -> dict:
-    """`criteria check` (§12.2.6), nothing modified, no call: {"criteria_dir", "refused", "criteria": [{id, slug,
+    """`criteria check` (§8.7), nothing modified, no call: {"criteria_dir", "refused", "criteria": [{id, slug,
     path, state (new | changed | unchanged | absent), version, errors [{path, message}], cases, cost, active,
     label}], "ok"}. The cases of a module are replayed only with allow_code (the command line)."""
     from . import jobs

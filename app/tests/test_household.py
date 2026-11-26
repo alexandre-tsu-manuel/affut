@@ -35,7 +35,7 @@ CURRENT_SEED = {
     ],
 }
 
-# §5.3, "Clé rendue" table, exactly
+# the per-usage thresholds of §5.3, exactly
 TABLE = {
     "collect": {"rent_max": 2200, "surface_min": 60, "rooms_min": 3, "furnished": False, "shared": False,
                 "max_minutes": {"drive": 55}},
@@ -277,7 +277,7 @@ def test_new_installation_without_budget_collects_without_crashing(tmp_path, cfg
     assert run["status"] == "ok" and run["n_new"] == 2 and run["n_out_of_scope"] == 0
 
 
-# ------------------------------------------------------------------------------------------------ lot H (H0)
+# --------------------------------------------------------------------------------------------- custom criteria
 CUSTOM = [{"label": "Pas de vis-à-vis", "phrase": "Pas de vis-à-vis depuis le séjour", "polarity": "good",
            "cut": True, "weight": 5, "group": "Logement"},
           {"label": "Cuisine fermée", "phrase": "La cuisine est une pièce fermée", "method": "keyword",
@@ -475,5 +475,5 @@ def test_household_command_line(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["revision"] == 2
     assert cli.main(["household", "--config", cfg, "set", "budget.rent_max", '"x"']) == 1
     assert "budget.rent_max" in capsys.readouterr().err
-    assert cli.main(["--config", cfg, "criteria"]) == 0                    # eval (sub-lot H1)
+    assert cli.main(["--config", cfg, "criteria"]) == 0                    # eval
     assert "criteria eval" in capsys.readouterr().out

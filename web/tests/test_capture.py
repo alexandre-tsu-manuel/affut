@@ -306,7 +306,7 @@ def test_status(client, env):
 
 
 def test_status_with_a_token_api_2_and_the_member(client, env):
-    """§4.6: `api: 2`, `member {id, name, color}` of the token's member, `login` null."""
+    """docs/ARCHITECTURE.md §4.4: `api: 2`, `member {id, name, color}` of the token's member, `login` null."""
     import authkit
     token = authkit.member_token("p2")
     c = authkit.bare(client.app)
@@ -331,7 +331,7 @@ def test_401_never_asks_for_a_basic_password(client, env, path):
 
 
 def test_autopilot_consents_are_kept_and_read_back_by_the_owner(client, env):
-    """§8.2: an `autopilot-consent` event (author, site, version of the wording, date) is stored for good; the owner
+    """§11: an `autopilot-consent` event (author, site, version of the wording, date) is stored for good; the owner
     reads them with GET api/capture/consents; a member does not."""
     import authkit
     token = authkit.member_token("p2")
@@ -689,7 +689,7 @@ def test_todo_order_cuts_then_direct_duplicates_then_no_description_then_value_t
 
 
 def test_the_server_cuts_are_the_default_cuts_of_the_client_scoring(env):
-    """The client formula (static/js/scoring.js) is the reference. Lot K: its default cuts are no longer constants of
+    """The client formula (static/js/scoring.js) is the reference. Its default cuts are no longer constants of
     the first household but defaultsFor(household), derived from the thresholds GET api/household serves; the order of
     the capture list must cut exactly what those defaults cut, for the same household."""
     import shutil

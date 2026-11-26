@@ -8,7 +8,7 @@
 # every member counts as Caddy's address and the rate limits are shared.
 #
 # Rate limit on auth/: the standard Caddy build has none. The server limits auth/* per address by itself
-# (docs/ARCHITECTURE.md §9). For a limit in the proxy, build Caddy with the third-party module
+# (docs/ARCHITECTURE.md §3.6). For a limit in the proxy, build Caddy with the third-party module
 # github.com/mholt/caddy-ratelimit (xcaddy build --with github.com/mholt/caddy-ratelimit) and uncomment the
 # rate_limit blocks below. Not tested with Affût.
 

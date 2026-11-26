@@ -1,6 +1,6 @@
-// Lot H, sub-lot H1 (docs/ARCHITECTURE-H.md §11.1.4, §11.5): the custom criteria in the formula and the notes.
-// Lot K, sub-lot KP (docs/ARCHITECTURE-K.md §12.2.7, §12.4.2): answers number and enum, modes like and info, criteria
-// written on the server; the page's blocks (customview.js) on a small fake DOM that has no markup parser at all.
+// Household criteria in the formula and the notes (docs/ARCHITECTURE.md §9.3): answers tri, scale, number and enum,
+// modes like and info, criteria written on the server; the page's blocks (customview.js) on a small fake DOM that
+// has no markup parser at all.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -41,7 +41,7 @@ function household(customs = []) {
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
 test('without a custom criterion: the notes of the snapshot, nothing unrated, no _custom', () => {
-  // the snapshot of the notes (lot K, KR2) is scored with the frozen household of the corpus, as scoring.test.js does
+  // the snapshot of the notes is scored with the frozen household of the corpus, as scoring.test.js does
   const snap = JSON.parse(readFileSync(new URL('./data/scoring-v6.json', import.meta.url), 'utf8'));
   const ls = new Map(corpus().map(l => [l.id, l])), fs = corpusFormulas(), hh = corpusHousehold();
   for (const [fi, id, score0, base0, cut0] of snap.results.slice(0, 300)) {
@@ -120,7 +120,7 @@ test('an unavailable or disabled criterion leaves the effective formula; the sto
   assert.deepEqual(score(l, back).cuts.filter(c => c.startsWith('Calme')), ['Calme : non']);
   // an archived criterion's keys survive mergeSettings
   assert.equal(mergeSettings(saved).weights.x_calme, 9);
-  // cutDefs lists it greyed with the reason of §11.1.7
+  // cutDefs lists it greyed, with its reason
   const [cd] = custom.cutDefs(gone);
   assert.equal(cd.available, false); assert.match(cd.reason, /enrichissement par modèle est désactivé/);
 });
@@ -224,7 +224,7 @@ test('hiddenQuestions: the questions of a custom criterion off or unavailable ar
   setCustomCriteria([]);
 });
 
-// ---- lot K: answer types, modes, criteria written on the server (docs/ARCHITECTURE-K.md §12.2.7) -----------------
+// ---- answer types, modes, criteria written on the server (docs/ARCHITECTURE.md §9.3) -----------------------------
 const SEJOUR = ['x_sejour', { label: 'Grand séjour' }, { answer: 'number', unit: 'm²', curve: { zero: 18, full: 30, unknown: 0.4 }, origin: 'disk', path: 'criteria/sejour' }];
 const SOL_VALUES = { parquet: 1, carrelage: 0.4, moquette: 0.2, autre: 0.5 };
 const SOL = ['x_sol', { label: 'Sol' }, { answer: 'enum', values: SOL_VALUES, origin: 'disk' }];
@@ -276,7 +276,7 @@ test('like: its points on top of the note, the weights and the lines untouched',
   assert.equal('x_vue' in s0.weights, false); assert.equal(s0.likes.x_vue, 0); assert.equal(criteriaOf(s0).some(([k]) => k === 'x_vue'), false);
   assert.deepEqual(s0._custom, [{ id: 'x_vue', label: 'Vue dégagée', group: 'Logement', answer: 'tri', polarity: 'good', mode: 'like' }]);
   const s = effective({ ...clone(DEFAULTS), likes: { ...clone(DEFAULTS.likes), x_vue: 12 } }, hh);
-  assert.equal(mergeSettings({ likes: { x_vue: 12 } }).likes.x_vue, 12);              // kept by mergeSettings (K0)
+  assert.equal(mergeSettings({ likes: { x_vue: 12 } }).likes.x_vue, 12);              // kept by mergeSettings
   const base = quiet(), r0 = score(base, plain);
   const r1 = score({ ...base, custom: { x_vue: 1 } }, s);
   assert.equal(r1.base, r0.base); assert.deepEqual(r1.lines.map(x => [x.key, x.weight]), r0.lines.map(x => [x.key, x.weight]));
@@ -355,7 +355,7 @@ test('filterDefs: three states for tri, a slider for scale and number, multiple 
   const [tri, scale, num, en] = custom.filterDefs(hh);
   assert.deepEqual([tri.kind, scale.kind, num.kind, en.kind], ['tri', 'range', 'range', 'multi']);
   assert.deepEqual(tri.options.map(o => o[0]), ['yes', 'no', 'unknown']);
-  // scale: in %, and still the three states of lot H
+  // scale: in %, and still the three states of a tri
   assert.deepEqual([scale.min, scale.max, scale.step, scale.unit], [0, 100, 5, '%']);
   const lum = v => ({ custom: { x_lum: v } });
   assert.deepEqual([lum(0.8), lum(0.3), lum(null), {}].map(l => scale.test(l, { min: 50 })), [true, false, false, false]);

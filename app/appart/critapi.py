@@ -1,4 +1,4 @@
-"""Everything a criterion written on the server sees of the core (docs/ARCHITECTURE-K.md §12.2.4).
+"""Everything a criterion written on the server sees of the core (docs/ARCHITECTURE.md §8.4).
 
 A criterion folder `<criteria_dir>/<slug>/` may hold an `evaluate.py`. That module imports only this module and the
 standard library, and defines

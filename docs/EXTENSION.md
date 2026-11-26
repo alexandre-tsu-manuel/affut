@@ -1,73 +1,72 @@
-# Extension Chrome
+# Chrome extension
 
-L'extension (dossier [`extension/`](../extension), Manifest V3, version 0.6.0) copie vers **votre** serveur Affût les
-pages d'annonces et de recherches que vous ouvrez vous-même sur les sites pris en charge : texte, données intégrées
-à la page et photos. Elle complète les annonces arrivées par les alertes e-mail, qui donnent peu de détails. Rien
-n'est envoyé ailleurs qu'à votre serveur.
+The extension (folder [`extension/`](../extension), Manifest V3, version 0.6.0) copies to **your** Affût server the
+listing and search pages that you open yourself on the supported sites: text, data embedded in the page, and photos.
+It complements the listings that arrive through e-mail alerts, which give few details. Nothing is sent anywhere but
+your server.
 
-Sites pris en charge : Leboncoin et SeLoger dès l'installation ; PAP et d'autres sites seulement après votre clic
-« Autoriser … » dans la fenêtre de l'extension, puis l'accord demandé par Chrome.
+Supported sites: Leboncoin and SeLoger from installation; PAP and other sites only after you click
+« Autoriser … » ("Allow …") in the extension's popup, then grant the permission Chrome asks for.
 
-## Installer
+## Installing
 
-1. Ouvrez la page `ext/` de votre Affût (`https://affut.example.org/ext/`) et téléchargez le fichier `.zip`. Il est
-   produit par `python3 extension/build.py` (fait par l'image Docker ; à lancer une fois sans Docker).
-2. Décompressez-le : vous obtenez un dossier `affut-extension`, à garder.
-3. Dans Chrome, `chrome://extensions`, activez le « Mode développeur », puis « Charger l'extension non empaquetée »
-   et choisissez ce dossier. L'extension n'est pas publiée sur le Chrome Web Store.
-4. Dans Affût, créez un **jeton d'API** pour l'extension (votre compte, « Jetons d'API »). Il commence par `afm_`,
-   compte 47 caractères et n'est affiché qu'une fois. Il faut le rôle `member` ou propriétaire : un membre en
-   lecture seule (`viewer`) n'en a pas.
-5. Dans les réglages de l'extension (ils s'ouvrent seuls à l'installation) : saisissez l'adresse de votre serveur
-   (votre `public_url`, sans `ext/`), collez le jeton, « Tester la connexion ». Chrome demande l'accès à cette
-   adresse : acceptez. L'extension affiche alors sous quel nom Affût vous reconnaît.
+1. Open the `ext/` page of your Affût (`https://affut.example.org/ext/`) and download the `.zip` file. It is produced
+   by `python3 extension/build.py` (done by the Docker image; run it once yourself without Docker).
+2. Unzip it: you get an `affut-extension` folder, which you keep.
+3. In Chrome, at `chrome://extensions`, turn on "Developer mode", then "Load unpacked" and choose that folder. The
+   extension is not published on the Chrome Web Store.
+4. In Affût, create an **API token** for the extension (your account, « Jetons d'API », "API tokens"). It starts with
+   `afm_`, is 47 characters long and is shown only once. It requires the `member` or owner role: a read-only member
+   (`viewer`) has none.
+5. In the extension's settings (they open by themselves on installation): enter the address of your server (your
+   `public_url`, without `ext/`), paste the token, click « Tester la connexion » ("Test the connection"). Chrome asks
+   for access to that address: accept. The extension then shows the name under which Affût recognises you.
 
-Mise à jour : téléchargez à nouveau le `.zip`, remplacez le dossier, puis cliquez sur la flèche de rechargement de
-l'extension dans `chrome://extensions`.
+Updating: download the `.zip` again, replace the folder, then click the extension's reload arrow in
+`chrome://extensions`.
 
-## Ce que fait le jeton
+## What the token does
 
-- Il sert à envoyer des captures et à lire ce dont l'extension a besoin (scope `capture`) : configuration et état
-  de la capture, votre nom, et les noms et couleurs des membres du foyer. Il ne donne accès ni aux annonces, ni aux
-  notes, ni aux réglages, ni aux adresses e-mail, et ne permet ni de créer ni de lister des jetons.
-- Il est envoyé dans l'en-tête `Authorization: Bearer`, jamais dans une URL. Le serveur n'en garde qu'une empreinte,
-  plus ses 12 premiers caractères pour que vous le reconnaissiez dans la liste.
-- Chaque membre a le sien (vingt au plus en service) ; les captures sont rattachées à son auteur par le serveur.
-- Durée : sans limite par défaut, ou un nombre de jours choisi à la création.
-- Révocation à tout moment depuis Affût ; l'extension affiche alors « Jeton refusé ». Le propriétaire peut révoquer
-  les jetons de tous les membres. Désactiver un membre, ou le passer en `viewer`, révoque aussi ses jetons.
+- It is used to send captures and to read what the extension needs (scope `capture`): capture configuration and
+  state, your name, and the names and colours of the household members. It gives no access to listings, notes,
+  settings or e-mail addresses, and can neither create nor list tokens.
+- It is sent in the `Authorization: Bearer` header, never in a URL. The server keeps only a hash of it, plus its first
+  12 characters so that you can recognise it in the list.
+- Each member has their own (at most twenty active); the server attributes each capture to its author.
+- Lifetime: unlimited by default, or a number of days chosen at creation.
+- Revocation at any time from Affût; the extension then shows « Jeton refusé » ("Token refused"). The owner can revoke
+  the tokens of every member. Deactivating a member, or switching them to `viewer`, also revokes their tokens.
 
-## Ce qui est capturé, ce qui ne l'est pas
+## What is captured and what is not
 
-- Capturé : les pages d'annonce et de résultats des sites pris en charge, au moment où vous les affichez.
-- Jamais capturé : les pages privées (compte, messagerie, paiement). Cette liste est dans l'extension ; la
-  configuration envoyée par le serveur peut seulement l'allonger.
-- La configuration de capture (motifs d'adresses, sélecteurs, règles d'arrêt) vient du serveur
-  (`GET api/capture/config`). C'est une donnée vérifiée par l'extension, pas du code ; une configuration invalide est
-  ignorée. Elle ne peut ni changer l'adresse du serveur, ni faire agir l'extension sur un site que vous n'avez pas
-  autorisé.
+- Captured: the listing and results pages of the supported sites, at the moment you display them.
+- Never captured: private pages (account, messages, payment). This list is built into the extension; the
+  configuration sent by the server can only extend it.
+- The capture configuration (address patterns, selectors, stop rules) comes from the server
+  (`GET api/capture/config`). It is data checked by the extension, not code; an invalid configuration is ignored. It
+  can neither change the server's address nor make the extension act on a site you have not allowed.
 
-## Parcours automatique (« autopilote »)
+## Automatic browsing ("autopilot")
 
-Désactivé par défaut. Il ne s'active sur un site que si les deux conditions suivantes sont réunies :
+Off by default. It turns on for a site only when both of the following conditions are met:
 
-1. le propriétaire du foyer a déclaré, dans la page Réglages d'Affût, que le foyer dispose de l'**autorisation du
-   site** pour un parcours automatisé ; le serveur sert alors `autopilot.allowed = true` pour ce site ;
-   <!-- à vérifier après lot G -->
-2. vous avez coché, dans les réglages de l'extension, votre propre déclaration pour ce site. Elle est transmise au
-   serveur et se décoche à tout moment (le parcours de ce site s'arrête aussitôt).
+1. the household's owner has declared, in Affût's Réglages (settings) page, section « Parcours automatique de
+   l'extension », that the household has the **site's permission** for automated browsing; the server then serves
+   `autopilot.allowed = true` for that site;
+2. you have ticked, in the extension's settings, your own declaration for that site. It is sent to the server and can
+   be unticked at any time (browsing of that site stops at once).
 
-Même alors, c'est vous qui le lancez, site par site, depuis la fenêtre de l'extension ; il ne démarre jamais seul. Il
-respecte un rythme et des plafonds par session et par jour, et s'arrête sans rien tenter si le site demande une
-vérification. N'utilisez ce mode que si le site vous y autorise expressément ([SOURCES.md](SOURCES.md)).
+Even then, you start it yourself, site by site, from the extension's popup; it never starts on its own. It keeps to a
+pace and to caps per session and per day, and stops without trying anything if the site asks for a verification. Use
+this mode only if the site expressly allows you to ([SOURCES.md](SOURCES.md)).
 
-## Développer
+## Developing
 
 ```sh
-cd extension && node --test              # tests unitaires, sans réseau
-python3 extension/build.py               # refait le .zip servi par ext/
-python3 extension/build.py --builtin     # recopie la configuration intégrée depuis web/dash/capture_config.json
+cd extension && node --test              # unit tests, no network
+python3 extension/build.py               # rebuilds the .zip served by ext/
+python3 extension/build.py --builtin     # copies the built-in configuration again from web/dash/capture_config.json
 ```
 
-Le test de bout en bout (`extension/tests/e2e/`) lance un serveur de test local et Chrome ; il n'est pas lancé par
-l'intégration continue.
+The end-to-end test (`extension/tests/e2e/`) starts a local test server and Chrome; continuous integration does not
+run it.

@@ -1,114 +1,115 @@
-# Construire les données de sa région
+# Building the data for your region
 
-Affût calcule sur votre machine les temps de trajet, les gares proches, les lignes de transport et le contexte des
-communes. Il lui faut pour cela des données de référence que **vous téléchargez vous-même** depuis des sources
-publiques, sous leurs propres licences. Aucune de ces données n'est dans le dépôt, et aucune position d'annonce ni de
-destination n'est envoyée à un service en ligne : les téléchargements sont des fichiers complets, sans paramètre.
+Affût computes on your machine the travel times, the nearby stations, the transport lines and the context of the
+communes. For that it needs reference data that **you download yourself** from public sources, under their own
+licences. None of this data is in the repository, and no listing or destination position is sent to an online
+service: the downloads are whole files, with no parameter.
 
-## 1. Choisir la région
+## 1. Choosing the region
 
-`[region] preset` dans `affut.toml` désigne un dossier de `regions/`. Un seul préréglage est fourni : `idf`
-(Île-de-France, [`regions/idf/region.toml`](../regions/idf/region.toml)) : départements, extrait OpenStreetMap,
-GTFS d'Île-de-France Mobilités, pôles de correspondance, réglages des sources in'li et CDC Habitat.
+`[region] preset` in `affut.toml` names a folder of `regions/`. A single preset is provided: `idf`
+(Île-de-France, [`regions/idf/region.toml`](../regions/idf/region.toml)): départements, OpenStreetMap extract,
+Île-de-France Mobilités GTFS, interchange hubs, settings of the in'li and CDC Habitat sources.
 
-Pour une autre zone, deux possibilités :
+For another area, there are two options:
 
-- `preset = "custom"` et une section `[region.custom]` dans `affut.toml`, avec les mêmes clés que `region.toml` ;
-- ou un nouveau dossier `regions/<id>/region.toml` (contribution bienvenue).
+- `preset = "custom"` and a `[region.custom]` section in `affut.toml`, with the same keys as `region.toml`;
+- or a new folder `regions/<id>/region.toml` (contributions welcome).
 
-Clés d'une région (validées par `app/appart/region.py`) :
+Keys of a region (validated by `app/appart/region.py`):
 
-| Clé | Obligatoire | Rôle |
+| Key | Required | Role |
 |---|---|---|
-| `id`, `label` | oui | Identifiant (`[a-z0-9_-]`) et nom affiché. |
-| `country` | oui | Code pays sur deux lettres. Le pack `fr` et les étapes `context` et `scope` supposent la France. |
-| `departments` | oui | Codes des départements couverts. |
-| `[[gtfs]]` | oui | Un bloc par réseau de transport : `id`, `url` (http(s), `file://` ou chemin local), `id_prefix`, `line_labels` (`idfm` ou `generic`), `dir`. |
-| `[osm] extract_url` | pour le routage | Extrait OpenStreetMap au format `.osm.pbf` (par exemple un fichier régional de Geofabrik). |
-| `timezone`, `packs` | non | Fuseau ; packs qui ont un sens ici. |
-| `[journeys]` | non | `service_date` (`"auto"` : le prochain mardi sans jour férié du calendrier GTFS), `gtfs_dir`. |
-| `[map]` | non | `center` `[lon, lat]`, `zoom`, `emphasis_lines`. |
-| `[hubs.*]`, `[hubs_walk]`, `[hubs_fallback]`, `[features]` | non | Pôles de correspondance : seulement un repli des trajets porte à porte. |
-| `[sources.inli]`, `[sources.cdchabitat]` | pour ces sources | Correspondance département vers l'adresse de recherche du site. |
-| `[routing] rush_file` | non | Modèle d'heure de pointe calé sur votre zone (voir `routing/rush.toml`). |
+| `id`, `label` | yes | Identifier (`[a-z0-9_-]`) and displayed name. |
+| `country` | yes | Two-letter country code. The `fr` pack and the `context` and `scope` steps assume France. |
+| `departments` | yes | Codes of the départements covered. |
+| `[[gtfs]]` | yes | One block per transport network: `id`, `url` (http(s), `file://` or local path), `id_prefix`, `line_labels` (`idfm` or `generic`), `dir`. |
+| `[osm] extract_url` | for routing | OpenStreetMap extract in `.osm.pbf` format (for example a regional Geofabrik file). |
+| `timezone`, `packs` | no | Time zone; packs that make sense here. |
+| `[journeys]` | no | `service_date` (`"auto"`: the next Tuesday that is not a public holiday in the GTFS calendar), `gtfs_dir`. |
+| `[map]` | no | `center` `[lon, lat]`, `zoom`, `emphasis_lines`. |
+| `[hubs.*]`, `[hubs_walk]`, `[hubs_fallback]`, `[features]` | no | Interchange hubs: only a fallback for door-to-door journeys. |
+| `[sources.inli]`, `[sources.cdchabitat]` | for these sources | Mapping from département to the site's search address. |
+| `[routing] rush_file` | no | Rush-hour model fitted to your area (see `routing/rush.toml`). |
 
 ```sh
-cd app && uv run python -m appart region check      # valide la région choisie
+cd app && uv run python -m appart region check      # validates the chosen region
 ```
 
-Régions hors de France : hors du périmètre de la version 1. Une région `custom` avec son propre GTFS fonctionne pour
-les trajets en transports, mais les étapes `context` et `scope` lisent des fichiers publics français.
+Regions outside France: outside the scope of version 1. A `custom` region with its own GTFS works for public
+transport journeys, but the `context` and `scope` steps read French public files.
 
-## 2. Ce qu'il faut avant de construire
+## 2. What you need before building
 
-- La **zone de recherche** du foyer et, pour une zone en temps de trajet, sa **destination d'ancrage** (le lieu
-  autour duquel la zone est tracée, en temps de voiture) : graine `[household]` d'`affut.toml` ou page Réglages.
-  L'étape `scope` en a besoin.
-- Pour le routage : le moteur Valhalla, dans son propre environnement (`routing/README.md`) :
+- The household's **search zone** and, for a zone defined by travel time, its **anchor destination** (the place
+  around which the zone is drawn, in driving time): the `[household]` seed of `affut.toml` or the Réglages (settings)
+  page. The `scope` step needs it.
+- For routing: the Valhalla engine, in its own environment (`routing/README.md`):
 
   ```sh
   cd routing && uv venv .venv && uv pip install --python .venv/bin/python pyvalhalla
   ```
 
-  Avec Docker : image construite avec `AFFUT_WITH_ROUTING=1` ([INSTALL.md](INSTALL.md)).
-- De la place et de la mémoire : un extrait OpenStreetMap régional pèse des centaines de Mo, le graphe de routage
-  davantage, et sa construction peut demander plusieurs Go de mémoire.
+  With Docker: an image built with `AFFUT_WITH_ROUTING=1` ([INSTALL.md](INSTALL.md)).
+- Disk space and memory: a regional OpenStreetMap extract weighs hundreds of MB, the routing graph more, and building
+  it can take several GB of memory.
 
-## 3. Construire
+## 3. Building
 
 ```sh
-cd app && uv run python -m appart region build                 # toutes les étapes, dans l'ordre
-cd app && uv run python -m appart region build --step gtfs     # une étape (répétable : --step a --step b)
+cd app && uv run python -m appart region build                 # every step, in order
+cd app && uv run python -m appart region build --step gtfs     # one step (repeatable: --step a --step b)
 ```
 
-Avec Docker :
+With Docker:
 
 ```sh
 docker compose -f deploy/compose.yaml exec scheduler /opt/affut/deploy/entrypoint.sh appart region build
 ```
 
-Les étapes, dans l'ordre où elles s'exécutent :
+The steps, in the order they run:
 
-| Étape | Réseau | Ce qu'elle produit |
+| Step | Network | What it produces |
 |---|---|---|
-| `osm` | oui | Télécharge l'extrait `[osm] extract_url` dans `<routing_dir>/osm/`. |
-| `graph` | non | Construit le graphe de routage Valhalla (`<routing_dir>/valhalla/tiles/`). |
-| `gtfs` | oui (sauf fichiers locaux) | Télécharge et décompresse chaque `[[gtfs]]` sous `<data_dir>/raw/gtfs/`. |
-| `stations` | non | `stations.json` : gares, lignes, fréquences, temps directs vers les pôles. |
-| `lines` | oui pour `idfm` | `lines.geojson` : tracés des lignes pour la carte. |
-| `context` | non | Sécurité, quartiers prioritaires, commerces, espaces verts, cadre de vie des communes (pack `fr`). |
-| `scope` | oui (contours manquants) | Zone de temps de trajet autour de la destination d'ancrage, `communes_scope.json`, `communes_all.json`. |
-| `transit` | non | Grille horaire d'un jour de service et profils des trajets porte à porte (`<data_dir>/transit/`). |
+| `osm` | yes | Downloads the `[osm] extract_url` extract into `<routing_dir>/osm/`. |
+| `graph` | no | Builds the Valhalla routing graph (`<routing_dir>/valhalla/tiles/`). |
+| `gtfs` | yes (except local files) | Downloads and unpacks each `[[gtfs]]` under `<data_dir>/raw/gtfs/`. |
+| `stations` | no | `stations.json`: stations, lines, frequencies, direct times to the hubs. |
+| `lines` | yes for `idfm` | `lines.geojson`: course of the lines for the map. |
+| `context` | no | Safety, priority neighbourhoods, shops, green spaces, living environment of the communes (`fr` pack). |
+| `scope` | yes (missing boundaries) | Travel-time zone around the anchor destination, `communes_scope.json`, `communes_all.json`. |
+| `transit` | no | Timetable of one service day and door-to-door journey profiles (`<data_dir>/transit/`). |
 
-L'étape `context` lit des fichiers publics français qu'il faut avoir téléchargés une fois (INSEE, data.gouv.fr) :
+The `context` step reads French public files that must have been downloaded once (INSEE, data.gouv.fr):
 
 ```sh
 cd app && uv run python -I ../data/build/build_context.py download --data-dir <data_dir> --region ../regions/idf/region.toml
 ```
 
-Une étape qui échoue arrête la construction et affiche la fin de son journal ; relancez-la seule avec `--step` une
-fois le problème réglé.
+A step that fails stops the build and prints the end of its log; rerun it alone with `--step` once the problem is
+fixed.
 
-## 4. Mettre à jour
+## 4. Updating
 
-- Grilles horaires : les GTFS ont un calendrier limité (quelques semaines). Relancez `--step gtfs --step stations
-  --step transit`, puis `python -m appart journeys` pour recalculer les trajets des annonces.
-- Carte routière : `--step osm --step graph` quelques fois par an suffit.
-- Zone ou destination changée dans la page Réglages : les recalculs passent par la commande `jobs` (tâche planifiée).
+- Timetables: GTFS feeds have a limited calendar (a few weeks). Rerun `--step gtfs --step stations --step transit`,
+  then `python -m appart journeys` to recompute the journeys of the listings.
+- Road map: `--step osm --step graph` a few times a year is enough.
+- Zone or destination changed in the Réglages page: the recomputations go through the `jobs` command (scheduled
+  task).
 
-## 5. Licences des données que vous téléchargez
+## 5. Licences of the data you download
 
-Vous téléchargez ces données vous-même et vous êtes tenu par leurs licences. Affût ne les redistribue pas.
+You download this data yourself and you are bound by its licences. Affût does not redistribute it.
 
-| Données | Licence habituelle | Ce que cela implique pour vous |
+| Data | Usual licence | What it means for you |
 |---|---|---|
-| OpenStreetMap (routes, commerces, espaces verts) | Open Database License (ODbL) 1.0, © les contributeurs d'OpenStreetMap | Usage privé libre. Si vous **publiez** une base dérivée (graphe, fichiers construits), elle doit rester sous ODbL, avec l'attribution. Toute carte ou image montrée publiquement porte la mention « © OpenStreetMap contributors ». |
-| GTFS d'Île-de-France Mobilités | ODbL au moment de l'écriture (vérifiez la page du jeu de données) | Mêmes obligations : attribution, partage à l'identique d'une base dérivée publiée. |
-| Autres GTFS | Variable selon l'éditeur (ODbL, Licence Ouverte, CC BY…) | Lisez la licence du jeu de données avant de l'utiliser. |
-| INSEE, data.gouv.fr, Base Adresse Nationale, geo.api.gouv.fr, statistiques de délinquance | Licence Ouverte / Open Licence 2.0 (Etalab) | Réutilisation libre avec mention de la source. |
-| Tracés du réseau ferré d'Île-de-France | Licence Ouverte 2.0 | Idem. |
+| OpenStreetMap (roads, shops, green spaces) | Open Database License (ODbL) 1.0, © OpenStreetMap contributors | Private use is free. If you **publish** a derived database (graph, built files), it must stay under ODbL, with the attribution. Any map or image shown publicly carries the notice "© OpenStreetMap contributors". |
+| Île-de-France Mobilités GTFS | ODbL at the time of writing (check the dataset's page) | Same obligations: attribution, share-alike for a published derived database. |
+| Other GTFS feeds | Varies by publisher (ODbL, Licence Ouverte, CC BY…) | Read the dataset's licence before using it. |
+| INSEE, data.gouv.fr, Base Adresse Nationale, geo.api.gouv.fr, crime statistics | Licence Ouverte / Open Licence 2.0 (Etalab) | Free reuse with attribution of the source. |
+| Île-de-France rail network routes ("Tracés du réseau ferré d'Île-de-France") | Licence Ouverte 2.0 | Same. |
 
-En pratique : gardez les fichiers construits sur votre serveur, ne les commitez pas (le `.gitignore` les exclut) et ne
-les publiez pas sans respecter ces conditions. Les fonds de carte affichés dans la page viennent d'OpenFreeMap, avec
-l'attribution OpenStreetMap requise. Détails : [`NOTICE`](../NOTICE), `data/README.md`, `data/poi_sources.md`,
-`data/securite_sources.md`.
+In practice: keep the built files on your server, do not commit them (the `.gitignore` excludes them) and do not
+publish them without meeting these conditions. The base maps shown in the page come from OpenFreeMap, with the
+required OpenStreetMap attribution. Details: [`NOTICE`](../NOTICE), `data/README.md`, `data/poi_sources.md`,
+`data/safety_sources.md`.

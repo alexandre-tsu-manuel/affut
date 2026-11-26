@@ -1,4 +1,4 @@
-"""`python -m appart criteria …`: the commands of the custom criteria (docs/ARCHITECTURE-H.md §11.1.6).
+"""`python -m appart criteria …`: the commands of the custom criteria (docs/ARCHITECTURE.md §8.7).
 
     python -m appart criteria                        # = eval: evaluates what is missing, capped (scheduled task)
     python -m appart criteria list [--json]          # built-in criteria (on or off) and custom ones, with their rate
@@ -12,7 +12,7 @@
     python -m appart criteria eval [--id x_…] [--limit N] [--retry-failed] [--dry-run]
     python -m appart criteria status                 # per criterion: eligible, evaluated, known, failed, calls left
 
-Criteria written on disk (docs/ARCHITECTURE-K.md §12.2.6), one folder per criterion in criteria_dir:
+Criteria written on disk (docs/ARCHITECTURE.md §8.7), one folder per criterion in criteria_dir:
 
     python -m appart criteria new <slug> [--from examples/criteria/<x>]   # creates the folder, inactive
     python -m appart criteria check [<slug>] [--json]                     # validates, changes nothing; exit 1 on error
@@ -100,7 +100,7 @@ def _parser() -> argparse.ArgumentParser:
     _eval_options(p)
     p = sub.add_parser("status", help="per criterion: eligible, evaluated, known, failed, calls left")
     p.add_argument("--json", action="store_true")
-    # criteria written on disk (docs/ARCHITECTURE-K.md §12.2.6)
+    # criteria written on disk (docs/ARCHITECTURE.md §8.7)
     p = sub.add_parser("new", help="create a criterion folder in criteria_dir (inactive)")
     p.add_argument("slug")
     p.add_argument("--from", dest="source", help="a folder to copy, e.g. examples/criteria/piece_bureau")
@@ -385,7 +385,7 @@ def do_status(cfg, as_json: bool) -> int:
 
 
 # ------------------------------------------------------------------------------------------------ disk criteria
-TEMPLATE = """# A criterion written on the server (docs/ARCHITECTURE-K.md §12.2). Inactive until state = "active", then
+TEMPLATE = """# A criterion written on the server (docs/ARCHITECTURE.md §8.4). Inactive until state = "active", then
 # `python -m appart criteria check {slug}`, `criteria bench {slug}` and `criteria sync`.
 schema = 1
 label = "{label}"

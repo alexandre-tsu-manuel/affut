@@ -138,7 +138,7 @@ def _data_dir(cfg) -> Path:
 
 def data_paths(cfg, dest_id: str | None = None) -> tuple[Path, Path]:
     """(timetable, profile of the destination). The profile of `paris` is the former profiles.npz while
-    profiles/paris.npz does not exist (§6.5); `dest_id` None: the primary transit destination."""
+    profiles/paris.npz does not exist (§6.2); `dest_id` None: the primary transit destination."""
     d = _data_dir(cfg)
     if dest_id is None:
         p = primary_transit(cfg)
@@ -611,7 +611,7 @@ FEAT_SIG = ("walk_kmh", "walk_detour", "bike_kmh", "bike_detour")
 
 
 def version_of(tt, c: dict, feat: dict, geo_rev: int = 1) -> str:
-    """`<timetable>|<parameters>|<geo_rev>` (§6.6): the destination itself is its geo_rev, not its label or stops."""
+    """`<timetable>|<parameters>|<geo_rev>` (§6.2): the destination itself is its geo_rev, not its label or stops."""
     keys = sorted(k for k in DEFAULTS if k not in ("enabled", "gtfs_dir", "data_dir") and k not in TARGET_KEYS)
     sig = json.dumps([[k, c.get(k)] for k in keys] + [[k, feat.get(k)] for k in FEAT_SIG], sort_keys=True)
     return f"{tt.meta['service_date']}/{tt.meta.get('built_at', '')}|{hashlib.sha1(sig.encode()).hexdigest()[:8]}|{int(geo_rev)}"

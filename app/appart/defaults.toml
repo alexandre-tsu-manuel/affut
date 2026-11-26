@@ -186,7 +186,7 @@ per_run_cap = 20
 timeout_seconds = 180
 
 [criteria]
-# Custom criteria described by the household in one sentence (appart/customcrit.py, docs/ARCHITECTURE-H.md §11.1.3).
+# Custom criteria described by the household in one sentence (appart/customcrit.py, docs/ARCHITECTURE.md §8.8).
 max_active = 8                        # active custom criteria per household (archived and off ones not counted)
 batch_size = 5                        # listings per model call (1: one listing per call)
 per_run_cap = 20                      # model calls per run of `python -m appart criteria`
@@ -196,7 +196,7 @@ tests_per_day = 20                    # trials from the Réglages page (one call
 test_sample = 5                       # listings of a trial
 max_description_chars = 6000          # description sent per listing
 model = "sonnet"                      # backend cli only; with backend api: [enrich] model
-# Generic criteria framework (docs/ARCHITECTURE-K.md §12.2.5): budgets of the core analyzers.
+# Generic criteria framework (docs/ARCHITECTURE.md §8.8): budgets of the core analyzers.
 photo_per_run_cap = 10                # `photos` and `plan` calls per run
 calls_per_day = 150                   # every model call of the criteria in one day (table analyzer_calls)
 max_photos = 4                        # photos per call, at most

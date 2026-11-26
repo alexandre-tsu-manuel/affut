@@ -1,4 +1,4 @@
-"""The core analyzers of the generic criteria framework (docs/ARCHITECTURE-K.md §12.2.3).
+"""The core analyzers of the generic criteria framework (docs/ARCHITECTURE.md §8.5).
 
 An analyzer receives one [[ask]] question and one listing and returns an answer row
 {status, value, score, num, choice, confidence, evidence, reason, input_hash, error} (stored in analyzer_answers),
@@ -13,7 +13,7 @@ confidence, a `choice` among the `choices`. The texts of the listing and the hou
 nonce-tagged JSON blocks under a fixed system prompt (TEXT_SYSTEM, PHOTO_SYSTEM): data, never instructions.
 
 This module imports neither critlocal nor critrun, and customcrit only inside functions (customcrit re-exports the
-lot H names that moved here: SYSTEM_PROMPT, EVAL_SCHEMA, listing_data, build_prompt, accept, evidence_found,
+names that moved here from it: SYSTEM_PROMPT, EVAL_SCHEMA, listing_data, build_prompt, accept, evidence_found,
 call_batch, Rejected).
 """
 from __future__ import annotations
@@ -90,7 +90,7 @@ def failed_row(error: str, input_hash: str = "") -> dict:
 
 
 def from_plain(r: dict, answer: str) -> dict:
-    """A lot H result {status, value, score, confidence, evidence, input_hash, error} as an answer row."""
+    """A page criterion's result {status, value, score, confidence, evidence, input_hash, error} as an answer row."""
     out = row(r.get("value") or "unknown", score=r.get("score"), confidence=r.get("confidence"),
               evidence=r.get("evidence") or "", input_hash=r.get("input_hash") or "", error=r.get("error"),
               status=r.get("status") or "ok")
@@ -206,7 +206,7 @@ when unknown. For a "tri" criterion, score is null.
 field written "name: value", the sheet's summary or notes), at most 200 characters, or "photo N: ..." when the \
 support is the Nth line of photo_notes. Empty when the value is unknown. Never quote another listing."""
 
-SYSTEM_PROMPT = TEXT_SYSTEM                     # lot H name
+SYSTEM_PROMPT = TEXT_SYSTEM                     # former name
 
 PHOTO_SYSTEM = """You are a careful visual-inspection function for a household looking for a home. \
 You look at the pictures of ONE listing and answer questions about what they show. You do nothing else.
@@ -261,7 +261,7 @@ _SHEET_FIELDS = ("kitchen_layout", "exposure", "through", "top_floor", "sun_prot
 
 
 def schema_for(crits) -> dict:
-    """EVAL_SCHEMA when every question of the call is tri or scale (the lot H call, unchanged), else ANSWER_SCHEMA."""
+    """EVAL_SCHEMA when every question of the call is tri or scale (the page criteria's call), else ANSWER_SCHEMA."""
     return EVAL_SCHEMA if all((c.get("answer") or "tri") in ("tri", "scale") for c in crits) else ANSWER_SCHEMA
 
 
@@ -291,7 +291,7 @@ def listing_data(l: dict, ref: str, max_chars: int) -> dict:
 
 
 def crit_block(c: Mapping) -> dict:
-    """One entry of the CRITERIA block: {id, statement, answer} (lot H), plus guidance and choices when given."""
+    """One entry of the CRITERIA block: {id, statement, answer}, plus guidance and choices when given."""
     out = {"id": c["id"], "statement": c.get("phrase") if c.get("phrase") is not None else c.get("question", ""),
            "answer": c.get("answer") or "tri"}
     if c.get("guidance"):
@@ -505,7 +505,7 @@ def plan_items(pics: list[dict], l: dict) -> list[dict]:
 
 
 def pick_photos(cfg, conn, l: dict, select: str = "photos", max_photos: int = 4, pics=None) -> list[Path]:
-    """The files a `photos` / `plan` question reads (§12.2.3): "photos" the real photos in display order (no plan,
+    """The files a `photos` / `plan` question reads (§8.5): "photos" the real photos in display order (no plan,
     energy label, logo or site plan), "plan" the listing's own floor plan, "all" every picture. At most
     `max_photos`, only files already in the listing's photo folder: never a download. [] means no call."""
     pics = gallery(cfg, conn, l) if pics is None else pics
@@ -545,7 +545,7 @@ def ask_photos(cfg, l: dict, crits: list[dict], files: list[Path], select: str, 
 
 
 def call_batch(cfg, conn, batch, c: dict) -> tuple[int, int]:
-    """Lot H: one `text` call for [(listing, [page criterion])]; writes their criteria_evals rows (ok, or failed for
+    """One `text` call for [(listing, [page criterion])]; writes their criteria_evals rows (ok, or failed for
     the whole call) and the answers in analyzer_answers (ask_fp = the criterion's version): (ok, failed). Raises
     LLMStop (nothing written)."""
     from .customcrit import _write

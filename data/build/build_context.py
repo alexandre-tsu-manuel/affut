@@ -18,7 +18,7 @@ ratios is the INSEE region of those departments.
 Inputs: <data-dir>/raw/securite, raw/bpe, raw/filosofi, raw/qpv, raw/communes (contours), the OSM extract under
 --osm-dir (default <routing_dir>/osm), and <data-dir>/communes_scope.json (read-only).
 Nothing here reads the workplace or any listing. No online API is queried for points of interest.
-Documentation: ../securite_sources.md and ../poi_sources.md.
+Documentation: ../safety_sources.md and ../poi_sources.md.
 """
 import warnings; warnings.simplefilter('ignore', DeprecationWarning)
 import sys, os, json, math, pickle, glob, re, datetime, tempfile, unicodedata, zipfile, urllib.request
@@ -275,7 +275,7 @@ def cmd_osm():
 
 
 # ---------------------------------------------------------------- 1. safety
-SEC_IND = {  # key -> (SSMSI label, unit of the rate denominator)
+SEC_IND = {  # key -> SSMSI label (matched against the source files; keep in French)
     "violences_sexuelles": "Violences sexuelles",
     "violences_physiques_hors_famille": "Violences physiques hors cadre familial",
     "violences_physiques_intrafamiliales": "Violences physiques intrafamiliales",
@@ -432,7 +432,7 @@ def cmd_securite():
         "source": {
             "name": "SSMSI (ministère de l'Intérieur) - Bases statistiques communale, départementale et régionale de la "
                     "délinquance enregistrée par la police et la gendarmerie nationales",
-            "edition": "juillet 2026 (fichiers produits le 2026-06-25, géographie communale au 1er janvier 2026)",
+            "edition": "July 2026 (files produced on 2026-06-25, commune geography as of 1 January 2026)",
             "url": "https://www.data.gouv.fr/datasets/bases-statistiques-communale-departementale-et-regionale-de-la-delinquance-enregistree-par-la-police-et-la-gendarmerie-nationales",
             "licence": "Licence Ouverte 2.0", "files": [SEC_COM.name, SEC_DEP.name, SEC_REG.name, SEC_COMPL.name],
             "downloaded": datetime.date.fromtimestamp(SEC_COM.stat().st_mtime).isoformat()},
@@ -442,35 +442,37 @@ def cmd_securite():
                         for k, v in SEC_IND.items()},
         "n_classes": n_ranked,
         "composites": {
-            "formule": "indice = somme des poids x (taux_moy3_estime de la commune / taux_moy3 de la région %s) ; "
-                       "1.0 = niveau moyen de la région sur %d-%d" % (REGION_LABEL, SEC_YEARS[0], last),
+            "formule": "indice = sum of weights x (taux_moy3_estime of the commune / taux_moy3 of the region %s); "
+                       "1.0 = average level of the region over %d-%d" % (REGION_LABEL, SEC_YEARS[0], last),
             "poids": COMPOSITES,
-            "exclus": "violences_physiques_intrafamiliales (pas une mesure de sécurité de rue), vols sans violence, "
-                      "stupéfiants (mesure l'activité des services), escroqueries (lieu de résidence de la victime)",
-            "fiable": "vrai si le poids des composantes estimées (non diffusées au moins une des 3 années) est <= 0.2"},
+            "exclus": "violences_physiques_intrafamiliales (not a measure of street safety), thefts without violence, "
+                      "drugs (measures police activity), fraud (place of residence of the victim)",
+            "fiable": "true if the weight of the estimated components (not published for at least one of the 3 years) "
+                      "is <= 0.2"},
         "definitions": {
-            "diffuse_AAAA": "est_diffuse == 'diff' dans la base (la commune a plus de 5 faits 3 années de suite, ou 0 fait)",
-            "nombre_AAAA / taux_AAAA": "colonnes nombre / taux_pour_mille de la base, null si non diffusé",
-            "taux_moy3": "moyenne simple des taux des 3 années, null si une année au moins n'est pas diffusée",
-            "nombre_moy3": "moyenne des nombres de faits des 3 années (même condition)",
-            "taux_moy3_estime": "comme taux_moy3 mais chaque année non diffusée est remplacée par complement_info_taux "
-                                "(taux moyen des communes non diffusées du même département, même année, même indicateur : "
-                                "c'est le repli documenté par le SSMSI, pas une valeur propre à la commune)",
-            "estime": "vrai si au moins une des 3 années est un repli",
-            "annees_diffusees": "nombre d'années diffusées parmi les 3",
-            "ratio_idf_*": "taux de la commune / taux de la région %s (base régionale, même édition)" % REGION_LABEL,
-            "rang / percentile": "parmi les communes du périmètre dont taux_moy3 est publié (n dans n_classes) ; rang 1 = "
-                                 "taux le plus bas ; percentile = part (0-100) des autres communes classées ayant un taux "
-                                 "strictement plus bas",
-            "par_annee": "lignes sources : diffuse, nombre, taux, et les deux colonnes de repli de la base",
-            "composites.*.rang/percentile/quintile": "parmi toutes les communes du périmètre (valeurs estimées comprises) ; "
-                                                     "quintile 1 = cinquième le plus bas",
-            "composites.*.rang_parmi_fiables": "même chose, restreint aux communes où fiable est vrai",
-            "composites.*.somme_taux_moy3": "somme brute des taux_moy3_estime des composantes (unités de compte "
-                                            "hétérogènes, donnée pour la traçabilité seulement)",
-            "zone_competence": "ZPN police nationale, ZGN gendarmerie (fichier complémentaire SSMSI)",
-            "population / logements": "insee_pop / insee_log de la base pour la dernière année (millésimes indiqués)"},
-        "limites": "voir securite_sources.md",
+            "diffuse_AAAA": "est_diffuse == 'diff' in the source (the commune has more than 5 offences 3 years in a row, "
+                            "or 0)",
+            "nombre_AAAA / taux_AAAA": "columns nombre / taux_pour_mille of the source, null when not published",
+            "taux_moy3": "plain mean of the rates of the 3 years, null when at least one year is not published",
+            "nombre_moy3": "mean of the offence counts of the 3 years (same condition)",
+            "taux_moy3_estime": "like taux_moy3, but each unpublished year is replaced by complement_info_taux "
+                                "(mean rate of the unpublished communes of the same department, same year, same indicator: "
+                                "the fallback documented by the SSMSI, not a value of the commune itself)",
+            "estime": "true if at least one of the 3 years is a fallback",
+            "annees_diffusees": "number of published years among the 3",
+            "ratio_idf_*": "rate of the commune / rate of the region %s (regional source, same edition)" % REGION_LABEL,
+            "rang / percentile": "among the communes of the scope whose taux_moy3 is published (n in n_classes); rang 1 = "
+                                 "lowest rate; percentile = share (0-100) of the other ranked communes with a strictly "
+                                 "lower rate",
+            "par_annee": "source rows: diffuse, nombre, taux, and the two fallback columns of the source",
+            "composites.*.rang/percentile/quintile": "among all the communes of the scope (estimated values included); "
+                                                     "quintile 1 = lowest fifth",
+            "composites.*.rang_parmi_fiables": "the same, restricted to the communes where fiable is true",
+            "composites.*.somme_taux_moy3": "raw sum of the taux_moy3_estime of the components (mixed counting "
+                                            "units, given for traceability only)",
+            "zone_competence": "ZPN national police, ZGN gendarmerie (SSMSI complementary file)",
+            "population / logements": "insee_pop / insee_log of the source for the last year (vintages given)"},
+        "limites": "see safety_sources.md",
     }
     out = {"meta": meta,
            "reference": {"ile_de_france": ref_idf, "departements": ref_dep, "perimetre": ref_scope},
@@ -503,10 +505,10 @@ def contexte_series():
                     sel.setdefault(key + "|" + r["Unite_de_compte"], {})[r["Unite_temps"]] = float(r["Valeurs"].replace(",", "."))
                 except ValueError:
                     pass
-    return {"note": "CONTEXTE, non utilisable pour noter une commune : séries annuelles France et région seulement "
-                    "(nombre de victimes enregistrées). Clé = indicateur|lieu ou déclinaison|zone|unité de compte.",
-            "source": "SSMSI, base des séries chronologiques (data.gouv.fr), fichier ssmsi-series-chronologiques.csv, "
-                      "téléchargé le " + datetime.date.fromtimestamp(path.stat().st_mtime).isoformat(),
+    return {"note": "CONTEXT, not usable to rate a commune: yearly series for France and the region only "
+                    "(number of recorded victims). Key = indicator|place or breakdown|zone|counting unit.",
+            "source": "SSMSI, base des séries chronologiques (data.gouv.fr), file ssmsi-series-chronologiques.csv, "
+                      "downloaded on " + datetime.date.fromtimestamp(path.stat().st_mtime).isoformat(),
             "url": "https://www.data.gouv.fr/datasets/service-statistique-ministeriel-de-la-securite-interieure-base-des-series-chronologiques",
             "series": {k: dict(sorted(v.items())) for k, v in sorted(sel.items())}}
 
@@ -538,14 +540,14 @@ def cmd_qpv():
                                              parse_float=lambda x: round(float(x), 6))})
     out = {"type": "FeatureCollection",
            "meta": {"generated": TODAY, "script": "build/build_context.py qpv",
-                    "source": "ANCT - Quartiers prioritaires de la politique de la ville (QPV) 2024, périmètres "
-                              "(décret n° 2023-1314 du 28 décembre 2023), fichier QP2024_France_hexagonale_LB93.geojson",
+                    "source": "ANCT - Quartiers prioritaires de la politique de la ville (QPV) 2024, perimeters "
+                              "(décret n° 2023-1314 du 28 décembre 2023), file QP2024_France_hexagonale_LB93.geojson",
                     "url": "https://www.data.gouv.fr/datasets/quartiers-prioritaires-de-la-politique-de-la-ville-qpv",
                     "licence": "Licence Ouverte", "count": len(feats),
-                    "note": "Périmètre socio-économique (concentration de bas revenus). CE N'EST PAS une mesure de "
-                            "délinquance. À n'afficher que comme contexte facultatif.",
-                    "emprise": "QPV des départements de la région qui touchent les communes du périmètre + 1,5 km ; géométrie "
-                               "simplifiée à 3 m, WGS84"},
+                    "note": "Socio-economic perimeter (concentration of low incomes). It is NOT a measure of "
+                            "crime. To be shown only as optional context.",
+                    "emprise": "QPV of the region's departments that touch the communes of the scope + 1.5 km; geometry "
+                               "simplified to 3 m, WGS84"},
            "features": feats}
     write_json(DATA / "qpv.geojson", out, compact=True)
 
@@ -921,38 +923,38 @@ def cmd_poi():
         "boulangerie": {"osm": tot("osm", "boulangerie"), "bpe": tot("bpe", "boulangerie_B207")},
         "medecin": {"osm_medecin+centre_medical": tot("osm", "medecin") + tot("osm", "centre_medical"), "bpe_generalistes_D265": tot("bpe", "medecin_generaliste_D265")}}
 
-    src_osm = {"name": "OpenStreetMap, extrait régional", "file": cache["meta"]["pbf"],
-               "file_date": cache["meta"]["pbf_mtime"], "licence": "ODbL 1.0 (© les contributeurs d'OpenStreetMap)"}
-    emprise = "communes du périmètre (communes_scope.json) + tampon de 1,5 km"
-    props = {"src": "absent = OpenStreetMap ; 'bpe' = pharmacie de la BPE 2025 sans pharmacie OSM à moins de 100 m (sub = bpe_seul, pas d'identifiant osm)", "cat": "catégorie (voir categories)", "sub": "sous-classe ou null", "name": "tag name", "brand": "tag brand",
-             "osm": "identifiant OSM : n = node, w = way, r = relation", "area_m2": "surface du polygone OSM (emprise au sol "
-             "pour un commerce, surface pour un espace vert), absente pour un point",
-             "insee": "commune contenant le point (contours geo.api.gouv.fr), null hors des départements chargés (Paris)"}
+    src_osm = {"name": "OpenStreetMap, regional extract", "file": cache["meta"]["pbf"],
+               "file_date": cache["meta"]["pbf_mtime"], "licence": "ODbL 1.0 (© OpenStreetMap contributors)"}
+    emprise = "communes of the scope (communes_scope.json) + 1.5 km buffer"
+    props = {"src": "absent = OpenStreetMap; 'bpe' = pharmacy of the BPE 2025 with no OSM pharmacy within 100 m (sub = bpe_seul, no osm id)", "cat": "category (see categories)", "sub": "subclass or null", "name": "tag name", "brand": "tag brand",
+             "osm": "OSM id: n = node, w = way, r = relation", "area_m2": "area of the OSM polygon (footprint "
+             "for a shop, area for a green space), absent for a point",
+             "insee": "commune containing the point (geo.api.gouv.fr contours), null outside the loaded departments (Paris)"}
     cats = {
-        "supermarche": "shop=supermarket ; sub = hypermarche (enseigne d'hyper ou emprise >= 6000 m2, et pas < 2500 m2) / "
-                       "supermarche / proximite (enseignes de petit format : Carrefour City, Franprix, G20, Monop', U Express...) / "
-                       "drive (retrait seulement, à exclure d'un critère à pied)",
-        "superette_epicerie": "shop=convenience (classe inférieure ; hors boutiques de station-service)",
-        "bio": "enseignes bio (Naturalia, Biocoop, La Vie Claire, Bio c' Bon, NaturéO...) ou organic=only sur un supermarché / une supérette",
+        "supermarche": "shop=supermarket; sub = hypermarche (hypermarket brand or footprint >= 6000 m2, and not < 2500 m2) / "
+                       "supermarche / proximite (small-format brands: Carrefour City, Franprix, G20, Monop', U Express...) / "
+                       "drive (pick-up only, to leave out of a walking criterion)",
+        "superette_epicerie": "shop=convenience (lower class; petrol station shops excluded)",
+        "bio": "organic brands (Naturalia, Biocoop, La Vie Claire, Bio c' Bon, NaturéO...) or organic=only on a supermarket / convenience store",
         "surgeles": "shop=frozen_food (Picard, Thiriet...)",
-        "pharmacie": "amenity=pharmacy", "boulangerie": "shop=bakery (sub boulangerie) et shop=pastry (sub patisserie)",
+        "pharmacie": "amenity=pharmacy", "boulangerie": "shop=bakery (sub boulangerie) and shop=pastry (sub patisserie)",
         "restaurant": "amenity=restaurant", "restauration_rapide": "amenity=fast_food", "cafe": "amenity=cafe, ice_cream (sub glacier)",
-        "bar": "amenity=bar, pub", "marche": "amenity=marketplace (sub couvert si bâtiment ou covered=yes)",
-        "cinema": "amenity=cinema", "theatre": "amenity=theatre", "bibliotheque": "amenity=library (non privée)",
+        "bar": "amenity=bar, pub", "marche": "amenity=marketplace (sub couvert if building or covered=yes)",
+        "cinema": "amenity=cinema", "theatre": "amenity=theatre", "bibliotheque": "amenity=library (not private)",
         "centre_culturel": "amenity=arts_centre", "musee": "tourism=museum",
-        "parc": "leisure=park, non privé, >= 2000 m2 (point = point intérieur du polygone, area_m2)",
-        "jardin": "leisure=garden nommé ou d'accès public, non résidentiel, >= 2000 m2",
-        "foret": "landuse=forest ou natural=wood >= 1 ha, non privé (le point est un point intérieur : pour la distance à "
-                 "une forêt utiliser espaces_verts.geojson)",
-        "sport": "leisure=sports_centre, stadium, sports_hall (non privés), fitness_centre ; sub = valeur du tag",
-        "terrain_sport": "leisure=pitch non privé ; sub = sport",
-        "piscine": "leisure=sports_centre/water_park avec sport=swimming (sub centre_aquatique) ou leisure=swimming_pool nommé et "
-                   "non privé (sub bassin) ; un par site (120 m)",
-        "medecin": "amenity=doctors ou healthcare=doctor", "centre_medical": "amenity=clinic, healthcare=centre/clinic",
+        "parc": "leisure=park, not private, >= 2000 m2 (point = interior point of the polygon, area_m2)",
+        "jardin": "leisure=garden, named or publicly accessible, not residential, >= 2000 m2",
+        "foret": "landuse=forest or natural=wood >= 1 ha, not private (the point is an interior point: for the distance to "
+                 "a forest use espaces_verts.geojson)",
+        "sport": "leisure=sports_centre, stadium, sports_hall (not private), fitness_centre; sub = tag value",
+        "terrain_sport": "leisure=pitch not private; sub = sport",
+        "piscine": "leisure=sports_centre/water_park with sport=swimming (sub centre_aquatique) or leisure=swimming_pool named and "
+                   "not private (sub bassin); one per site (120 m)",
+        "medecin": "amenity=doctors or healthcare=doctor", "centre_medical": "amenity=clinic, healthcare=centre/clinic",
         "hopital": "amenity=hospital"}
-    dedup = ("même catégorie, distance < 25 m (40 m pour supermarche) et même nom normalisé ou l'un des deux sans nom : "
-             "on garde l'objet nommé, sinon le polygone ; les nodes, ways et relations (multipolygones) sont lus, "
-             "centroïde pour les surfaces")
+    dedup = ("same category, distance < 25 m (40 m for supermarche) and same normalised name or one of the two unnamed: "
+             "the named object is kept, otherwise the polygon; nodes, ways and relations (multipolygons) are read, "
+             "centroid for areas")
     write_json(DATA / "poi.geojson", {
         "type": "FeatureCollection",
         "meta": {"generated": TODAY, "script": "build/build_context.py poi", "source": src_osm, "emprise": emprise,
@@ -966,21 +968,21 @@ def cmd_poi():
     write_json(DATA / "poi_commerces.geojson", {
         "type": "FeatureCollection",
         "meta": {"generated": TODAY, "script": "build/build_context.py poi", "source": src_osm, "emprise": emprise,
-                 "note": "tous les autres shop=* (hors vacant) ; cat = commerce_autre, sub = valeur du tag shop. Sert à la "
-                         "densité commerçante (centre-ville) avec les catégories alimentaires et de restauration de poi.geojson.",
+                 "note": "every other shop=* (vacant excluded); cat = commerce_autre, sub = value of the shop tag. Used for the "
+                         "shop density (town centre) with the food and catering categories of poi.geojson.",
                  "count": len(shop_feats)},
         "features": shop_feats}, compact=True)
     write_json(DATA / "poi_bpe.geojson", {
         "type": "FeatureCollection",
         "meta": {"generated": TODAY, "script": "build/build_context.py poi",
-                 "source": {"name": "Insee, Base permanente des équipements (BPE) 2025, fichier détail géolocalisé BPE25.parquet",
+                 "source": {"name": "Insee, Base permanente des équipements (BPE) 2025, geolocated detail file BPE25.parquet",
                             "url": "https://www.insee.fr/fr/statistiques/8217525", "licence": "Licence Ouverte 2.0"},
                  "emprise": emprise, "types": {k: "%s%s" % (v[0], "/" + v[1] if v[1] else "") for k, v in BPE_TYPES.items()},
-                 "properties": {"typequ": "code TYPEQU de la BPE", "name": "NOMRS (raison sociale, souvent vide)",
-                                "insee": "DEPCOM", "qualite_xy": "QUALITE_XY de la BPE (qualité de la géolocalisation)"},
+                 "properties": {"typequ": "TYPEQU code of the BPE", "name": "NOMRS (company name, often empty)",
+                                "insee": "DEPCOM", "qualite_xy": "QUALITE_XY of the BPE (quality of the geolocation)"},
                  "counts": dict(Counter(f["properties"]["cat"] for f in bpe_feats)),
-                 "note": "seconde source indépendante (Sirene/FINESS/RPPS...). Pharmacies et médecins généralistes : plus "
-                         "complète qu'OSM. Coordonnées à l'adresse, qualité variable (qualite_xy)."},
+                 "note": "second, independent source (Sirene/FINESS/RPPS...). Pharmacies and general practitioners: more "
+                         "complete than OSM. Coordinates at the address, variable quality (qualite_xy)."},
         "features": bpe_feats}, compact=True)
     write_json(DATA / "raw" / "osm_cache" / "poi_par_commune.json", par_commune, compact=True)
 
@@ -999,9 +1001,9 @@ def cmd_poi():
     write_json(DATA / "espaces_verts.geojson", {
         "type": "FeatureCollection",
         "meta": {"generated": TODAY, "script": "build/build_context.py poi", "source": src_osm, "emprise": emprise,
-                 "note": "polygones des parcs, jardins publics et forêts/bois >= 1 ha (mêmes règles que poi.geojson), "
-                         "simplifiés à 8 m, coupés à l'emprise ; area_m2 = surface complète avant coupe. Les polygones "
-                         "peuvent se recouvrir (un parc dans une forêt).", "count": len(gfeats)},
+                 "note": "polygons of the parks, public gardens and forests/woods >= 1 ha (same rules as poi.geojson), "
+                         "simplified to 8 m, clipped to the footprint; area_m2 = full area before clipping. Polygons "
+                         "may overlap (a park inside a forest).", "count": len(gfeats)},
         "features": gfeats}, compact=True)
 
     pfeats = [{"type": "Feature", "properties": {"name": p["name"], "osm": p["osm"], "length_m": round(p["geom"].length),
@@ -1010,7 +1012,7 @@ def cmd_poi():
     write_json(DATA / "rues_pietonnes.geojson", {
         "type": "FeatureCollection",
         "meta": {"generated": TODAY, "script": "build/build_context.py poi", "source": src_osm, "emprise": emprise,
-                 "note": "highway=pedestrian (lignes ; hors accès privé, tunnels, intérieur) ; insee = commune du milieu du tronçon",
+                 "note": "highway=pedestrian (lines; private access, tunnels and indoor excluded); insee = commune of the middle of the segment",
                  "count": len(pfeats), "longueur_totale_km": round(sum(f["properties"]["length_m"] for f in pfeats) / 1000, 1)},
         "features": pfeats}, compact=True)
 
@@ -1039,17 +1041,17 @@ def cmd_poi():
     write_json(DATA / "berges.geojson", {
         "type": "FeatureCollection",
         "meta": {"generated": TODAY, "script": "build/build_context.py poi", "source": src_osm, "emprise": emprise,
-                 "note": "tronçons de cheminements (highway=footway, path, pedestrian, cycleway, track ; hors privé, tunnel) "
-                         "situés à moins de 30 m d'une grande surface en eau : polygones natural=water avec water=river, "
-                         "canal ou lake, ou tout plan d'eau >= 2 ha (hors bassins techniques). Approximation de "
-                         "« promenade au bord de l'eau » ; un pont piéton ou un trottoir de quai compte aussi.",
+                 "note": "segments of walkways (highway=footway, path, pedestrian, cycleway, track; private and tunnels excluded) "
+                         "within 30 m of a large body of water: natural=water polygons with water=river, "
+                         "canal or lake, or any water body >= 2 ha (technical basins excluded). Approximation of "
+                         "a \"waterside walk\"; a footbridge or a quay pavement also counts.",
                  "count": len(bfeats), "longueur_totale_km": round(sum(f["properties"]["length_m"] for f in bfeats) / 1000, 1)},
         "features": bfeats}, compact=True)
     # geometry cache for the town step
     with open(RAW / "osm_cache" / "layers.pkl", "wb") as f:
         pickle.dump({"greens": greens, "waters": waters, "rivers_l": rivers_l}, f, protocol=4)
     print("POI counts", dict(sorted(counts.items())))
-    print("commerces autres", len(shop_feats), "| BPE", dict(Counter(f["properties"]["cat"] for f in bpe_feats)))
+    print("other shops", len(shop_feats), "| BPE", dict(Counter(f["properties"]["cat"] for f in bpe_feats)))
     print(json.dumps(controle, ensure_ascii=False, indent=1))
 
 # ---------------------------------------------------------------- 3. town-level indicators
@@ -1217,35 +1219,35 @@ def cmd_villes():
         "generated": TODAY, "script": "build/build_context.py villes", "communes": len(out),
         "sources": {
             "osm": osm_src,
-            "bpe": "Insee, Base permanente des équipements 2025 (https://www.insee.fr/fr/statistiques/8217525), comptes par commune (DEPCOM)",
-            "population": "population municipale Insee millésime %s, reprise de la base SSMSI (colonne insee_pop)" % sec[scope[0]["insee"]]["population_millesime"],
-            "contours": "geo.api.gouv.fr (fichiers raw/communes), surface calculée en Lambert-93",
-            "filosofi": "Insee, Filosofi 2021, base-cc-filosofi-2021-geo2025 (https://www.insee.fr/fr/statistiques/7756729) ; dernier millésime communal diffusé à la date du build",
+            "bpe": "Insee, Base permanente des équipements 2025 (https://www.insee.fr/fr/statistiques/8217525), counts per commune (DEPCOM)",
+            "population": "Insee municipal population, vintage %s, taken from the SSMSI source (column insee_pop)" % sec[scope[0]["insee"]]["population_millesime"],
+            "contours": "geo.api.gouv.fr (files raw/communes), area computed in Lambert-93",
+            "filosofi": "Insee, Filosofi 2021, base-cc-filosofi-2021-geo2025 (https://www.insee.fr/fr/statistiques/7756729); latest commune-level vintage published at build time",
         },
         "definitions": {
-            "restaurants, cafes, bars, boulangeries, ...": "nombre d'objets OSM de la catégorie (poi.geojson) situés dans la commune",
-            "*_bpe": "même notion comptée dans la BPE 2025 (source indépendante ; définitions non identiques, voir poi_sources.md)",
-            "commerces_total": "tous commerces OSM (shop=*) + restauration + pharmacies + marchés + cinémas/théâtres dans la commune",
-            "*_pour_1000": "pour 1000 habitants ; instable dans les très petites communes",
-            "lieux_culturels_pour_1000": "cinémas + théâtres + bibliothèques + centres culturels + musées (OSM)",
-            "centre": "disque de 300 m centré sur le commerce de la commune qui a le plus de commerces autour de lui (voisins de "
-                      "toutes communes comptés) : lat/lon de ce commerce, nombre de commerces, de restaurants+cafés+bars, de boulangeries. "
-                      "C'est le « centre commerçant » mesuré, pas forcément la mairie. null si aucun commerce OSM.",
-            "rues_pietonnes_m": "longueur des highway=pedestrian dont le milieu est dans la commune",
-            "part_espaces_verts": "surface (union, sans double compte) des parcs, jardins publics et forêts/bois OSM retenus, coupée à la commune / surface de la commune",
-            "part_parcs_jardins / part_forets_bois / part_eau": "mêmes calculs par type ; eau = rivières, canaux, lacs et plans d'eau >= 2 ha",
-            "part_vert_ou_eau": "union des deux",
-            "parcs_jardins_m2_par_hab": "surface des parcs et jardins publics de la commune / population",
-            "grandes_rivieres": "Seine, Oise, Marne si un tronçon ou une surface en eau portant ce nom touche la commune",
-            "berges_cheminements_m": "longueur des cheminements à moins de 30 m d'une grande surface en eau (berges.geojson) dans la commune",
-            "bord_eau": "vrai si grandes_rivieres non vide ou berges_cheminements_m >= 500",
-            "a_marche / a_cinema / a_piscine / a_bibliotheque / a_theatre": "présence dans la commune (OSM, ou BPE pour cinéma, piscine, bibliothèque)",
-            "niveau_de_vie_median_2021 / taux_pauvrete_2021": "Filosofi MED_SL (euros par unité de consommation et par an) et PR_MD60 (%), null si secret statistique ; CONTEXTE seulement",
-            "bruit / air": "null : pas d'indicateur communal simple en open data (voir poi_sources.md)",
-            "indice_optionnel": "FACULTATIF. Moyenne simple de 4 percentiles calculés dans le périmètre (0 = plus bas, 100 = plus haut) : "
-                                "commerces dans le centre (300 m), restaurants+cafés+bars dans le centre, part vert ou eau, nombre "
-                                "d'équipements présents parmi marché, cinéma, piscine, bibliothèque, théâtre, bord d'eau. Aucun poids caché ; "
-                                "les 4 composantes sont données. Ne mesure pas le « charme »."},
+            "restaurants, cafes, bars, boulangeries, ...": "number of OSM objects of the category (poi.geojson) inside the commune",
+            "*_bpe": "the same notion counted in the BPE 2025 (independent source; definitions not identical, see poi_sources.md)",
+            "commerces_total": "all OSM shops (shop=*) + catering + pharmacies + markets + cinemas/theatres in the commune",
+            "*_pour_1000": "per 1000 inhabitants; unstable in very small communes",
+            "lieux_culturels_pour_1000": "cinemas + theatres + libraries + arts centres + museums (OSM)",
+            "centre": "300 m disc centred on the shop of the commune that has the most shops around it (neighbours of "
+                      "every commune counted): lat/lon of that shop, number of shops, of restaurants+cafes+bars, of bakeries. "
+                      "It is the measured \"shopping centre\", not necessarily the town hall. null if no OSM shop.",
+            "rues_pietonnes_m": "length of the highway=pedestrian whose middle is inside the commune",
+            "part_espaces_verts": "area (union, no double counting) of the retained OSM parks, public gardens and forests/woods, clipped to the commune / area of the commune",
+            "part_parcs_jardins / part_forets_bois / part_eau": "the same computation per type; eau = rivers, canals, lakes and water bodies >= 2 ha",
+            "part_vert_ou_eau": "union of the two",
+            "parcs_jardins_m2_par_hab": "area of the parks and public gardens of the commune / population",
+            "grandes_rivieres": "Seine, Oise, Marne if a segment or a water area with that name touches the commune",
+            "berges_cheminements_m": "length of the walkways within 30 m of a large body of water (berges.geojson) in the commune",
+            "bord_eau": "true if grandes_rivieres is not empty or berges_cheminements_m >= 500",
+            "a_marche / a_cinema / a_piscine / a_bibliotheque / a_theatre": "present in the commune (OSM, or BPE for cinema, pool, library)",
+            "niveau_de_vie_median_2021 / taux_pauvrete_2021": "Filosofi MED_SL (euros per consumption unit per year) and PR_MD60 (%), null under statistical secrecy; CONTEXT only",
+            "bruit / air": "null: no simple commune-level indicator in open data (see poi_sources.md)",
+            "indice_optionnel": "OPTIONAL. Plain mean of 4 percentiles computed within the scope (0 = lowest, 100 = highest): "
+                                "shops in the centre (300 m), restaurants+cafes+bars in the centre, green or water share, number "
+                                "of facilities present among market, cinema, pool, library, theatre, waterside. No hidden weight; "
+                                "the 4 components are given. Does not measure \"charm\"."},
     }
     write_json(DATA / "villes_cadre_de_vie.json", {"meta": meta, "communes": out})
 

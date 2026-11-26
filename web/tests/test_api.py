@@ -148,7 +148,7 @@ def test_list_is_slim_and_the_full_listing_is_served_on_demand(filled):
 
 
 def test_no_taste_field_reaches_the_page():
-    """Lot K: the page gets no note of looks, no wood-look floor, no effective surface, no layout or outdoor
+    """The page gets no note of looks, no wood-look floor, no effective surface, no layout or outdoor
     judgement, even from a backend (or a sheet) that still holds them; the facts stay."""
     old = {"source": "s", "source_id": "1", "aesthetic": 0.7, "parquet": "yes", "wood_floor": True, "floor_type": "stratifie",
            "floor_note": "Résidence : carrelage", "aesthetic_basis": "photos_interieur", "surface": 70, "surface_eff": 66,
@@ -479,7 +479,7 @@ def test_geo_layers(client, tmp_path, monkeypatch):
 
 
 def test_reference(client, tmp_path, monkeypatch):
-    """`workplace` is the household's primary drive destination (§6.3), `destinations` all of them."""
+    """`workplace` is the household's primary drive destination (ARCHITECTURE.md §6.2), `destinations` all of them."""
     sys.path.insert(0, str(adapter.ROOT / "scripts"))
     import make_demo_data                                              # the demo reference: fictional workplace, stations
 
@@ -495,7 +495,7 @@ def test_reference(client, tmp_path, monkeypatch):
 
 
 def test_reference_without_household_reads_the_former_workplace(client, tmp_path, monkeypatch, authkit):
-    """A former installation not migrated (no [household], no destination): data/workplace.json, §6.5 fallback."""
+    """A former installation not migrated (no [household], no destination): data/workplace.json, §6.2 fallback."""
     sys.path.insert(0, str(adapter.ROOT / "scripts"))
     import make_demo_data
 
@@ -753,7 +753,7 @@ def test_duel_reason_text_chips_and_mapping(client):
     assert r["reason_text"] == "Le balcon plein sud, et moins cher" and r["chips"] == ["rent"]
     client.post("/api/duels", json={"profile": "p1", "a_key": "x:1", "b_key": "y:2", "choice": "b", "snapshot": snap})          # no reason: not exported
     out = TestClient(create_app()).get("/api/duel-reasons").json()
-    # the weight keys of the resolved registry (§7), the household's destinations included; parking is optional, off
+    # the weight keys of the resolved registry (§8.1), the household's destinations included; parking is optional, off
     assert out["criteria"][:2] == ["cost", "surface"] and out["criteria"][-2:] == ["drive", "paris"] and len(out["reasons"]) == 1
     assert "parking" not in out["criteria"] and "furnished" not in out["criteria"]
     one = out["reasons"][0]
@@ -763,7 +763,7 @@ def test_duel_reason_text_chips_and_mapping(client):
     assert client.get("/api/duel-reasons", params={"pending": True}).json()["reasons"] == []
     assert client.get("/api/duels").json()["duels"][0]["mapping"][0] == {"criterion": "rent", "theme": None, "polarity": 1, "confidence": 0.9}
     assert client.put(f"/api/duels/{d['id']}/mapping", json={"mapping": [{"criterion": "balcony"}]}).status_code == 422
-    for retired in ("summer", "layout"):      # lot K: a retired registry entry is no criterion any more
+    for retired in ("summer", "layout"):      # a retired registry entry is no criterion any more
         assert client.put(f"/api/duels/{d['id']}/mapping", json={"mapping": [{"criterion": retired}]}).status_code == 422
     assert client.put(f"/api/duels/{d['id']}/mapping", json={"mapping": [{"criterion": "cost"}, {"criterion": "paris"}]}).status_code == 200
     assert client.put(f"/api/duels/{d['id']}/mapping", json={"mapping": [{"polarity": 1}]}).status_code == 422

@@ -193,8 +193,8 @@ def _haversine_m(a: dict, b: dict) -> float | None:
 
 
 def _rent(l: dict) -> float | None:
-    """The amount two publications are compared on: the price of a sale (deal.amount, docs/ARCHITECTURE-H.md
-    §11.2.3), the rent with charges of a rental. The tolerances in euros were set for rents (lot H T11: in %)."""
+    """The amount two publications are compared on: the price of a sale (deal.amount, docs/ARCHITECTURE.md
+    §10.1), the rent with charges of a rental. The tolerances in euros were set for rents."""
     if deal.of(l) == "buy":
         return deal.amount(l)
     if l.get("rent_cc") is not None:
@@ -348,7 +348,7 @@ class Corpus:
         `direct` = the pair is compared on its own evidence; False = two members of one group tied through
         others: a member without position cannot contradict the place of the others."""
         p = self.p
-        if deal.of(a) != deal.of(b):           # a sale and a rental are never one publication (lot H §11.2)
+        if deal.of(a) != deal.of(b):           # a sale and a rental are never one publication
             return "deal"
         sa, sb = a.get("surface"), b.get("surface")
         if sa is None or sb is None:
@@ -972,7 +972,7 @@ def assemble(evd: Evidence, decisions: list[dict] | None = None, previous: dict[
     ignored and reported in `conflicts`."""
     c, p = evd.corpus, evd.corpus.p
     ids = sorted(c.listings)
-    # a decision never ties a sale and a rental (lot H §11.2): such a decision is left out, as if it did not exist
+    # a decision never ties a sale and a rental: such a decision is left out, as if it did not exist
     decisions = [d for d in decisions or [] if not (d.get("a") in c.listings and d.get("b") in c.listings
                  and deal.of(c.listings[d["a"]]) != deal.of(c.listings[d["b"]]))]
 

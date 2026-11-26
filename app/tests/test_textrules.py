@@ -152,7 +152,7 @@ def test_flat_sharing(text, value):
 def test_room_hints(text, rooms, bedrooms):
     r = t.room_hints(text)
     assert (r["rooms"], r["bedrooms"]) == (rooms, bedrooms)
-    assert "office" not in r                         # lot K: an office room is a household's taste, not a fact
+    assert "office" not in r                         # an office room is a household's taste, not a fact
 
 
 @pytest.mark.parametrize("listing,ai,expected", [

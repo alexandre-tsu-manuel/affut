@@ -2,9 +2,10 @@
 
 Database: `var/appart.db` (SQLite, WAL). Code: `app/appart/`.
 Config: `app/config.toml`. Scope communes: `app/data/communes_scope.json`
-(Île-de-France communes that intersect the 45-minute rush-hour driving zone, Paris excluded; rebuilt with
-`uv run --group build python scripts/build_scope.py`). A new listing whose routed drive exceeds 55 minutes is not stored
-(`scope_skips.reason` = `drive N min > 55`). All times are UTC, ISO 8601, `YYYY-MM-DDTHH:MM:SSZ`
+(the communes of the region that intersect the driving zone of the household's anchor destination, minus the excluded
+departments; rebuilt by `python -m appart region build --step scope`, which runs `scripts/build_scope.py`). A new
+listing whose routed drive exceeds `scope.drive_max_store_min` minutes is not stored (`scope_skips.reason` =
+`drive N min > M`). All times are UTC, ISO 8601, `YYYY-MM-DDTHH:MM:SSZ`
 (dates given by a source, such as `published_at`, are kept as the source wrote them; see "Publication date and site
 refresh date" for how they are read and which one is kept).
 
@@ -63,7 +64,7 @@ Normalized fields (source data only; nothing here is derived from the descriptio
 | `charges_known` | 0/1 | 1 when `charges` was published. |
 | `surface` | real | m². |
 | `rooms`, `bedrooms` | int | As published. `bedrooms` is null on CDC Habitat (see `features.merged.bedrooms`). |
-| `city` | text | Official commune name ("Saint-Germain-en-Laye", "Le Vésinet") when the listing is resolved to a commune; otherwise the source's string tidied (title case). Resolution order: INSEE code given by the source, point-in-commune for an exact position (or a blurred one when the stated city does not match), postal code + name, postal code alone only when a single commune has it. See `appart/communes.py`. |
+| `city` | text | Official commune name ("Saint-Martin-des-Exemples", "Le Val-Exemple") when the listing is resolved to a commune; otherwise the source's string tidied (title case). Resolution order: INSEE code given by the source, point-in-commune for an exact position (or a blurred one when the stated city does not match), postal code + name, postal code alone only when a single commune has it. See `appart/communes.py`. |
 | `city_raw` | text | The city exactly as the source wrote it. |
 | `postal_code` | text | As published. |
 | `insee` | text | Commune code, resolved with `data/communes_all.json` (every Île-de-France commune, Paris by arrondissement); null only when unresolved (`cities --report` lists those). |
@@ -279,8 +280,8 @@ input only with `--retry-failed`). `photos_read` counts the photo files the mode
 written. A sheet of prompt version 2 stays valid under version 3 (`COMPATIBLE_VERSIONS`): it is completed by
 `enrich --outdated`, which leaves `created_at`, `prompt_version`, `input_hash` and every other value untouched; a
 failed `--outdated` call changes nothing (the listing stays outdated). Both columns are added by `db.migrate`.
-`look_version`, `look_at`: a former part of the sheet (floor covering and a note of looks, lot K removed it from the
-schema): no longer written nor read; the columns stay (migrations are additive only). Prompt version 5 (lot K) only
+`look_version`, `look_at`: a former part of the sheet (floor covering and a note of looks, since removed from the
+schema): no longer written nor read; the columns stay (migrations are additive only). Prompt version 5 only
 REMOVED fields that judged one household's tastes; sheets of versions 2 to 4 stay valid as they are and keep those
 fields in `data`, which nothing in the repository reads any more (section "AI sheet").
 Photos are cached under `var/photos/<listing id>/`.
@@ -509,9 +510,9 @@ journey
   wait_first_min       mean wait before the first departure + margin_min (boarding margin; + bike_lock_min by bike)
   wait_transfer_min    mean wait at the changes (wait_min - wait_first_min); wait_planned_min: the wait inside minutes_planned
   transfers, bus_legs, depart, arrive ("HH:MM" of the median departure), served_share (share of the departures with a journey)
-  summary              "8 min à pied → bus 272 (6 min) → RER A Trappes - Gare → Châtelet"
+  summary              "8 min à pied → bus 100 (6 min) → RER A Exempleville - Gare → Châtelet"
   legs[]               {kind: walk | bike, min, to, transfer?, path}
-                       {kind: ride, mode (bus | rer | transilien | metro | tram | ter), line ("bus 272", "RER A"), short,
+                       {kind: ride, mode (bus | rer | transilien | metro | tram | ter), line ("bus 100", "RER A"), short,
                         route_id, color, text, from, to, dep, arr, min, stops, path, first (true: first boarding),
                         headway_min (mean gap, in the period, between the departures of the line at `from` that later
                         call at `to`), wait_avg_min (mean wait of a random arrival for them: sum(gap^2) / (2 x sum(gap))),
@@ -527,7 +528,7 @@ The slim view keeps `headline`, `approx`, and per mode `minutes`, `minutes_avera
   `P = {min, plan?, scored?, bus?, bike?, via?}`, whole minutes: `min` = headline minutes on foot, buses and every public
   transport allowed, AVERAGE WAIT INCLUDED; `plan` = the same journey with the timetable in hand (absent: same minute);
   `scored` = `min` + bus penalty (absent: no penalty); `bus` = bus rides (absent: 0); `bike` = minutes by bike to a rail
-  station, average wait included (absent: none; information only, never scored); `via` = `"6 min à pied, bus 272, RER A Trappes"`
+  station, average wait included (absent: none; information only, never scored); `via` = `"6 min à pied, bus 100, RER A Exempleville"`
   (absent in `peak` when equal to the off-peak one). `journey.js` `doorOf(l, settings)` returns `P` with every key filled
   for the period and the `paris.wait` of the settings (`min`, `scored`), plus `avg` and `plan` whatever the setting.
 - `paris.journeys` (detail payload only): the `door_to_door` object above.
@@ -794,7 +795,7 @@ Alert e-mails may be sent by another system than these transactional ones (other
 **PAP alerts (`parse_pap`, written on the 14 real alerts of 2026-11-16 / 17; `PARSER_VERSION` 6; fixture
 `tests/fixtures/mail/pap_alert_real.eml`, anonymised).** ONE ad per e-mail, sent within minutes of its publication.
 Sender `users-alertes@pap.fr` (SPF pass, DKIM valid and aligned, DMARC pass), subject `Alerte email : Appartement
-4 pièces Poissy (78300)` / `Alerte email : Maison Pontoise (95)`, a text part and an HTML part.
+4 pièces Exempleville (78000)` / `Alerte email : Maison Villexemple (95)`, a text part and an HTML part.
 
 - **Link: direct**, no click-tracking wrapper: `https://www.pap.fr/annonces/-r<digits>?a=<alert id>&email=…&md5=…&utm_*`
   — no slug, and a personal query that is dropped: `url` = `https://www.pap.fr/annonces/-r<digits>`, `source_id` =
@@ -802,8 +803,8 @@ Sender `users-alertes@pap.fr` (SPF pass, DKIM valid and aligned, DMARC pass), su
   slug). Never followed.
 - **Card** (the table around the ad's two links): a picture (`cdn.pap.fr/photos/pap/<aa>/<bb>/<32 hex>/<x>-p5.jpg`,
   or the older `static.pap.fr/photos/<ref>.thumb.jpg`; sometimes none) -> `thumbnail_url` (text only), then three
-  lines: `Location appartement · Poissy (78300)` (kind; commune with its postal code, or with the department alone:
-  `Pontoise (95)`), `1.850 € / mois`, `4 pièces · 90 m²`; an optional badge `Annonce Exclusive` (not stored).
+  lines: `Location appartement · Exempleville (78000)` (kind; commune with its postal code, or with the department alone:
+  `Villexemple (95)`), `1.850 € / mois`, `4 pièces · 90 m²`; an optional badge `Annonce Exclusive` (not stored).
   `title` = `Appartement 4 pièces 90 m²` (the wording of a result card).
 - **Price basis: not stated** ("/ mois" and nothing about the charges): stored as `rent_cc`, the flagged assumption of
   every alert (`draft.price_basis` NULL).
@@ -902,7 +903,7 @@ with the code it has loaded only for a listing without a row yet.
 
 ## Employer scheme: housing reserved through Action Logement (`features/employer.py`, 2026-11-23)
 
-The owners are not eligible to housing reserved through Action Logement (the tenant must work for a private,
+Many households are not eligible to housing reserved through Action Logement (the tenant must work for a private,
 non-agricultural company of 10 staff or more that pays the employers' contribution, "1 % logement" / PEEC). The
 dashboard cuts it by default (cuts `employer` and `employer_probable` of each profile's formula).
 
@@ -1063,7 +1064,7 @@ home {...}                        layout, outdoor space and energy facts (below)
 meta {model, model_resolved, prompt_version, enriched_at, photos_given, photos_read, input_hash}
 ```
 
-Facts only (`PROMPT_VERSION` 5, lot K): the sheet no longer judges one household's tastes. Removed from the schema
+Facts only (`PROMPT_VERSION` 5): the sheet no longer judges one household's tastes. Removed from the schema
 and the prompts: the note of looks with its basis, the floor covering (and the wood-look notion derived from it),
 a composite comfort score, whether a room could serve another use, the size class of the living room, and in `home`
 the checklist of furniture that fits and the fencing of the outdoor space. A household that wants such a judgement writes its own
@@ -1094,8 +1095,8 @@ The prompt holds the listing only: its normalized fields, `source_facts` (below)
 
 ### Programmes
 
-`appart/features/programme.py`: which listings are lots of one new-build programme / residence. Identity only (lot
-K): nothing is pooled or shared between the lots; a household that wants one judgement per programme writes it in
+`appart/features/programme.py`: which listings are lots of one new-build programme / residence. Identity only:
+nothing is pooled or shared between the lots; a household that wants one judgement per programme writes it in
 its own criterion. Deterministic post-step, no model call: `programme.refresh(conn)` rewrites the table
 `programmes (listing_id PK, programme_id "prg-<smallest listing id>", data JSON, updated_at)` from the listings that
 are not removed, their sheets (never written) and the duplicate groups. It runs at the end of every `enrich` run
@@ -1110,7 +1111,7 @@ are not removed, their sheets (never written) and the duplicate groups. It runs 
   A duplicate group of kind `lots` is a programme whatever its age. At least two flats. Never: two flats of one
   agency that merely share a commune.
 * `data`: `{id, version 2, lots (flats: a flat published several times counts once), listings}`. A row of version 1
-  (before lot K) also held a pooled note: it is read as its identity.
+  also held a pooled note: it is read as its identity.
 * Read layer (`programme.of`): `programme {id, lots, listings}` or null, on every listing.
 
 ### Real cost, layout and outdoor space
@@ -1118,8 +1119,8 @@ are not removed, their sheets (never written) and the duplicate groups. It runs 
 Computed by `appart/features/home.py` into `features.home` (by `collect`, `features --all`, `features --home` and at the
 end of `enrich`); the read layer moves it to the top level of the listing (`features` has no `home` key there).
 Every coefficient and price is in config.toml (`[energy]`, `[energy.index]`, `[energy.hot_water]`, `[energy.shares]`).
-Layout and outdoor space are facts only (lot K): areas, presences and counts, no judgement of them; there is no
-corrected surface any more (features computed before lot K may still hold one: the read layer leaves it out).
+Layout and outdoor space are facts only: areas, presences and counts, no judgement of them; there is no
+corrected surface any more (features computed by an older version may still hold one: the read layer leaves it out).
 
 ```
 rent_cc, rent_hc, charges        existing columns: rent with charges, without, charges
@@ -1460,7 +1461,7 @@ Real example (listing 320, Bezons, position blurred by 300 m):
 ```
 
 Safety, shops, neighbourhood and town (added keys of `features`; inputs only, the dashboard builds the sub-scores).
-Sources and limits: `data/securite_sources.md` and `poi_sources.md`.
+Sources and limits: `data/safety_sources.md` and `poi_sources.md`.
 
 ```
 safety        commune-level, from securite_communes.json (police / gendarmerie records, average 2023-2025):
@@ -1495,7 +1496,7 @@ town          commune indicators of villes_cadre_de_vie.json (densities per 1000
   la zone", 2 "plutôt calme pour la zone", 3 "dans la moyenne de la zone", 4 "plutôt exposée pour la zone",
   5 "parmi les plus exposées de la zone". An unreliable commune still gets the band of its index, with `reliable: false`.
   The index describes recorded offences in the whole commune: nothing below the commune, and no measure of
-  street violence against women exists at this scale (see securite_sources.md, section 2 and 3).
+  street violence against women exists at this scale (see safety_sources.md, section 2 and 3).
 - Supermarkets: OpenStreetMap first; BPE hyper/supermarkets with no OSM food shop within 200 m are added as a
   second source (`source: "bpe"`, `confidence: "low"`: company names, a few are not shops). `shops.supermarket`
   is the nearest of both and carries `to_verify: true` when it is known from BPE only (show "à vérifier");
@@ -1693,7 +1694,7 @@ publications of one flat at 1 580 and 1 650 EUR are one group.
    within 1.5 m² or 2 % of the larger; same room count when both are known. Two exact positions
    (`geo_precision_m` = 0) more than 300 m apart are two addresses. Why 1 km: the blur a site states is often
    smaller than the real one (the same Bien'ici / CDC Habitat lot is seen 380 m apart, Jinka copies up to 1.3 km),
-   and a site may write the agency's commune (one flat of Montesson is also published under Chatou). Inside a
+   and a site may write the agency's commune (one flat of Bourg-sur-Exemple is also published under Villexemple). Inside a
    group, a member without any position cannot contradict the place of members it is not directly tied to.
 2. **Evidence**, first that applies:
    - `origin`: an aggregator row whose `origin` / `origin_id` is exactly another row's `source` / `source_id`
@@ -1796,7 +1797,7 @@ questions after. The check is in-sample: the rules were written from these very 
   500 characters) is compared by the share of its 3-grams found in the other text, its last, possibly half, word
   dropped. Such a pair is then description evidence like any other.
 - `strip_city`: 3-grams holding a word (4+ letters) of the listing's own commune name are left out, like the phrases
-  seen in 3 communes: a template text ("T4 de particulier à louer sur Aubervilliers…") has nothing distinctive left
+  seen in 3 communes: a template text ("T4 de particulier à louer sur Exempleville…") has nothing distinctive left
   and is not compared.
 - Evidence `facts` (`facts_basis`, last in the order of 2.): same commune (INSEE), floors known on both sides and
   equal, surfaces within `exact_surface_m2` (0.1; 0.5 when one site publishes whole m²), and the same rent: equal to
@@ -1886,7 +1887,7 @@ probable) before, 42 (27 + 15) after; 648 groups before, 683 after (59 flats gai
   class `sure`. Two flats: the question stays (`placeholder:facts`); two placeholders alone: the question stays; a
   flat that is a lot of a programme with known twin lots (a twin pair, or a `lots` decision): the question stays too
   (`placeholder_programmes = false`: the e-mail states neither floor nor lot. Decision #212, taken by an owner the
-  evening the rule went live: the CDC Habitat e-mail of a T4 of 82 m² at 1 859 EUR in Colombes is NOT the lot at
+  evening the rule went live: the CDC Habitat e-mail of a T4 of 82 m² at 1 859 EUR in Exempleville is NOT the lot at
   1 858.64 EUR whose SeLoger ad was already captured; the 6 other placeholder pairs he decided that evening were
   "same", as the rule said). What
   the data says: of 176 placeholders only 4 have a real SeLoger row with their facts (`mail.resolve_placeholder` and
@@ -1897,7 +1898,7 @@ probable) before, 42 (27 + 15) after; 648 groups before, 683 after (59 flats gai
 - **Separations re-verified on the decisions**: different known floors, surfaces beyond the tolerance, two lot numbers
   of one advertiser (`lots`), flat-share rooms, the same text for two surfaces: no pair decided `different` or `lots`
   is merged by the rule, with ONE exception that predates these rules and is left to the owners: decision #175
-  (#1955 Jinka/LocService and #2031 SeLoger/LocService, Argenteuil, 70 m², 1 200 EUR, decided `different` on 13/11 when
+  (#1955 Jinka/LocService and #2031 SeLoger/LocService, Villexemple, 70 m², 1 200 EUR, decided `different` on 13/11 when
   the SeLoger pictures were not uploaded yet). Today their 4 photos are the same 4, and the Jinka picture address holds
   SeLoger's reference (197238). The decision wins (`split:` line of `dedup --report`) until an owner changes it.
 
@@ -2038,7 +2039,7 @@ photos of its primary publication only, so a photo that only another publication
 #### Photo kinds
 
 `appart/features/photokind.py` (what a picture is), `gallery.arrange` / `gallery.merge` (where it goes); `[dedup]
-kind_ai`, `kind_ai_per_run`. The owner wants the floor plan as the FIRST photo of every card.
+kind_ai`, `kind_ai_per_run`. The floor plan comes as the FIRST photo of every card.
 
 - **Kinds** (`photo_gallery.kind`, per photo, with `kind_by` and `kind_version` = `photokind.VERSION`): `plan` (2D
   floor plan of one dwelling) | `plan_3d` (axonometric view) | `situation` (site plan, map, plan of a whole
@@ -2672,7 +2673,7 @@ first, generic parser alone (next bullet "Ad page, generic") and says `extra.par
 | Furnished, equipment | `additionalProperty`: `Meublé` Oui / Non (always there), `Ascenseur` Oui, `Balcon / Terrasse` Oui, `Dernier étage` Oui (only ever "Oui") | `furnished` (stated both ways), `elevator`, `facts.balcony_or_terrace` (which of the two is not said: no column), `facts.top_floor` |
 | Floor | nowhere in the data (only in the free text) | NULL |
 | Commune | `h1`: "Cergy (95800)" = the AD's postal code (absent in 2 headings); `.item-description h2` and `Product.address.postalCode`: the COMMUNE's main code ("Cergy (95000)") | `city` (h2 spelling), `postal_code` = the heading's, else the commune's; `facts.commune_postal_code` when they differ |
-| Address | `Product.address.streetAddress`: the street WITHOUT its number, as typed by the owner ("Rue Danton", "bis Rue de Liege 95100 Argenteuil", "Residence Elysee 2", the commune's name, or empty); link `a.dialog-box-handler-carte`: "Voir l'adresse du bien sur une carte" (19) or "Voir la commune sur une carte" (2, street empty) | `address` = the street, its trailing "postal code commune" and orphan "bis" removed; NULL when the owner shows the commune only or the value is the commune's name; `extra.address_level` = `street` \| `commune` (never a number), `facts.map_level` |
+| Address | `Product.address.streetAddress`: the street WITHOUT its number, as typed by the owner ("Rue Danton", "bis Rue de l'Exemple 95000 Villexemple", "Residence Elysee 2", the commune's name, or empty); link `a.dialog-box-handler-carte`: "Voir l'adresse du bien sur une carte" (19) or "Voir la commune sur une carte" (2, street empty) | `address` = the street, its trailing "postal code commune" and orphan "bis" removed; NULL when the owner shows the commune only or the value is the commune's name; `extra.address_level` = `street` \| `commune` (never a number), `facts.map_level` |
 | Position | NOT in the page as captured (20 / 21): the map sits in a dialog the page's scripts take out of `body`. ONE capture, made before the scripts ran, holds `#dialog_carte #carte_mappy.map-annonce-adresse[data-thunderforest='{"center":["49.01…","2.23…"],"zoom":15}']` | `lat` / `lon` when that attribute is there, NEVER a `geo_precision_m` (`extra.geo_basis = "map/street/unknown-precision"` or `map/commune/…`: the point of a street without number at best) |
 | Reference, date | `p.item-date`: "Réf. : G59/0145 / Publié le 17 novembre 2026" (no date on the 2 "Annonce exclusive" pages) | `reference`, `published_at` = `2026-11-17` (the date the page shows; a re-publication shows its new date) |
 | Text | `Product.description` = the full text (197 to 2 692 characters, line breaks kept) = `.item-description > div > p` | `description` (never truncated) |
@@ -2726,7 +2727,7 @@ A part stored by the unvalidated first parser is REPLACED, not merged, by the re
   | `‹›` | carousel arrows | ignored |
   | `À la une` / `Visite virtuelle` (optional) | `.item-thumb-tag` | `extra.featured` / `extra.virtual_tour` |
   | `1.850 €` | `.item-price`: a DOT for the thousands, no word about the charges | `rent_cc`, `extra.price_basis = "assumed_cc"` |
-  | `Poissy (78300)` or `La Celle-Saint-Cloud` | `span.h1`: the commune, with or WITHOUT its postal code | `city`, `postal_code` (else from the slug, else NULL: the commune is resolved by its name) |
+  | `Exempleville (78000)` or `Le Val-Exemple` | `span.h1`: the commune, with or WITHOUT its postal code | `city`, `postal_code` (else from the slug, else NULL: the commune is resolved by its name) |
   | `4 pièces`, `3 chambres`, `90 m²` | `.item-tags li` | `rooms`, `bedrooms`, `surface` |
   | the rest, ending with `...` | `.item-description`: the START of the ad's text, cut by the site | `description`, `extra.description_is_truncated = true` (never replaces a full text: `_part`) |
 
@@ -2813,7 +2814,7 @@ A part stored by the unvalidated first parser is REPLACED, not merged, by the re
   `listing_searches`; a promoted sighting only takes back a membership the SAME capture gave under an earlier
   parser), whatever the order in which the captures are processed (`tests/test_pap.py`). State after that walk
   (71 pap listings): 53 members of the owner's search, 12 known only from "À la une" cards, 5 only from the foreign
-  Pontoise search, 1 only from an alert e-mail, 0 only nearby.
+  Villexemple search, 1 only from an alert e-mail, 0 only nearby.
 - **Seen on the first real capture, to keep in mind**: the page announced 64 results (`annonces_total`) and the
   capture held 12 cards of ONE batch (`scroll.end = "quiet"`): the scroll of extension 0.5.0 did not load the next
   batches (see "Pages numbered in the path" below: 0.5.1). Walks of pap stay incomplete (`can_complete`) until the
@@ -2864,7 +2865,7 @@ A part stored by the unvalidated first parser is REPLACED, not merged, by the re
 
 A result card often says too little for the scope rules (no "furnished"; a foreign search lists anything): an ad can
 be stored and turn out to be outside the scope once its ad page is read. Seen 2026-11-17: 5 ads of the foreign
-Pontoise list (flat-share rooms and a furnished flat, about 500 €) stayed `active`. At the end of each `captures`
+Villexemple list (flat-share rooms and a furnished flat, about 500 €) stayed `active`. At the end of each `captures`
 step, for the sites of `[captures] scope_recheck_sites` (default `["pap"]`; `[]` switches it off), a stored listing
 (`active` / `missing`) is **set aside** when
 
@@ -2909,7 +2910,7 @@ are treated like a listing that was never tracked:
 On the live database (2026-11-17, the 9 rows below): removals counted by the Marché page 169 -> 160, flats 1632 ->
 1623 (3 "new" and 6 "initial" fewer), `pap` counts `removed=9` -> `removed=0` + `out_of_scope=9`.
 
-First run (2026-11-17, 71 pap listings): 9 set aside — the 5 Pontoise leftovers (r999501823, r994800400, r990901220,
+First run (2026-11-17, 71 pap listings): 9 set aside — the 5 Villexemple leftovers (r999501823, r994800400, r990901220,
 r998400679: `flat-share`; r991700800: `furnished`) and 4 promoted-only furnished flats (r998300153, r997502503,
 r999003336, r998902872) —, 5 held. NOT applied to the other sites: the dry run found 43 `seloger` listings whose ad
 page says furnished (rule (a); seloger declares no owner's search, so none is "held") and 0 `leboncoin`.
@@ -3012,7 +3013,7 @@ one): only the first cards were sent. Rules for it:
 - `lastSearch` is only set from a page the owner opened himself (never from the autopilot's tab).
 - *Redirected ad*: ads opened from the popup are opened by the service worker, which remembers which ad each tab was
   asked for (`chrome.storage.session.requested`); the autopilot knows its own. When the page that comes is not that
-  ad (`C.adRedirect`), NOTHING is captured (the landing list would pass for the owner's search — the Pontoise incident
+  ad (`C.adRedirect`), NOTHING is captured (the landing list would pass for the owner's search — the Villexemple incident
   of 2026-11-17) and a `gone` event is sent: `state: unknown`, `evidence: redirect`, `to` (path), `to_kind` (`search` |
   `ad` | `other`, new column `capture_gone.to_kind`), `context` (first 200 characters of the landing page). The same
   redirect is stored again only 12 h later; `api/capture/todo` proposes the ad again after 12 h when `to_kind` is
@@ -3161,7 +3162,7 @@ the longer summary of a resumed walk, which replaces the first: `replaced: true`
 
 **The owner's own searches (2026-11-17; `captures.owner_searches`).** A search page captured in the owner's browser
 is not always HIS search. Seen that day: pap.fr answered the address of a removed ad with the listing page of its
-town (`/annonce/locations-pontoise-95-g43636`); the extension captured it as a search (3 captures of 9 cards), took
+town (`/annonce/locations-villexemple-95-g00000`); the extension captured it as a search (3 captures of 9 cards), took
 it for the last search, and its autopilot walked it and opened its ads. Rule, per site:
 
 - a site DECLARES the owner's search(es) by `sites[].autopilot.start_search` of the capture configuration

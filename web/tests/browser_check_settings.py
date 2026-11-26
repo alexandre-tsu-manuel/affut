@@ -1,9 +1,9 @@
-"""Real-browser check of the Réglages page and of the first-run wizard (lot G: static/js/settingsview.js, setupview.js).
+"""Real-browser check of the Réglages page and of the first-run wizard (static/js/settingsview.js, setupview.js).
 
 Its own server on a free port, in demo mode (AFFUT_AUTH_MODE=none, localhost only: every visitor is the first owner),
 with an affut.toml of its own in a temporary directory under var/: a copy of the demo listings (scripts/make_demo_data.py,
 demo/var/appart.db), the demo region files (demo/data) and a NEW dashboard database (a household never set up). Never the
-live installation. Lot B's entry point is not needed: a blank test page of the same origin (answered by the browser
+live installation. The page's entry point is not needed: a blank test page of the same origin (answered by the browser
 itself) loads the brand's stylesheets and imports the two modules.
 The browser contexts come from the suite's helper (browser_check.new_ctx): the listing sites are never requested; the
 map library and tiles are blocked too, and every request that leaves 127.0.0.1 is recorded.

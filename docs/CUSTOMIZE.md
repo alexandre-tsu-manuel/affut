@@ -10,11 +10,11 @@ Three levels, from the lightest to the most powerful:
 | Level | Who | Where | What it can do |
 |---|---|---|---|
 | 1. The formula | every member | the page (Questions, formula panel) | Weights, cuts, likes and curves of the criteria that exist. |
-| 2. Criteria created in the page | an owner | Réglages, block « Vos critères » | One question per criterion, answer yes / no or a degree. |
+| 2. Criteria created in the page | an owner | Réglages (settings), block « Vos critères » (your criteria) | One question per criterion, answer yes / no or a degree. |
 | 3. Criteria written on the server | the installer | folders in `criteria_dir` | Several questions, numbers, categories, a Python module, test cases. |
 
 The household settings (zone, destinations, budget, criteria) live in the database `dashboard.db`. An owner changes
-them in the **Réglages** page. On the very first start they may also come from the seed `[household]` of `affut.toml`
+them in the **Réglages** (settings) page. On the very first start they may also come from the seed `[household]` of `affut.toml`
 ([CONFIGURATION.md](CONFIGURATION.md)); after that the Réglages page is authoritative and the seed is ignored.
 
 You can set everything yourself in the page. You can also ask a coding agent (for example Claude Code) started in
@@ -24,7 +24,7 @@ where, and it can write the seed of a new installation or a criterion folder (se
 
 - "We are looking for a 3-room flat at most 45 minutes by public transport from both our workplaces, 1,600 € max."
 - "Parking does not matter to us, but no ground floor."
-- "Widen the zone to department 78 and drop department 93."
+- "Widen the zone to department 91 and drop department 94."
 
 ## Destinations
 
@@ -54,9 +54,9 @@ Four shapes (`[household.search] zone`):
 | Shape | Example | Meaning |
 |---|---|---|
 | Travel time | `{ kind = "isochrone", destination = "d_work23", minutes = 40 }` | The towns less than 40 minutes **by car** from the destination (road isochrone). |
-| Departments | `{ kind = "departments", codes = ["78", "92"] }` | Every listed department. |
-| Towns | `{ kind = "communes", insee = ["78621", "78297"] }` | A list of INSEE codes. |
-| Radius | `{ kind = "radius", lat = 48.80, lon = 2.13, km = 15 }` | A circle around a point. |
+| Departments | `{ kind = "departments", codes = ["91", "94"] }` | Every listed department. |
+| Towns | `{ kind = "communes", insee = ["91228", "94068"] }` | A list of INSEE codes. |
+| Radius | `{ kind = "radius", lat = 48.70, lon = 2.40, km = 15 }` | A circle around a point. |
 
 `exclude_departments` removes departments from the zone. A zone that is too wide multiplies collection requests and
 listings to sort: start narrow. A zone change queues the needed recomputations, done by the `jobs` task.
@@ -73,7 +73,7 @@ listing is probably not a whole home: 9 €/m² by default). Listings slightly a
 
 The setting `search.kind` says whether the household is looking **to rent** (`"rent"`, the default) or **to buy**
 (`"buy"`). One kind per installation: no "rent and buy" search at once. In the Réglages page: section « Louer ou
-acheter ». On the command line, after the first start:
+acheter » (rent or buy). On the command line, after the first start:
 
 ```sh
 cd app && uv run python -m appart household set search.kind '"buy"'
@@ -108,7 +108,7 @@ notary_pct_new = 2.5    # for a new build
 **The price and its score.** The cost criterion of a sale is an **estimated monthly cost**: loan payment (price plus
 purchase costs, minus the down payment) + insurance + building charges + property tax if the listing gives it +
 estimated energy. Without a loan rate (`finance.rate_pct`), Affût assumes none: the criterion scores on the **price**
-and says so (« noté sur le prix : taux d'emprunt non saisi »). The property tax is rarely known: it then counts 0 and
+and says so (« noté sur le prix : taux d'emprunt non saisi », scored on the price: no loan rate entered). The property tax is rarely known: it then counts 0 and
 the cost is flagged incomplete. The Réglages page proposes 25 years, 0.3 % insurance, 7.5 % costs for an existing
 home and 2.5 % for a new build when a field is left empty; on the command line or in the seed nothing is filled in:
 without `years`, the monthly cost is not computed, and missing insurance or costs count 0.
@@ -116,15 +116,16 @@ without `years`, the monthly cost is not computed, and missing insurance or cost
 **Kind of sale.** The cut `sale_kind`, on by default, drops life annuity sales (viager), bare ownership, auctions,
 sales of shares and homes sold with a tenant, from the text of the listing.
 
-**Sources when buying.** Only **Bien'ici** collects sales, and its reading of sales is **not validated**: the field
-names of a sale listing are assumed. A warning is logged at each collection, and `status` and the Réglages page show
-« vente : non validée ». The validation procedure is in [SOURCES.md](SOURCES.md).
+**Sources when buying.** `bienici`, `jinka`, `mail` (Leboncoin, SeLoger and PAP alerts) and `captures` collect
+sales, and their reading of sales is **not validated**: what tells a sale from a rental and the field names of a sale
+listing are assumed. A warning is logged at each collection, and `status` and the Réglages page show « vente : non
+validée » (sale: not validated). The validation procedures are in [SOURCES.md](SOURCES.md#renting-or-buying).
 
 **Renting only in this version.** When buying, these functions are skipped or stop cleanly with a message:
 
-- the sources `inli`, `cdchabitat`, `jinka`, `mail` and `captures` (Leboncoin, SeLoger, PAP): `collect` skips them,
-  `config check` and `status` report them; captured pages wait, untouched, and nothing is deleted;
-- the commands `duel-reasons` and `answer-notes` (`stopped: "location seulement"`);
+- the sources `inli` and `cdchabitat` (social landlords): `collect` skips them, `config check` and `status` report
+  them, and nothing is deleted;
+- the commands `duel-reasons` and `answer-notes` (`stopped: "location seulement"`, rent only);
 - the estimate of rental charges;
 - the criteria capped rent (`rent_cap`), employer-reserved home (`employer_reserved`) and unfurnished (`furnished`);
   the settings `rent_max`, `ppm_min`, `furnished` and `shared` are ignored;
@@ -150,10 +151,10 @@ in the page (the Questions and the formula panel), without any recomputation on 
 | curves and notes | For a household criterion with a number: the value where the score is 0 and where it is 1; with categories: the score of each value; the score of an unknown value. |
 
 The core criteria are facts. Always present: total cost, surface, unfurnished (renting), outdoor space (balcony,
-terrace, garden, m²), floor and equipment, and one criterion per destination. Optional
-(`[household.criteria] enabled`, or `criteria enable <id>`): `parking`, `supermarket` and `pharmacy` on foot,
-`energy_cost` (energy cost), `rent_cap` (capped rent), `employer_reserved` (employer-reserved home); `safety`,
-`energy_cost`, `rent_cap` and `employer_reserved` need the `fr` pack. Some criteria depend on a service: the
+terrace, garden, m²), floor and equipment, `safety`, `supermarket` and `pharmacy` on foot, and one criterion per
+destination. Optional (`[household.criteria] enabled`, or `criteria enable <id>`): `parking`, `energy_cost` (energy
+cost), `rent_cap` (capped rent), `employer_reserved` (employer-reserved home). `safety`, `energy_cost`, `rent_cap` and
+`employer_reserved` need the `fr` pack. Some criteria depend on a service: the
 neighbourhood ones need the `context` data of the region. The page shows a criterion that is unavailable. The full
 list, with what each criterion reads, is in `app/appart/data/criteria.json`.
 
@@ -166,7 +167,7 @@ year of construction, energy rating.
 
 A **criterion created in the page** is a sentence of the household, checked on each listing, that becomes a criterion
 like the others: a weighted score and, if wanted, a cut. Only an owner creates one. In the Réglages page: block
-« Vos critères » of the section « Critères », with a trial on 5 listings before saving.
+« Vos critères » (your criteria) of the section « Critères » (criteria), with a trial on 5 listings before saving.
 
 What defines it:
 
@@ -178,7 +179,7 @@ What defines it:
 | `polarity` | `good` (default) \| `bad` | It is a plus, or a minus. |
 | `cut` | true \| false | Drop listings where the answer is unfavourable. |
 | `weight` | 0 to 100, default 4 | Starting weight in the formulas. |
-| `group` | `Logement` (default), `Quartier`, `Prix`, `Trajets` | Display section. |
+| `group` | `Logement` (default), `Quartier`, `Prix`, `Trajets` | Display section (home, neighbourhood, price, travel); the values are the French section names of the page. |
 | `method` | `model` (default), `keyword`, `field`, `poi` | How it is evaluated (below). |
 | `spec` | object | The parameters of the method; `{}` for `model`. |
 
@@ -293,7 +294,7 @@ When one sentence is not enough (several questions, a number with a curve, a cat
 combines facts), the installer writes the criterion as a folder on the server. It is the same object as a criterion
 created in the page: an id `x_<slug>`, a key of every member's formula, evaluated per listing and cached. Only the
 origin differs: `page` for the criteria above, `disk` for these. In the Réglages page, block « Vos critères », a
-`disk` criterion is listed read-only with its folder, marked « défini sur le serveur »: the file is authoritative, and
+`disk` criterion is listed read-only with its folder, marked « défini sur le serveur » (defined on the server): the file is authoritative, and
 the page cannot change, archive or try it.
 
 ### The folder of a criterion

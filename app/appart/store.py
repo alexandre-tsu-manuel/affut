@@ -31,7 +31,7 @@ from .db import BOOL_FIELDS, FIELD_NAMES, HISTORY_FIELDS, INITIAL_HISTORY_FIELDS
 log = logging.getLogger("appart.store")
 
 INT_FIELDS = {"rooms", "bedrooms", "floor", "floors_in_building", "year_built",
-              "condo_lots"}                                       # a sale (docs/ARCHITECTURE-H.md §11.2.3)
+              "condo_lots"}                                       # a sale (docs/ARCHITECTURE.md §10.1)
 REAL_FIELDS = {"rent_cc", "rent_hc", "charges", "surface", "lat", "lon", "geo_precision_m", "parking_rent",
                # a sale: never written on a rental row (its record has none of these keys)
                "price", "price_excl_fees", "fees_pct", "condo_fees_year", "property_tax_year"}
@@ -169,7 +169,7 @@ def upsert_listing(conn, run_id, now, source, source_id, record: dict, raw: dict
             if values.get(f) is not None:
                 add_history(conn, lid, run_id, now, f, None, values[f], "first seen")
         adkind.refresh_one(conn, lid, now)         # offer or "demande de location": decided as soon as it is stored
-        if values.get("deal") == "buy":            # a sale (lot H §11.2): its nature; Action Logement is a rental notion
+        if values.get("deal") == "buy":            # a sale (§10.1): its nature; Action Logement is a rental notion
             buyrules.refresh_one(conn, lid, now)
         else:
             employer.refresh_one(conn, lid, now)   # reserved through Action Logement (features/employer.py)
@@ -307,9 +307,9 @@ def apply_removals(conn, run_id: int, now: str, check_fn=None, absent_after: int
     are ever marked); `missing_since` is `missing_at` instead of the start of the run. Everything else is the same
     machine.
 
-    `kind` ("rent" | "buy", docs/ARCHITECTURE-H.md §11.2): only the listings of that kind are looked at. A search of
+    `kind` ("rent" | "buy", docs/ARCHITECTURE.md §10): only the listings of that kind are looked at. A search of
     one kind never shows the ads of the other: their absence from it is no evidence (a household that switched from
-    rent to buy keeps its rental rows exactly as they were). None: every listing of the source (before lot H).
+    rent to buy keeps its rental rows exactly as they were). None: every listing of the source.
     """
     run = conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
     counts = {"missing": 0, "removed": 0, "checks": 0}

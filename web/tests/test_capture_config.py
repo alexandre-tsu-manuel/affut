@@ -92,7 +92,7 @@ def test_shipped_file_is_valid_and_round_trips():
 
 
 def as_served(doc: dict, allowed=()) -> dict:
-    """The file as GET api/capture/config serves it: per site, `autopilot.allowed` (§8.2)."""
+    """The file as GET api/capture/config serves it: per site, `autopilot.allowed` (docs/ARCHITECTURE.md §11)."""
     doc = json.loads(json.dumps(doc))
     for site in doc["sites"]:
         site["autopilot"] = {**(site.get("autopilot") or {}), "allowed": site["id"] in allowed}
@@ -171,7 +171,7 @@ def test_no_valid_file_at_all_the_shipped_copy_is_used(client, env):
 
 
 def test_autopilot_allowed_follows_the_household_autopilot_sites(client, authkit):
-    """§8.2: `autopilot.allowed` is true only for the sites of the household's `capture.autopilot_sites`."""
+    """§11: `autopilot.allowed` is true only for the sites of the household's `capture.autopilot_sites`."""
     authkit.configure(extra='[household.capture]\nautopilot_sites = ["pap"]\n')
     served = client.get("/api/capture/config").json()
     assert {s["id"]: s["autopilot"]["allowed"] for s in served["sites"]} == {"leboncoin": False, "pap": True, "seloger": False}

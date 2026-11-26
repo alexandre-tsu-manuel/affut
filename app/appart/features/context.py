@@ -1,6 +1,6 @@
 """Safety, shop proximity and neighbourhood / town life of a listing: inputs for the dashboard's sub-scores.
 
-Reference files (read-only, data; fields and limits in securite_sources.md and
+Reference files (read-only, data; fields and limits in safety_sources.md and
 poi_sources.md): securite_communes.json, qpv.geojson, poi.geojson, poi_commerces.geojson,
 espaces_verts.geojson, rues_pietonnes.geojson, berges.geojson, villes_cadre_de_vie.json.
 

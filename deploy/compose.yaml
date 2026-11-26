@@ -1,4 +1,4 @@
-# Affût with Docker Compose (docs/INSTALL.md, "Installation avec Docker").
+# Affût with Docker Compose (docs/INSTALL.md, "Installation with Docker").
 #
 #   cp affut.example.toml deploy/affut.toml          # then edit: public_url, SSO provider, sources, trusted_proxies
 #   cp deploy/affut.env.example deploy/affut.env     # then fill in the secrets; chmod 600 deploy/affut.env
@@ -71,7 +71,7 @@ services:
       - affut-var:/srv/affut/var
       - affut-data:/srv/affut/data
       - affut-routing:/srv/affut/routing/data
-      # criteria written on the server (docs/ARCHITECTURE-K.md §12.2.9): mounted read only, in this service only:
+      # criteria written on the server (docs/ARCHITECTURE.md §12.3): mounted read only, in this service only:
       # the web server never sees their code. `mkdir -p deploy/criteria` first (ignored by git).
       - ./criteria:/srv/affut/criteria:ro
     environment:

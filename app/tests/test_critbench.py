@@ -1,4 +1,4 @@
-"""The bench of a criterion written on the server (appart/critbench.py, docs/ARCHITECTURE-K.md §12.2.6): nothing
+"""The bench of a criterion written on the server (appart/critbench.py, docs/ARCHITECTURE.md §8.7): nothing
 written in the served tables, no call without --calls, failed rows for a bad module."""
 from appart import critbench, llm
 

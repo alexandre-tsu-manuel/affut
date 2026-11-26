@@ -36,7 +36,7 @@ test('the pool: rows and items, stable ids the server accepts, every criterion b
   for (const i of Q.ITEMS) { const s = Q.situation(i); assert.ok(s.delta >= Q.MIN_DELTA && s.b > s.a, `${i.id} ${s.delta}`); }
   // the default shares `f` are the differences of note of the default settings (up to the criterion's own scale)
   for (const k of ['outdoor', 'parking']) { const its = Q.ITEMS.filter(i => i.crit === k), r = its.map(i => Q.situation(i).delta / i.f); for (const x of r) near(x, r[0], 1e-9); }
-  // the rows of the first household's tastes are gone (docs/ARCHITECTURE-K.md §12.1 C): no row, no item, no crit outside the page's lines
+  // the rows of the first household's tastes are gone: no row, no item, no crit outside the page's lines
   for (const id of ['p_bedroom', 'layout_office', 'layout_living', 'layout_wc', 'layout_cupboard', 'p_summer', 'summer_dpe', 'outdoor_cats']) assert.ok(!Q.rowOf(id) && !Q.itemOf(id), id);
   for (const i of Q.ITEMS) assert.ok(CRITERIA.some(c => c[0] === i.crit), i.id);
 });

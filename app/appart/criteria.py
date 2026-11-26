@@ -1,4 +1,4 @@
-"""Criteria registry (docs/ARCHITECTURE.md §7): app/appart/data/criteria.json, plus one criterion per destination.
+"""Criteria registry (docs/ARCHITECTURE.md §8.1): app/appart/data/criteria.json, plus one criterion per destination.
 
     criteria.registry()                       # the file, validated
     criteria.resolved(household, deploy)      # + destination and custom criteria, + "enabled", "available", "weight"
@@ -21,7 +21,7 @@ SERVICES = ("enrich", "routing", "journeys", "context")
 FIELDS = ("id", "label", "group", "kind", "pack", "weight_key", "default_weight", "parent", "cuts", "questions",
           "likes", "requires", "features", "prompt")
 # `deals`: the kinds of search the criterion applies to (deal.KINDS; absent = both). `custom`: the definition of a
-# custom criterion (docs/ARCHITECTURE-H.md §11.1.4), on generated entries only.
+# custom criterion (docs/ARCHITECTURE.md §9.3), on generated entries only.
 OPTIONAL_FIELDS = ("params", "deals", "custom")
 ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 MODE_SERVICE = {"drive": "routing", "transit": "journeys", "bike": "routing"}
@@ -107,7 +107,7 @@ def registry() -> list[dict]:
 
 
 def destination_criterion(dest: dict) -> dict:
-    """The criterion generated for a destination (§6.4: its id is its key in weights, cuts, settings)."""
+    """The criterion generated for a destination (§6.1: its id is its key in weights, cuts, settings)."""
     role = dest.get("role", "score")
     return {
         "id": dest["id"], "label": dest.get("label") or dest["id"], "group": "Trajets", "kind": "destination",
@@ -129,8 +129,8 @@ def resolved(household, deploy) -> list[dict]:
     `enabled` (base and destination: always; optional: listed in criteria.enabled and its pack active), `available`
     (required services on and pack active) and `weight` (default_weights of the household, else the registry's;
     None without weight_key). An entry whose `deals` does not hold the household's kind of search (deal.kind) is
-    `available: false` with `unavailable_reason: "rent_only"` (docs/ARCHITECTURE-H.md §11.2.4). Then the custom
-    criteria (customcrit.entries, already resolved: §11.1.4)."""
+    `available: false` with `unavailable_reason: "rent_only"` (docs/ARCHITECTURE.md §10.3). Then the custom
+    criteria (customcrit.entries, already resolved: §9.3)."""
     from . import customcrit                        # lazy: customcrit reads the household and the registry
     services = _services(deploy)
     weights = household.settings.get("default_weights", {})

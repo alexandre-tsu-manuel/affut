@@ -1,5 +1,5 @@
 """Lots of one new-build programme (features/programme.py): which listings belong together, the table `programmes`
-and its place in the read layer. Identity only since lot K: no pooled note is computed any more."""
+and its place in the read layer. Identity only: no pooled note is computed any more."""
 import json
 
 from appart import enrich
@@ -93,7 +93,7 @@ def test_rows_hold_the_identity_only_and_a_flat_published_twice_counts_once():
     assert set(rows) == {44, 45, 46, 1702, 1878}
     assert all(r == {"id": "prg-44", "version": 2, "lots": 3, "listings": 5} for r in rows.values())
     assert P.of(rows[45]) == {"id": "prg-44", "lots": 3, "listings": 5} and P.of(None) is None
-    # a row written before lot K (version 1, with a pooled note) is read as its identity
+    # a row of version 1 (with a pooled note) is read as its identity
     assert P.of({"id": "prg-1", "version": 1, "lots": 2, "aesthetic": {"score": 0.7}, "floor": None}) == {
         "id": "prg-1", "lots": 2, "listings": None}
     for gone in ("aggregate", "pool_floor", "room_floors", "apply"):

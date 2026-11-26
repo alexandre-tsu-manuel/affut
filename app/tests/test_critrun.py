@@ -1,4 +1,4 @@
-"""The evaluation run of the criteria (appart/critrun.py, docs/ARCHITECTURE-K.md §12.2.5): shared questions, caps,
+"""The evaluation run of the criteria (appart/critrun.py, docs/ARCHITECTURE.md §8.6): shared questions, caps,
 priority to the household's cuts, dry run, model disabled. No network: `llm.call` is a fake."""
 import pytest
 

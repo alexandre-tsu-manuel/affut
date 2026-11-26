@@ -1,4 +1,4 @@
-"""Rent or buy, sub-lot H2 (docs/ARCHITECTURE-H.md §11.2): what a purchase changes in the backend, and the proof
+"""Rent or buy (docs/ARCHITECTURE.md §10): what a purchase changes in the backend, and the proof
 that a rental installation does not change at all."""
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def buy_cfg(cfg: Config, price_max=350000, **scope) -> Config:
     return Config(raw=raw, base=cfg.base)
 
 
-# ---- T1: configuration ----------------------------------------------------------------------------------------------
+# ---- configuration --------------------------------------------------------------------------------------------------
 def test_scope_of_a_purchase():
     sections = config.household_sections(buy_household())
     sc = sections["scope"]
@@ -38,7 +38,7 @@ def test_scope_of_a_rental_has_no_kind(cfg, tmp_path):
     assert cfg.deal == "rent" and deal.kind(h) == "rent"
 
 
-# ---- T2: neutral price model -----------------------------------------------------------------------------------------
+# ---- neutral price model ---------------------------------------------------------------------------------------------
 T0, T1 = "2026-11-10T08:00:00Z", "2026-11-11T08:00:00Z"
 SALE = {"deal": "buy", "price": 320000.0, "price_kind": "sale", "price_excl_fees": 305000.0, "fees_pct": 4.9,
         "fees_payer": "buyer", "condo_fees_year": 1800.0, "property_tax_year": 1100.0, "condo_lots": 42,
@@ -144,7 +144,7 @@ def test_scope_check_of_a_purchase(cfg):
     assert scope_check(cfg, {**rec, "deal": "buy", "price": 320000.0}) == (False, "deal:buy")
 
 
-# ---- T3: sources of a purchase --------------------------------------------------------------------------------------
+# ---- sources of a purchase ------------------------------------------------------------------------------------------
 def test_collect_of_a_purchase_skips_the_rent_only_sources(cfg, monkeypatch, caplog):
     from appart import collect
     ran = []
@@ -157,7 +157,7 @@ def test_collect_of_a_purchase_skips_the_rent_only_sources(cfg, monkeypatch, cap
         b.raw.setdefault("collect", {})["sources"] = ["bienici", "inli", "cdchabitat", "jinka"]
         assert collect.collect(b) == 0
     assert ran == ["bienici", "jinka"]            # jinka, mail and captures read sales (sale_rules, not validated)
-    said = [r.getMessage() for r in caplog.records if "location seulement" in r.getMessage()]
+    said = [r.getMessage() for r in caplog.records if "rentals only" in r.getMessage()]
     assert {m.split(":")[0] for m in said} == {"inli", "cdchabitat"}
 
 
@@ -171,7 +171,7 @@ def test_status_and_config_check_of_a_purchase(cfg, tmp_path, monkeypatch, capsy
     from appart.db import connect
     connect(b.db_path).close()
     assert cli.main(["status"]) == 0
-    assert "location seulement (non collectées pour un achat) : inli, cdchabitat" in capsys.readouterr().out
+    assert "rentals only (not collected for a purchase): inli, cdchabitat" in capsys.readouterr().out
     seed = lot_h_seed()
     seed["search"] = {**seed["search"], "kind": "buy"}
     seed["budget"] = {**seed["budget"], "price_max": 400000}
@@ -179,10 +179,10 @@ def test_status_and_config_check_of_a_purchase(cfg, tmp_path, monkeypatch, capsy
     d = make_deploy(tmp_path / "inst", seed=seed, sources={"enabled": ["bienici", "inli"]})
     assert cli.main(["--config", str(d.config_path), "config", "check"]) == 0
     err = capsys.readouterr().err
-    assert "inli : location seulement" in err and "bienici" not in err
+    assert "inli: rentals only" in err and "bienici" not in err
 
 
-# ---- T5: what is rental only, disabled cleanly in buy -------------------------------------------------------------------
+# ---- what is rental only, disabled cleanly in buy -----------------------------------------------------------------------
 def test_photo_gallery_looks_at_the_sales_under_the_price_ceiling(cfg, conn):
     from appart.features import gallery
     cheap, _ = _store(conn, "v1", {**SALE, "surface": 70.0})

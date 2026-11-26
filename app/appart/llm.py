@@ -1,6 +1,6 @@
 """The single entry point for model calls (enrich, duel-reasons, answer-notes, photo kinds).
 
-Three backends, chosen by `[enrich] backend` of affut.toml (§5.2):
+Three backends, chosen by `[enrich] backend` of affut.toml (docs/ARCHITECTURE.md §5.2):
   - "cli": the Claude Code CLI in headless mode (`claude -p`), on the subscription: the subprocess, its flags and
     the parsing of its output are those the callers used before (one view-only tool `Read` confined to a working
     directory, or no tool at all; no settings, no MCP server, no session). ANTHROPIC_API_KEY is removed from its
@@ -133,13 +133,13 @@ def settings(cfg, section: str = "enrich") -> Settings:
         backend = "openai"
     if backend not in ("cli", "api", "openai"):
         raise LLMConfigError([{"path": "enrich.backend",
-                               "message": f"« cli », « api » ou « openai », pas {backend!r}"}])
+                               "message": f"\"cli\", \"api\" or \"openai\", not {backend!r}"}])
     sec = e if section == "enrich" else (cfg.raw.get(section) or {})
     if backend in ("api", "openai"):
         model = e.get("model")
         if not model:
             raise LLMConfigError([{"path": "enrich.model",
-                                   "message": f"obligatoire avec backend = \"{backend}\" (identifiant complet du modèle)"}])
+                                   "message": f"required with backend = \"{backend}\" (full model identifier)"}])
     else:
         model = sec.get("model") or "sonnet"
     timeout = float(sec.get("timeout_seconds", DEFAULT_TIMEOUTS.get(section, 300.0)))
@@ -149,7 +149,7 @@ def settings(cfg, section: str = "enrich") -> Settings:
 
 
 # ---- cli backend -----------------------------------------------------------------------------------------------------
-# Never available, whatever --tools says: writing, shell, network, sub-agents, searching the disk (§9 #16).
+# Never available, whatever --tools says: writing, shell, network, sub-agents, searching the disk (§12.2).
 CLI_DENIED_TOOLS = ("Bash", "PowerShell", "Edit", "MultiEdit", "Write", "NotebookEdit", "WebFetch", "WebSearch",
                     "Agent", "Task", "Glob", "Grep")
 
@@ -168,7 +168,7 @@ def read_scope(workdir) -> str:
 def cli_command(st: Settings, system: str, schema: dict, read_tool: bool, stream: bool, workdir=None) -> list[str]:
     """Flags checked against `claude --help` (2.1.x). `read_tool`: the built-in set reduced to Read, allowed only
     under `workdir` (the photo folder of the listing: the CLI has no other way to look at an image), else no tool at
-    all; writing, shell and network tools are denied in both cases (§9 #16). `stream`: stream-json (every event, to
+    all; writing, shell and network tools are denied in both cases (§12.2). `stream`: stream-json (every event, to
     count the Read calls) rather than one json result."""
     if read_tool:
         tools = ["--tools", "Read", "--allowedTools", f"Read(/{read_scope(workdir)}/**)"]

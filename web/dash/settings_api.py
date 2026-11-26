@@ -1,4 +1,4 @@
-"""Writes of the household settings and destinations (docs/ARCHITECTURE.md §4.7, lot G), for the Réglages page.
+"""Writes of the household settings and destinations (docs/ARCHITECTURE.md §4.3), for the Réglages page.
 
     GET    api/household/settings                 {"settings", "revision", "updated_at", "updated_by"}
     PUT    api/household/settings                 If-Match: "<revision>"; body: the complete object of §5.3
@@ -106,7 +106,7 @@ def _read_settings(conn) -> tuple[dict, int, str | None, str | None]:
 
 def _bump(conn, settings: dict | None, revision: int, by: str) -> int:
     """Writes the settings row (settings None: only its revision) and returns the new revision. In the caller's
-    transaction. Every write of the household (settings or destination) moves the one revision (§4.7)."""
+    transaction. Every write of the household (settings or destination) moves the one revision (§4.3)."""
     now = _now()
     if conn.execute("SELECT 1 FROM household_settings WHERE id = 1").fetchone() is None:
         data = settings if settings is not None else _read_settings(conn)[0]
@@ -170,7 +170,7 @@ def _capture_sites() -> list[dict]:
 
 
 def settings_errors(s, destinations: list[dict]) -> list[dict]:
-    """Errors of a complete settings object (§5.3): appart.household.settings_errors (the JSON Schema of lot S, the
+    """Errors of a complete settings object (§5.3): appart.household.settings_errors (the JSON Schema, the
     zone's destination, the optional criteria), then the autopilot sites, known ones."""
     errs = household_mod.settings_errors(s, destinations)
     if not isinstance(s, dict) or deploy_mod.schema_errors(s, deploy_mod.schema("household")):

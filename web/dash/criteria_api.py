@@ -1,7 +1,7 @@
-"""Criteria of the household (docs/ARCHITECTURE-H.md §11.1.6; docs/ARCHITECTURE-K.md §12.2.7, §12.2.9), for the
+"""Criteria of the household (docs/ARCHITECTURE.md §8.9, §9.3, §12.3), for the
 Réglages page.
 
-    GET    api/household/criteria/custom             viewer: {"criteria": [entry of §11.1.4], "limit": 8, "enrich": true,
+    GET    api/household/criteria/custom             viewer: {"criteria": [entry of §8.9], "limit": 8, "enrich": true,
                                                      "revision": 14}; both origins: `page` (custom_criteria) and
                                                      `disk` (local_criteria, with `custom.path`, its folder)
     POST   api/household/criteria/custom             owner, If-Match: creates one (201, job criteria-eval)
@@ -11,12 +11,12 @@ Réglages page.
     GET    api/household/criteria/custom/test        owner: ?version=… follows a pending trial
 
 Writes go through the functions of the command line (appart.customcrit.add, update, archive), in dashboard.db, with
-the one revision of the household (§4.7). Errors: 428 {"detail": "if_match_required"}; 409 {"detail": "stale",
+the one revision of the household (§4.3). Errors: 428 {"detail": "if_match_required"}; 409 {"detail": "stale",
 "revision"}; 422 {"detail": "invalid", "errors": [{"path", "message"}]}; 409 {"detail": "limit", "max": 8}; 404
 {"detail": "not_found"}; 429 {"detail": "tests_per_day"} (trials of the method `model`, counted per UTC day).
 
 A trial of a method without model is computed in the request (state "done"). The web server never calls the model
-(§1): a `model` trial writes a job criteria-test and answers state "pending" (or "done" when every listing already has
+(§1.2): a `model` trial writes a job criteria-test and answers state "pending" (or "done" when every listing already has
 its answer under that version, or "unavailable" with unavailable_reason "enrich_disabled" when the model is off).
 The trial's answers land in criteria_evals under the criterion's version: saving it as it is does not redo them.
 The rates (`coverage` of each entry) are read from appart.db at most once a minute (customcrit.cached_coverage).

@@ -73,7 +73,7 @@ def no_null(o, path="") -> list[str]:
 
 
 def test_lean_version_4_and_an_older_page_gets_the_slim_list(env):
-    """Lot K: LEAN_VERSION 4 (no taste field). A page that still asks for ?v=3 gets the slim list (every listing in
+    """LEAN_VERSION 4 (no taste field). A page that still asks for ?v=3 gets the slim list (every listing in
     full, no `shape`), never a lean list of another shape than it expects."""
     assert adapter.LEAN_VERSION == 4
     fixture.build(env / "appart.db")

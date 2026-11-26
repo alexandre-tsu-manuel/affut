@@ -527,7 +527,7 @@ def test_reparse_of_one_site_touches_only_its_alerts(conn, cfg):
     assert sorted(x[0] for x in conn.execute("SELECT parser_version FROM mail_messages")) == [1, mail.PARSER_VERSION]
 
 
-# ---- credentials (docs/ARCHITECTURE-K.md §12.3, step 3b) -----------------------------------------
+# ---- credentials (docs/ARCHITECTURE.md §7.3) -----------------------------------------------------
 class LoginImap:
     """Records the credentials given to LOGIN (only in memory, for the assertion)."""
 

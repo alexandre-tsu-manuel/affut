@@ -223,7 +223,7 @@ def review_cases(conn, db_path: str | Path, classes=None, limit: int | None = No
             l = readlayer.get_listing(i, db_path)
             if l is not None:
                 out = {k: l.get(k) for k in REVIEW_FIELDS}
-                if l.get("deal") == "buy":              # a sale (lot H §11.2.3): its price; a rental is unchanged
+                if l.get("deal") == "buy":              # a sale: its price; a rental is unchanged
                     out.update({k: l.get(k) for k in SALE_REVIEW_FIELDS})
                 out["key"] = f"{l['source']}:{l['source_id']}"
                 out["photo_urls"] = l.get("photos_remote") or l.get("photos") or []

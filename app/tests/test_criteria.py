@@ -1,4 +1,4 @@
-"""Criteria registry (appart/criteria.py, app/appart/data/criteria.json). docs/ARCHITECTURE.md §7."""
+"""Criteria registry (appart/criteria.py, app/appart/data/criteria.json). docs/ARCHITECTURE.md §8.1."""
 from __future__ import annotations
 
 import copy
@@ -31,11 +31,11 @@ def test_registry_is_valid_and_ids_unique():
     ids = [c["id"] for c in reg]
     assert len(ids) == len(set(ids)) == 12
     assert {c["id"] for c in reg if c["kind"] == "optional"} == {"parking", "energy_cost", "rent_cap", "employer_reserved"}
-    # lot K: the first household's tastes are no registry entries any more (a household writes its own criterion)
+    # the first household's tastes are no registry entries any more (a household writes its own criterion)
     assert not {"layout", "summer", "aesthetic", "office", "pets"} & set(ids)
     assert all(not c["id"].startswith("d_") for c in reg)
     keys = {c["weight_key"]: c["default_weight"] for c in reg if c["weight_key"]}
-    # lot K: neutral round defaults, not those of one household
+    # neutral round defaults, not those of one household
     assert keys == {"cost": 20, "surface": 20, "outdoor": 5, "safety": 5, "supermarket": 5, "pharmacy": 5, "parking": 5,
                     "capped": 5}
     by = {c["id"]: c for c in reg}
@@ -93,7 +93,7 @@ def test_enabled_function(monkeypatch):
     h = hh(enabled=["parking"])
     assert criteria.enabled("cost", h) and criteria.enabled("parking", h)
     assert not criteria.enabled("rent_cap", h) and not criteria.enabled("jacuzzi", h)
-    assert not criteria.enabled("office", h) and not criteria.enabled("aesthetic", h)   # retired ids (lot K)
+    assert not criteria.enabled("office", h) and not criteria.enabled("aesthetic", h)   # retired ids
     assert criteria.enabled("drive", h) and not criteria.enabled("d_nothing", h)
     monkeypatch.setattr(deploy, "get", lambda: dep(region={"packs": []}))
     assert not criteria.enabled("rent_cap", hh(enabled=["rent_cap"]))
@@ -105,7 +105,7 @@ def test_optional_criteria_with_a_prompt_fragment(cid):
     assert c["prompt"] == cid
 
 
-# ------------------------------------------------------------------------------------------------ lot H (H0)
+# --------------------------------------------------------------------------------------------------- rent or buy
 def test_buy_turns_off_the_rent_only_criteria():
     h = hh()
     rent = {c["id"]: c for c in criteria.resolved(h, dep())}
@@ -135,7 +135,7 @@ def test_registry_refuses_custom_ids_and_kinds_and_checks_deals():
 
 def test_resolved_appends_the_custom_entries_after_the_destinations(monkeypatch):
     from appart import customcrit
-    assert customcrit.entries(hh(), dep()) == []                                   # H0: none
+    assert customcrit.entries(hh(), dep()) == []                                   # none
     entry = {"id": "x_calme", "kind": "custom", "label": "Calme", "enabled": True, "available": True}
     monkeypatch.setattr(customcrit, "entries", lambda household, deploy: [dict(entry)])
     res = criteria.resolved(hh(), dep())

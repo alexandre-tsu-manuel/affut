@@ -1,5 +1,5 @@
 """`python -m appart criteria bench <slug>`: a criterion written on the server tried on N listings of the database
-without writing anything in the served tables (docs/ARCHITECTURE-K.md §12.2.6).
+without writing anything in the served tables (docs/ARCHITECTURE.md §8.7).
 
     critbench.bench(cfg, slug, sample=20, listing_ids=(), calls=0) -> dict
     critbench.render(report) -> str          # the readable table

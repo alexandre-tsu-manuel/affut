@@ -5,7 +5,7 @@ Affût's configuration has two levels:
 - **The deployment**: the file `affut.toml` and environment variables. The person who installs writes them; this
   document describes them.
 - **The household**: members, destinations, zone, budget, criteria. They live in the database `dashboard.db` and are
-  changed in the Réglages page (owner only). See [PERSONNALISER.md](PERSONNALISER.md). Criteria written on the server
+  changed in the Réglages page (owner only). See [CUSTOMIZE.md](CUSTOMIZE.md). Criteria written on the server
   live in `criteria_dir`, outside the repository.
 
 The algorithm parameters (`app/appart/defaults.toml`), the region preset (`regions/<id>/region.toml`) and the country
@@ -161,7 +161,7 @@ Step by step at each provider: [SSO.md](SSO.md).
 Optional. Copied into `dashboard.db` on the **first** start, then ignored: the Réglages page is authoritative. Same
 shape as the household settings (`app/appart/schema/household.schema.json`, [ARCHITECTURE.md](ARCHITECTURE.md)
 §5.3), plus a list `[[household.destinations]]` and a list `[[household.custom_criteria]]` (criteria created in the
-page, [PERSONNALISER.md](PERSONNALISER.md)). A commented example ends [`affut.example.toml`](../affut.example.toml).
+page, [CUSTOMIZE.md](CUSTOMIZE.md)). A commented example ends [`affut.example.toml`](../affut.example.toml).
 
 ### `[advanced.<section>]`
 

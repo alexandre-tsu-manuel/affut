@@ -88,7 +88,7 @@ def red_flag_kind(ai: dict | None) -> dict | None:
 
 
 
-# ---- a SALE (lot H §11.2): someone who wants to BUY ("cherche à acheter") ------------------------------------------
+# ---- a SALE (docs/ARCHITECTURE.md §10): someone who wants to BUY ("cherche à acheter") -----------------------------
 # Read on a sale row only, on top of the text rule (whose rental wording is left exactly as it was). Conservative like
 # it: the first person or the first words of a sentence. Never matched: an agency looking for a buyer ("recherche
 # acquéreur"), "idéal pour un premier achat", "vous cherchez à acheter ? contactez-nous".
@@ -154,7 +154,7 @@ def resolve(listing, ai: dict | None = None) -> dict:
         return {"kind": home["ad_kind"], "basis": "ai", "reason": (home.get("ad_kind_reason") or "").strip()[:200] or None}
     flagged = red_flag_kind(ai)
     text = textrules.ad_kind(get("title"), get("description"))
-    if text["value"] == "offer" and get("deal") == "buy":       # a sale: "cherche à acheter" (lot H §11.2)
+    if text["value"] == "offer" and get("deal") == "buy":       # a sale: "cherche à acheter" (docs/ARCHITECTURE.md §10)
         seeker = buy_seeker(get("title"), get("description"))
         if seeker:
             text = {"value": seeker["kind"], "evidence": seeker["reason"]}

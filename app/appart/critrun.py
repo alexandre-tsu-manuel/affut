@@ -1,4 +1,4 @@
-"""The evaluation run of the household's criteria, both origins (docs/ARCHITECTURE-K.md §12.2.5).
+"""The evaluation run of the household's criteria, both origins (docs/ARCHITECTURE.md §8.6).
 
     critrun.run(cfg, criterion_id=None, limit=None, retry_failed=False, dry_run=False) -> dict
 
@@ -8,8 +8,8 @@ calls_per_day for all, counted in analyzer_calls), listings passing the househol
 (photos and plan questions are asked to those listings only); 4. `evaluate` of each listing whose non-optional
 questions are settled, then `consolidate`; the values go to criteria_evals (only when they changed).
 
-A page criterion is a criterion with one question whose fingerprint is its version: its answer IS its value (lot H
-behaviour, same rows). A disk criterion is read from its folder, never from a database row: its module is imported
+A page criterion is a criterion with one question whose fingerprint is its version: its answer IS its value (the
+same rows as before). A disk criterion is read from its folder, never from a database row: its module is imported
 by critlocal.load_module(..., allow_code=True), only here and in customcli. A criterion never fails the run: a module
 that raises gives `failed` rows, twenty failures in a row suspend it for the run.
 
@@ -178,7 +178,7 @@ def to_listing(l: dict, pics: list[dict] | None = None, dest: dict | None = None
 
 
 def check_result(answer: str, values: dict, res) -> dict:
-    """A module's Result as a criteria_evals row (§12.2.4): type matching `answer`, an enum value among `[values]`,
+    """A module's Result as a criteria_evals row (§8.4): type matching `answer`, an enum value among `[values]`,
     a finite number, confidence 0..1, evidence of 200 characters without control characters; else `failed`,
     error bad_result."""
     bad = {"status": "failed", "value": None, "score": None, "num": None, "cat": None, "confidence": None,
@@ -220,7 +220,7 @@ def _unknown_why(r: dict | None) -> str:
 # ------------------------------------------------------------------------------------------------ the run
 def run(cfg, criterion_id: str | None = None, limit: int | None = None, retry_failed: bool = False,
         dry_run: bool = False) -> dict:
-    """Evaluate what is missing (§12.2.5): `python -m appart criteria eval` and the job criteria-eval. Active
+    """Evaluate what is missing (§8.6): `python -m appart criteria eval` and the job criteria-eval. Active
     listings, most recent first (`limit`: the first N). Returns {"evaluated", "failed", "calls", "planned_calls",
     "model_listings", "stopped", "by_criterion", "by_analyzer", "errors", "synced", "purged"}. LLMStop stops the
     model calls (nothing stored of the call it interrupted). `dry_run`: no sync, no write, no call; `by_analyzer`
@@ -292,7 +292,7 @@ def run(cfg, criterion_id: str | None = None, limit: int | None = None, retry_fa
                 if not model_on and not dry_run:
                     answers[(l["id"], fp)] = an.row("unknown", reason="model_off")
                 if l.get("_sheet") is None:
-                    continue                                          # not enriched: not evaluated (lot H)
+                    continue                                          # not enriched: not evaluated
                 old = existing.get((l["id"], fp))
                 h_ = l.get("_enrich_hash") or ""
                 if old is not None and old["input_hash"] == h_ and (old["status"] == "ok" or not retry_failed):
@@ -476,7 +476,7 @@ def _evaluate(conn, cfg, c, plans, listings, answers, model_on, out) -> None:
                 a = p["asks"][0]
                 r = got[a["id"]]
                 if r is None or (p["origin"] == "page" and r.get("reason") == "no_text"):
-                    continue                                    # lot H: a keyword without description
+                    continue                                    # a page keyword criterion, no description
                 row = {"status": r["status"], "value": r.get("value"), "score": r.get("score"), "num": r.get("num"),
                        "cat": r.get("choice"), "confidence": r.get("confidence"), "evidence": r.get("evidence"),
                        "error": r.get("error"), "model": r.get("model")}

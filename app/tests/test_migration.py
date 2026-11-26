@@ -103,7 +103,7 @@ def rows(c, table):
 
 
 def test_a_rental_database_without_the_columns_of_lot_h_reads_identically_once_migrated(tmp_path):
-    """Lot H §11.2.5: the columns of a sale are added (NULL) to a former database, nothing else moves."""
+    """The columns of a sale are added (NULL) to a former database, nothing else moves."""
     path = tmp_path / "old.db"
     c = connect(path)
     run_id = c.execute("INSERT INTO runs(source, started_at) VALUES ('bienici', ?)", (NOW,)).lastrowid

@@ -1,4 +1,4 @@
-"""OIDC and OAuth2 client of the SSO login (docs/ARCHITECTURE.md §3.1, §9 threats 4, 7 and 9).
+"""OIDC and OAuth2 client of the SSO login (docs/ARCHITECTURE.md §3.1, §12.1 threats 4, 7 and 9).
 
     p = deploy.get().provider("google")               # preset + affut.toml + secrets from the environment
     url = oidc.authorize_url(p, state, nonce, challenge)

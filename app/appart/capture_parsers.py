@@ -513,7 +513,7 @@ def _compact_cards(cap: dict, id_from_url) -> dict[str, dict]:
 
 def lbc_card_from_lines(sid: str, url: str, lines: list[str], images: list[str]) -> dict:
     """The same card dict as `lbc_cards`, from the text lines of a compact card (same sentences as the page:
-    'Prix: 1 500 €.', 'Appartement · 5 pièces · 88m² · Étage 3/3', 'Située à Cergy 95800.', tags)."""
+    'Prix: 1 500 €.', 'Appartement · 5 pièces · 88m² · Étage 3/3', 'Située à Ville-Exemple 95999.', tags)."""
     card: dict = {"id": sid, "url": url}
     tags = []
     for t in lines:
@@ -1898,7 +1898,7 @@ def _pap_facts_from_text(text: str) -> dict:
     m = re.search(r"\b(appartement|maison|studio|duplex|triplex|loft|villa|pavillon|chambre|colocation)\b", t, re.I)
     if m:
         out["kind_label"] = m.group(1).capitalize()
-    m = PAP_CITY.search(t)                             # "Trappes (78190)", "Cormeilles-en-Parisis (95240)"
+    m = PAP_CITY.search(t)                             # "Ville-Exemple (78999)", "Bourg-sur-Exemple (95999)"
     if m:
         city = re.sub(r"^(?:(?:Location|Locations|Appartement|Maison|Studio|Duplex|Triplex|Loft|Villa|Pavillon|Meubl[ée]e?|Vide|"
                       r"Pi[èe]ces?|Chambres?)\s+)+", "", m.group(1))        # capitalised words of a title, not the place
@@ -2005,7 +2005,7 @@ def _pap_page(soup) -> dict:
       p.item-date                             "Réf. : G59/0145 / Publié le 17 novembre 2026" (no date on an "Annonce exclusive")
       a[data-fancybox="galerie"]              the ad's own pictures, in order (inside `.owl-carousel`, or `.no-carousel`
                                               for a single picture) = JSON-LD `image`
-      .item-description h2                    "Poissy (78300)": the commune and the COMMUNE's main postal code
+      .item-description h2                    "Ville-Exemple (78999)": the commune and the COMMUNE's main postal code
       .item-description ul.item-tags li       "4 pièces", "3 chambres", "90 m²", "Terrain 120 m²", "Chambre en colocation"
       a.dialog-box-handler-carte              "Voir l'adresse du bien sur une carte" | "Voir la commune sur une carte"
       #carte_mappy[data-thunderforest]        {"center": ["lat", "lon"], "zoom": 15} — only in a page captured before
@@ -2083,9 +2083,9 @@ def _pap_page(soup) -> dict:
 
 def _pap_street(street, city) -> str | None:
     """`address.streetAddress` of the real page: the street NAME as the owner typed it, its number removed by the site
-    ("Rue Danton", "bis Rue de Liege 95100 Argenteuil", "Rue Passe-Partout, 95800 Cergy", "Bailly", ""). Returns the
-    street without the trailing "postal code + commune" and the orphan "bis" / "b"; None when nothing but the
-    commune is left."""
+    ("Rue Danton", "bis Rue de Liege 95999 Ville-Exemple", "Rue Passe-Partout, 95998 Bourg-Exemple", "Val-Exemple",
+    ""). Returns the street without the trailing "postal code + commune" and the orphan "bis" / "b"; None when
+    nothing but the commune is left."""
     t = _text(street)
     if not t:
         return None
@@ -2210,8 +2210,9 @@ def pap_ad_page(doc: dict) -> Draft:
     rec["postal_code"] = ld.get("postal_code") or where.get("postal_code")
     rec["address"] = ld.get("street")
     if real:
-        # the heading carries the AD's postal code ("Cergy (95800)"); the h2 and the JSON-LD carry the commune's main
-        # one ("95000"): the ad's wins, the commune's fills. The street comes without its number (PAP removes it).
+        # the heading carries the AD's postal code ("Ville-Exemple (95998)"); the h2 and the JSON-LD carry the
+        # commune's main one ("95999"): the ad's wins, the commune's fills. The street comes without its number (PAP
+        # removes it).
         rec["city"] = page.get("commune") or rec["city"]
         own = _pap_facts_from_text(page.get("title") or "").get("postal_code")
         rec["postal_code"] = own or page.get("commune_code") or rec["postal_code"]
@@ -2318,7 +2319,7 @@ def pap_ad_page(doc: dict) -> Draft:
 #     ‹›                          carousel arrows (noise)
 #     À la une | Visite virtuelle  optional badges (`.item-thumb-tag`)
 #     1.850 €                      `.item-price`, a DOT for the thousands, no word about the charges
-#     Poissy (78300)               `span.h1`: the commune, with or WITHOUT its postal code ("La Celle-Saint-Cloud")
+#     Ville-Exemple (78999)        `span.h1`: the commune, with or WITHOUT its postal code ("La Ville-Exemple")
 #     4 pièces / 3 chambres / 90 m²   `.item-tags li`
 #     Superbe duplex… livré en 2020,...   `.item-description`: the START of the text, cut by the site ("...")
 # The HTML adds the DPE letter (`item-thumb-dpe item-thumb-dpe-<letter>`, absent when the ad has none), the gallery in
@@ -2367,11 +2368,11 @@ def pap_card_from_lines(sid: str, url: str, lines: list[str], images: list[str])
     i = 0
     if rest and not PAP_TAGS.fullmatch(rest[0]) and len(rest[0]) <= 60:
         m = PAP_CITY.search(rest[0])
-        if m:                                          # "Poissy (78300)", also inside a longer heading
+        if m:                                          # "Ville-Exemple (78999)", also inside a longer heading
             card.update({k: v for k, v in _pap_facts_from_text(rest[0]).items() if k in ("city", "postal_code", "kind_label")})
             i = 1
         elif PAP_PLACE.fullmatch(rest[0]) and "price" in card:
-            card["city"] = _text(re.sub(r"\s*\([^)]*\)$", "", rest[0]))     # "La Celle-Saint-Cloud", "Pontoise (95)"
+            card["city"] = _text(re.sub(r"\s*\([^)]*\)$", "", rest[0]))     # "La Ville-Exemple", "Bourg-Exemple (95)"
             i = 1
     while i < len(rest) and PAP_TAGS.fullmatch(rest[i]):
         for k, v in _pap_facts_from_text(rest[i]).items():
@@ -2382,7 +2383,7 @@ def pap_card_from_lines(sid: str, url: str, lines: list[str], images: list[str])
     if text:
         card["description"] = text
     m = PAP_SLUG.search(url or "")
-    if m:                                              # /annonces/appartement-poissy-78300-r995900145
+    if m:                                              # /annonces/appartement-ville-exemple-78999-r995900145
         card.setdefault("kind_label", m.group(1).capitalize())
         if m.group(2):
             card.setdefault("postal_code", m.group(2))

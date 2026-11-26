@@ -1,4 +1,4 @@
-"""`python -m appart criteria …` (appart/customcli.py, docs/ARCHITECTURE-H.md §11.1.6). No network, no model: the
+"""`python -m appart criteria …` (appart/customcli.py, docs/ARCHITECTURE.md §8.7). No network, no model: the
 installation of these tests has [enrich] enabled = false."""
 import json
 
@@ -100,7 +100,7 @@ def test_add_list_test_remove(tmp_path, capsys):
 
 
 def test_disk_criteria_new_check_bench_sync_export(tmp_path, capsys):
-    """The commands of the criteria written on disk (docs/ARCHITECTURE-K.md §12.2.6); criteria_dir is the default
+    """The commands of the criteria written on disk (docs/ARCHITECTURE.md §8.7); criteria_dir is the default
     `criteria/` next to affut.toml."""
     from pathlib import Path
     cfg, ids = setup(tmp_path)

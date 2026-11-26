@@ -5,7 +5,7 @@
 # [paths] under /var/lib/affut, secrets in /etc/affut/affut.env (mode 0640, group affut), uv venvs created with
 # `uv sync` in /opt/affut/app and /opt/affut/web. The server listens on 127.0.0.1 only: put nginx or Caddy in front.
 [Unit]
-Description=Affût - serveur web
+Description=Affût - web server
 After=network-online.target
 Wants=network-online.target
 

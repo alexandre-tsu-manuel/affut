@@ -66,7 +66,7 @@ class Config:
     @property
     def deal(self) -> str:
         """"rent" | "buy": the kind of search of this installation (`scope.kind`, set by household_sections only for
-        a purchase: a rental installation keeps the exact scope it always had). docs/ARCHITECTURE-H.md §11.2."""
+        a purchase: a rental installation keeps the exact scope it always had). docs/ARCHITECTURE.md §10.1."""
         k = self.raw.get("scope", {}).get("kind")
         return k if k in ("rent", "buy") else "rent"
 
@@ -111,7 +111,7 @@ class Config:
 
     @cached_property
     def workplace(self) -> dict:
-        """The household's first driving destination; the file of paths.workplace as a fallback (§6.5)."""
+        """The household's first driving destination; the file of paths.workplace as a fallback (§6.2)."""
         dest = self.household.primary("drive") if self.household is not None else None
         if dest is not None:
             return {"lat": float(dest["lat"]), "lon": float(dest["lon"])}
@@ -205,8 +205,8 @@ def household_sections(h: household_mod.Household) -> dict:
     collect, enrich = h.thresholds("collect"), h.thresholds("enrich")
     scope = {k: v for k, v in collect.items() if k != "max_minutes" and v is not None}
     scope["exclude_departments"] = list(h.settings["search"]["exclude_departments"])
-    if h.kind == "buy":                      # rent: no key, the scope stays the one of before (lot H §11.2.6)
-        scope["kind"] = "buy"                # price_max came with the thresholds of the purchase (§11.2.1)
+    if h.kind == "buy":                      # rent: no key, the scope stays the one of before (§10.1)
+        scope["kind"] = "buy"                # price_max came with the thresholds of the purchase (§10.1)
     out: dict = {"scope": scope, "enrich": {k: v for k, v in enrich.items() if k != "furnished" and v is not None}}
     anchor = h.zone_anchor()
     if anchor is not None:
@@ -280,7 +280,7 @@ def migrate_legacy(src: str | Path) -> tuple[dict, list[str]]:
     src = Path(src).expanduser().resolve()
     legacy = deploy_mod.read_toml(src)
     if not deploy_mod.is_legacy(legacy):
-        raise deploy_mod.ConfigError([{"path": "", "message": f"{src} n'est pas un ancien config.toml"}])
+        raise deploy_mod.ConfigError([{"path": "", "message": f"{src} is not a former config.toml"}])
     base = src.parent
     doc, notes = deploy_mod.legacy_to_affut(legacy, base)
     d = deploy_mod.from_doc(doc, base, env={})
@@ -295,7 +295,7 @@ def migrate_legacy(src: str | Path) -> tuple[dict, list[str]]:
             if sub:
                 advanced[section] = sub
         elif section not in allowed and section not in ("scope",):
-            notes.append(f"section [{section}] non reprise (aucune couche ne la lit)")
+            notes.append(f"section [{section}] not carried over (no layer reads it)")
     if advanced:
         doc["advanced"] = advanced
     return doc, notes

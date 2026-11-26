@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://affut.example.org/schema/criterion.schema.json",
-  "title": "A criterion written on the server: <criteria_dir>/<slug>/criterion.toml (docs/ARCHITECTURE-K.md §12.2.2)",
+  "title": "A criterion written on the server: <criteria_dir>/<slug>/criterion.toml (docs/ARCHITECTURE.md §8.4)",
   "type": "object",
   "additionalProperties": false,
   "required": ["label", "answer"],
@@ -70,7 +70,7 @@
     "answer": { "enum": ["tri", "scale", "number", "enum"] },
     "choice": { "type": "string", "pattern": "^[a-z0-9_]{1,30}$" },
     "ask": {
-      "title": "One question put by the core to one of its analyzers (§12.2.3)",
+      "title": "One question put by the core to one of its analyzers (docs/ARCHITECTURE.md §8.5)",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "analyzer"],

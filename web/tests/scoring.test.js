@@ -380,7 +380,7 @@ test('Kaplan-Meier with delayed entry: a listing already 10 days old when first 
   assert.deepEqual(kaplanMeier(fresh).steps.map(st => st.atRisk), [10, 9, 8]);
 });
 
-// ---- household: destinations and criteria (docs/ARCHITECTURE.md §6.4, §7) ----------------------------------------
+// ---- household: destinations and criteria (docs/ARCHITECTURE.md §9.3, §8.1) --------------------------------------
 const REGISTRY = JSON.parse(readFileSync(new URL('../../app/appart/data/criteria.json', import.meta.url), 'utf8')).criteria;
 const DRIVE_D = { id: 'drive', label: 'Travail', lat: 48.9, lon: 2.1, mode: 'drive', members: ['p1'], max_minutes: 45, role: 'score', position: 0 };
 const TRANSIT_D = { id: 'paris', label: 'Gare-Exemple', lat: 48.8, lon: 2.3, mode: 'transit', members: [], max_minutes: null, role: 'score', position: 1 };
@@ -555,7 +555,7 @@ test('a destination added: a criterion of its own, with defaults by mode; not co
   assert.ok(!score(l, effective(kept, hh)).lines.some(x => x.key === 'd_zzzzzzzz'));
 });
 
-// ---- lot H, sub-lot H2: a household that buys (docs/ARCHITECTURE-H.md §11.2.1, §11.2.3) ------------------------------
+// ---- a household that buys (docs/ARCHITECTURE.md §10.1, §10.2) -------------------------------------------------------
 const FIN_H2 = { down_payment: 60000, rate_pct: 3.6, years: 25, insurance_pct: 0.3, notary_pct: 7.5, notary_pct_new: 2.5 };
 const buyHousehold = ({ finance = FIN_H2, priceMax = 350000 } = {}) => ({ ...seedHousehold({ thresholds: { price_max: priceMax } }), search: { kind: 'buy' }, finance });
 const saleH2 = (over = {}) => listing({ rent: null, rent_basis: null, rent_hc: null, rent_cc: null, total_cost_month: null, deal: 'buy', price: 300000, price_m2: 3750,

@@ -236,7 +236,7 @@ def test_source_facts_of_each_source():
 
 # ---- layout, outdoor --------------------------------------------------------------------------------
 def test_layout_and_outdoor_are_facts_only():
-    """Lot K: areas, presences and counts; no judgement of them (no bedroom / sofa / office verdict, no cat-safe
+    """Areas, presences and counts; no judgement of them (no bedroom / sofa / office verdict, no cat-safe
     outdoor space), and no effective surface."""
     h = good_home(outdoor={"kind": "jardin", "m2": 40, "ground_floor": True, "private": True})
     out = home.compute_home(L(bedrooms=2), {"home": enrich.normalize_home(h)}, RAW)
@@ -300,7 +300,7 @@ def test_read_layer_tolerates_features_computed_before_this_version(stored):
     assert full["energy_cost_detail"]["method"] is None and full["energy_cost_detail"]["assumptions"] == []
     assert refresh_home(conn, cfg) == 2
     assert next(x for x in load_listings_slim(cfg.db_path) if x["source_id"] == "A")["energy_cost_month"] > 0
-    # features computed before lot K: their former keys are not passed on
+    # features computed by an older version: their former keys are not passed on
     for i, data in conn.execute("SELECT listing_id, data FROM features").fetchall():
         d = json.loads(data)
         d["home"].update(surface_eff=60.0, surface_eff_detail=[{"label": "x", "m2_delta": -1, "assumed": True}])
@@ -491,7 +491,7 @@ def test_discrepancy_between_stated_and_dpe_is_flagged_not_hidden():
 
 
 def test_no_effective_surface_section_any_more(cfg):
-    """Lot K: [surface_eff] left defaults.toml, and config.py derives no `needed_bedrooms` from a criterion."""
+    """[surface_eff] left defaults.toml, and config.py derives no `needed_bedrooms` from a criterion."""
     from appart import household
     from appart.config import household_sections
     assert "surface_eff" not in household_sections(household.load()) and "surface_eff" not in cfg.raw

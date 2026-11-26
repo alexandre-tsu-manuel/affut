@@ -1,4 +1,4 @@
-"""The example criteria of the repository (examples/criteria/, docs/ARCHITECTURE-K.md §12.2.6): each one passes
+"""The example criteria of the repository (examples/criteria/, docs/ARCHITECTURE.md §8.7): each one passes
 `criteria check`, its cases.toml replayed. A broken example breaks the suite."""
 import shutil
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Threats of ARCHITECTURE §9, one by one: the counter-measures not already covered by test_auth.py and
+"""Threats of docs/ARCHITECTURE.md §12.1, one by one: the counter-measures not already covered by test_auth.py and
 test_members_api.py. The provider presets (§3.1, §5.2) are served in memory by authkit.FakeIdP at their own issuer URLs:
 no network. The Apple key is generated here, never a real one."""
 import base64
@@ -629,12 +629,12 @@ def test_the_last_owner_cannot_disable_or_demote_itself(app, kit):
 def test_basic_access_warns_at_start_up(kit, caplog):
     with caplog.at_level(logging.WARNING, "affut.auth"):
         auth.startup()
-    assert "accès basique de transition activé" in caplog.text
+    assert "transitional basic access enabled" in caplog.text
     caplog.clear()
     kit.configure(legacy=False)
     with caplog.at_level(logging.WARNING, "affut.auth"):
         auth.startup()
-    assert "accès basique" not in caplog.text
+    assert "basic access" not in caplog.text
 
 
 def test_basic_access_needs_a_basic_header_and_counts_for_capture_only(c, kit):
@@ -715,7 +715,7 @@ def test_demo_mode_needs_localhost_url_and_listening_address(c, kit, monkeypatch
     assert me(c).status_code == (200 if ok else 401)
     with caplog.at_level(logging.WARNING, "affut.auth"):
         auth.startup()
-    assert ("mode démo refusé" in caplog.text) is (not ok)
+    assert ("demo mode refused" in caplog.text) is (not ok)
 
 
 def test_demo_mode_is_refused_on_a_public_url(c, kit, monkeypatch):
@@ -776,13 +776,13 @@ def test_start_up_warns_about_secret_files_readable_by_others(kit, caplog):
     var = d.path("var_dir")
     caplog.set_level(logging.WARNING, logger="affut.auth")
     auth.startup()
-    assert "lisible par d'autres" not in caplog.text                  # created 0600: nothing to say
+    assert "readable by others" not in caplog.text                  # created 0600: nothing to say
     (var / "secret.key").chmod(0o644)
     (var / "service.token").chmod(0o604)
     caplog.clear()
     auth.startup()                                                    # a warning, not a refusal
     for name, mode in (("secret.key", "0644"), ("service.token", "0604")):
-        assert f"{var / name} est lisible par d'autres que son propriétaire (mode {mode})" in caplog.text
+        assert f"{var / name} is readable by others than its owner (mode {mode})" in caplog.text
         assert f"chmod 600 {var / name}" in caplog.text
     assert key not in caplog.text and tok not in caplog.text
 

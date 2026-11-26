@@ -5,8 +5,8 @@
 The dashboard stores "I prefer A to B because ..." and never interprets the text. This job reads the
 reasons without a mapping (GET <dashboard>/api/duel-reasons), asks the model (llm.py: Claude Code CLI or API)
 what each reason refers to, and writes the answer back (PUT <dashboard>/api/duels/{id}/mapping).
-The dashboard is reached at its internal URL with the service token (`Authorization: Bearer`, ARCHITECTURE §3.7);
-a 401 is logged as a WARNING (never the token). `[enrich] enabled = false`: nothing is done.
+The dashboard is reached at its internal URL with the service token (`Authorization: Bearer`,
+docs/ARCHITECTURE.md §3.7); a 401 is logged as a WARNING (never the token). `[enrich] enabled = false`: nothing is done.
 
 Safety, as for `enrich`: the reason and the listing facts are UNTRUSTED text placed as JSON in a
 nonce-tagged data block; the call has NO tool at all; the answer must validate against SCHEMA, else the
@@ -40,7 +40,7 @@ KINDS = ("advantage_of_chosen", "defect_of_rejected", "despite", "defect_of_both
 # destinations get a longer meaning (`destination_help`).
 
 
-RENT_ONLY = "location seulement"     # `stopped` of a household that buys (lot H §11.2)
+RENT_ONLY = "location seulement"     # `stopped` of a household that buys (docs/ARCHITECTURE.md §10.3)
 
 
 def schema(criteria: list[str]) -> dict:
@@ -180,7 +180,7 @@ FACT_KEYS = ("title", "city", "rent_cc", "surface", "rooms", "bedrooms", "floor"
 
 
 def _dest_rows(conn, listing_id: int) -> dict:
-    """{destination id: data} of features_dest (ARCHITECTURE §6.2); {} before that table exists."""
+    """{destination id: data} of features_dest (docs/ARCHITECTURE.md §6.2); {} before that table exists."""
     try:
         rows = conn.execute("SELECT destination_id, data FROM features_dest WHERE listing_id=?", (listing_id,)).fetchall()
     except sqlite3.Error:
@@ -202,7 +202,7 @@ def travel_minutes(f: dict, per_dest: dict, destinations) -> dict:
     """{destination id: minutes} for the household's destinations: features_dest first (drive / bike `minutes`,
     transit `headline.offpeak.minutes`), else the former single-destination keys of features.data for the primary
     destination of their mode (`workplace.drive_min` for drive; `door_to_door`, then `paris_minutes` on foot, for
-    transit; §6.5). None when unknown."""
+    transit; docs/ARCHITECTURE.md §6.2). None when unknown."""
     out, first = {}, {}                 # primary destination of each mode: first with role score / cut, else first
     for x in sorted(destinations or [], key=lambda x: x.get("role") == "info"):
         first.setdefault(x.get("mode"), x["id"])
@@ -282,7 +282,7 @@ def call_claude(cfg: Config, prompt: str, criteria: list[str], transport=None) -
 
 # ---- dashboard API -------------------------------------------------------------------------
 class DashboardClient:
-    """The dashboard's API at its internal URL, with the service token (ARCHITECTURE §3.7). URL: the deploy of `cfg`,
+    """The dashboard's API at its internal URL, with the service token (§3.7). URL: the deploy of `cfg`,
     else `[dashboard] url` (config.py copies the internal URL there), else deploy.get().internal_url. The token is
     read when the first request goes out; a 401 is logged as a WARNING, without the token. `session`: anything with
     requests' `request(method, url, **kw)` (tests)."""
@@ -346,7 +346,7 @@ def run(conn, cfg: Config, limit: int | None = None, retry_failed: bool = False,
         out["stopped"] = llm.DISABLED
         log.info("duel-reasons skipped: %s", llm.DISABLED)
         return out
-    if getattr(cfg, "deal", "rent") == "buy":   # a purchase (lot H §11.2): written for rentals, nothing is done
+    if getattr(cfg, "deal", "rent") == "buy":   # a purchase (§10.3): written for rentals, nothing is done
         out["stopped"] = RENT_ONLY
         log.info("duel-reasons skipped: %s", RENT_ONLY)
         return out

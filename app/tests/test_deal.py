@@ -1,4 +1,4 @@
-"""appart.deal: the nature of a search and of a listing (docs/ARCHITECTURE-H.md §11.2.3)."""
+"""appart.deal: the nature of a search and of a listing (docs/ARCHITECTURE.md §10.1)."""
 from __future__ import annotations
 
 import sqlite3
@@ -63,7 +63,7 @@ def test_usage_keys():
 
 
 def test_monthly_payment():
-    assert deal.monthly_payment(315175, 3.6, 25) == 1594.79              # vector of §11.2.3
+    assert deal.monthly_payment(315175, 3.6, 25) == 1594.79              # vector of §10.2
     assert deal.monthly_payment(120000, 0, 20) == 500.0
     assert deal.monthly_payment(0, 3.6, 25) == 0.0 and deal.monthly_payment(-5, 3.6, 25) == 0.0
     with pytest.raises(ValueError):

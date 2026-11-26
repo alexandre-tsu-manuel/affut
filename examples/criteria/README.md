@@ -1,6 +1,6 @@
 # Example criteria
 
-A criterion written on the server is a folder `<criteria_dir>/<slug>/` (docs/ARCHITECTURE-K.md §12.2.2) holding:
+A criterion written on the server is a folder `<criteria_dir>/<slug>/` (docs/ARCHITECTURE.md §8.4) holding:
 
 - `criterion.toml`: the definition (label, answer type, curve or values, `[params]`, and up to six `[[ask]]`
   questions put to the core analyzers `field`, `keyword`, `poi`, `text`, `photos`, `plan`);

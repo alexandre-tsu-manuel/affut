@@ -1019,7 +1019,7 @@ def test_status_counts_the_listings_set_aside_apart_from_the_removed_ones(conn, 
     monkeypatch.setattr("appart.config.load_config", lambda path=None: cfg)
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
-    assert "listings   active=1 missing=0 removed=0" in out and "écartées hors critères: 1" in out
+    assert "listings   active=1 missing=0 removed=0" in out and "set aside out of scope: 1" in out
 
 
 def test_the_scope_recheck_leaves_the_other_sites_alone_by_default(conn, cfg):

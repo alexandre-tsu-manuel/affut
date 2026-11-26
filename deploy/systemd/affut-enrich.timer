@@ -1,6 +1,6 @@
 # AI completion of the listings; does nothing while [enrich] enabled = false.
 [Unit]
-Description=Affût - enrich (toutes les heures)
+Description=Affût - enrich (hourly)
 
 [Timer]
 Unit=affut@enrich.service

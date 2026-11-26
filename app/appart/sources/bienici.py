@@ -9,12 +9,13 @@
 The search answer already holds every field, so no detail request is made for new or changed ads.
 
 Furnished filter (2026-11-22): the site has a tri-state flag, `isFurnished` true / false / null (not stated by the
-advertiser: about a quarter of the ads of our zones). `isFurnished: false` keeps only the ads stated unfurnished and
+advertiser: about a quarter of the ads of one search). `isFurnished: false` keeps only the ads stated unfurnished and
 silently drops the unknown ones; `isNotFurnished: true` keeps false AND null and drops only the ads stated furnished
-(measured on our 9 zone batches: 452 false + 206 null, 0 true, against 211 true without any filter). An unknown flag
-is stored as `furnished` NULL and goes through like any other listing (the dashboard's doubt badge, the AI sheet).
+(measured on one search of 9 zone batches: 452 false + 206 null, 0 true, against 211 true without any filter). An
+unknown flag is stored as `furnished` NULL and goes through like any other listing (the dashboard's doubt badge, the AI
+sheet).
 
-Sales (lot H, docs/ARCHITECTURE-H.md §11.2): a household that buys searches with `filterType: "buy"` and its price
+Sales (docs/ARCHITECTURE.md §10.1): a household that buys searches with `filterType: "buy"` and its price
 ceiling. SALE: NOT VALIDATED. The names of the fields of a sale ad below (`SALE_FIELDS`) are HYPOTHESES: no real
 answer of the site to a sale search has been read yet (the fixture tests/fixtures/bienici_search_buy.json is written
 by hand). Every field is read with `.get`, so a wrong name gives an unknown value (NULL), never an error nor a wrong
@@ -59,8 +60,8 @@ SALE_FIELDS = {
 }
 # Values of `feesChargedTo` (hypothesis as well) -> fees_payer; any other value gives NULL.
 FEES_PAYER = {"buyer": "buyer", "acquereur": "buyer", "acquéreur": "buyer", "seller": "seller", "vendeur": "seller"}
-SALE_WARNING = ("Bien'ici en vente : non validée (noms de champs supposés, docs/SOURCES.md « Bien'ici en vente ») ; "
-                "un champ mal nommé reste inconnu")
+SALE_WARNING = ("Bien'ici sale: NOT VALIDATED (assumed field names, see docs/SOURCES.md, Bien'ici sales); "
+                "a misnamed field stays unknown")
 
 
 def _flag(ad: dict, bool_key: str, qty_key: str | None = None):
@@ -101,7 +102,7 @@ def sale_fields(ad: dict) -> dict:
 
 def normalize(ad: dict, commune_index=None, deal: str = "rent") -> dict:
     """Bien'ici ad object -> normalized listing fields (full record: every field is set). `deal` = "buy": a sale ad
-    (no rent, the columns of `sale_fields`); "rent" (the default) gives exactly the record of before lot H."""
+    (no rent, the columns of `sale_fields`); "rent" (the default) gives exactly the rental record it always gave."""
     blur = ad.get("blurInfo") or {}
     pos = blur.get("position") or blur.get("centroid") or {}
     btype = blur.get("type")

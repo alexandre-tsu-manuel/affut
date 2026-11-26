@@ -1,9 +1,8 @@
-// Contract of the criteria registry (docs/ARCHITECTURE.md §7): every weight_key, cut, question and like of
+// Contract of the criteria registry (docs/ARCHITECTURE.md §8.1): every weight_key, cut, question and like of
 // app/appart/data/criteria.json exists in scoring.js and questions.js, and none of those two files is an orphan.
 // The seed's destinations (`drive`, `paris`) are criteria of kind "destination", generated, not in the registry.
-// Lot K (docs/ARCHITECTURE-K.md §12.4.1, §12.4.2): the page no longer has the first household's tastes, and the registry
-// lost them in the sub-lot KR1 (12 entries). Both sides are checked strictly: nothing of the page outside the registry,
-// and nothing of the registry the page does not have.
+// The page no longer has the first household's tastes, and the registry lost them (12 entries). Both sides are
+// checked strictly: nothing of the page outside the registry, and nothing of the registry the page does not have.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

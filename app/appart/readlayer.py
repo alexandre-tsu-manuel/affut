@@ -22,7 +22,7 @@ from .rentest import ChargesModel
 from .store import is_out_of_scope, out_of_scope_ids
 
 PRICE_FIELDS = ("rent_cc", "rent_hc", "charges")
-SALE_PRICE_FIELDS = ("price",)       # a sale (docs/ARCHITECTURE-H.md §11.2.3): the points of its price history
+SALE_PRICE_FIELDS = ("price",)       # a sale (docs/ARCHITECTURE.md §10.1): the points of its price history
 STATE_FIELDS = ("status", "first_seen_at", "last_seen_at", "missing_since", "removed_at", "removal_evidence",
                 "last_check_at", "last_check_result", "detail_fetched_at", "updated_at")
 
@@ -88,7 +88,7 @@ def _dest_rows(conn, listing_id: int | None = None) -> dict[int, dict]:
 
 
 def _dest(rows: dict | None, features: dict | None) -> dict:
-    """`dest` of a listing (§6.5): the rows of features_dest, and without a row for `drive` / `paris`, the former keys
+    """`dest` of a listing (§6.2): the rows of features_dest, and without a row for `drive` / `paris`, the former keys
     `workplace` / `door_to_door` of features.data at geo_rev 1 (a database not migrated yet, read-only)."""
     out = dict(rows or {})
     f = features or {}
@@ -104,7 +104,7 @@ def _listing(row, feat, history: list[dict], with_raw: bool, enr=None, captures_
     """`kind`: the listing's row of `ad_kinds` ({kind, basis, reason}); computed here when there is none yet.
     `scheme`: its row of `employer_schemes` ({scheme, basis, reason}), None when it has none (not flagged), False
     when the database has no such table yet (then computed here). `sale`: its row of `sale_kinds` ({kind, reason}),
-    read for a sale only (docs/ARCHITECTURE-H.md §11.2.3)."""
+    read for a sale only (docs/ARCHITECTURE.md §10.1)."""
     out = {"id": row["id"], "source": row["source"], "source_id": row["source_id"]}
     for f in STATE_FIELDS:
         out[f] = row[f]
@@ -161,8 +161,8 @@ def _listing(row, feat, history: list[dict], with_raw: bool, enr=None, captures_
 def _home(out: dict, home: dict, charges: ChargesModel | None = None) -> None:
     """Real monthly cost, layout facts and outdoor space, at the top level of the listing (computed in
     `features.home`, which is moved here). Every key is always present; with nothing computed yet the total is the
-    rent with charges and `total_cost_complete` is false. Features computed before lot K may still hold former keys
-    (effective surface, layout and outdoor judgements): only LAYOUT_KEYS and OUTDOOR_KEYS are kept.
+    rent with charges and `total_cost_complete` is false. Features computed by an older version may still hold
+    former keys (effective surface, layout and outdoor judgements): only LAYOUT_KEYS and OUTDOOR_KEYS are kept.
 
     RENT STATED WITHOUT CHARGES ONLY (`rent_cc` and `charges` unknown, `rent_hc` known): the facts stay as they are
     and an estimate is added (`rentest.ChargesModel`): `rent_cc_estimate` (rent_hc + estimated charges),
@@ -170,7 +170,7 @@ def _home(out: dict, home: dict, charges: ChargesModel | None = None) -> None:
     uses that estimated rent and `total_cost_complete` is false. For every other listing the three keys are
     None / None / false.
 
-    A SALE (docs/ARCHITECTURE-H.md §11.2.3): no rent, no estimate of rental charges (`rentest` is not called);
+    A SALE (docs/ARCHITECTURE.md §10.1): no rent, no estimate of rental charges (`rentest` is not called);
     `total_cost_month` is None, the page computes the monthly cost from the household's loan settings."""
     energy = dict(home.get("energy") or {})
     month = energy.pop("month", None)
@@ -389,7 +389,7 @@ def load_listings(db_path: str | Path | None = None, cfg: Config | None = None, 
     following it: for everything derived from this list (the dashboard, its market statistics, the duplicate groups
     shown) such a listing was never tracked — neither an arrival nor a removal.
     Only the listings of the household's kind of search are returned (`kind`: "rent" | "buy"; None = the kind of
-    `cfg`, else of the household of this installation, docs/ARCHITECTURE-H.md §11.2): the rows of the other kind
+    `cfg`, else of the household of this installation, docs/ARCHITECTURE.md §10): the rows of the other kind
     stay in the database untouched, a household that switches back finds them again. A rental installation (every
     row `deal` NULL) gets every listing, as before."""
     kind = kind if kind in deal.KINDS else _kind(cfg)

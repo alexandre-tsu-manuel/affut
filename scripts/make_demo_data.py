@@ -224,7 +224,7 @@ def build_context(data: Path, communes: list[dict]) -> None:
             shops.append({"type": "Feature", "properties": {"cat": "commerce_autre"}, "geometry": {
                 "type": "Point", "coordinates": [round(c["lon"] + dist * math.cos(ang) / _kx(c["lat"]), 6),
                                                  round(c["lat"] + dist * math.sin(ang) / KY, 6)]}})
-    meta = {"generated": GENERATED, "demo": True, "note": "valeurs FICTIVES de démonstration (scripts/make_demo_data.py)"}
+    meta = {"generated": GENERATED, "demo": True, "note": "FICTIONAL demo values (scripts/make_demo_data.py)"}
     _dump(data / "securite_communes.json", {"meta": meta, "communes": safety})
     _dump(data / "villes_cadre_de_vie.json", {"meta": meta, "communes": towns})
     _dump(data / "poi.geojson", {"type": "FeatureCollection", "features": pois})

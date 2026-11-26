@@ -1,4 +1,4 @@
-"""Writes of the household settings and destinations (ARCHITECTURE §4.7, §6.6; §8.3 row G)."""
+"""Writes of the household settings and destinations (docs/ARCHITECTURE.md §4.3, §6.3)."""
 import sys
 from pathlib import Path
 
@@ -53,7 +53,7 @@ def dest_body(c, dest_id):
     return next(d for d in c.get("/api/household").json()["destinations"] if d["id"] == dest_id)
 
 
-# ------------------------------------------------------------------------------------------------ §8.3 row G
+# ------------------------------------------------------------------------------------------- If-Match and revision
 def test_if_match_required_and_stale(house):
     p1 = house["p1"]
     cur = current(p1)

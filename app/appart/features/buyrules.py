@@ -1,4 +1,4 @@
-"""Nature of a SALE (lot H, docs/ARCHITECTURE-H.md §11.2): a plain sale, or one the household may not want.
+"""Nature of a SALE (docs/ARCHITECTURE.md §10.1): a plain sale, or one the household may not want.
 
 One verdict per sale row, kept in the table `sale_kinds` (db.py):
 

@@ -1,6 +1,6 @@
 // Writes tests/data/scoring-v6.json: the notes of the corpus (scoring_corpus.mjs) under each stored formula, read
 // through effective() with the frozen household of the corpus (household()), by scoring.js after the removal of the
-// first household's tastes (docs/ARCHITECTURE-K.md §12.4.4). Run once on that version, and again only on purpose:
+// first household's tastes. Run once on that version, and again only on purpose:
 //   node tests/scoring_snapshot.mjs
 // scoring.test.js compares effective() with the same household against these numbers, exactly. The notes of the
 // version before (v5) live on in tests/data/scoring-v5-core.json, for the lines that the removal kept.
