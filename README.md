@@ -1,110 +1,198 @@
-# Affût
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logo/lockup-on-dark.svg">
+    <img src="brand/logo/lockup.svg" alt="Affût" width="260">
+  </picture>
+</p>
 
-Affût est un outil auto-hébergé pour chercher un logement à louer (ou, avec des limites, à acheter) à plusieurs. Il
-rassemble les annonces qu'un foyer reçoit ou consulte (alertes e-mail, quelques sites, pages copiées par une extension Chrome), garde leur historique
-(baisses de loyer, retraits), repère le même logement publié plusieurs fois, calcule sur votre serveur les temps de
-trajet vers vos destinations et des informations de quartier, et présente le tout dans une page web privée, partagée
-entre les membres du foyer, où chaque annonce reçoit une note que chacun règle à sa façon.
+<p align="center"><strong>Your own home-search radar: every listing in one place, each one scored by what matters to you.</strong></p>
 
-> **État : en cours de généralisation.** Affût a été écrit pour la recherche d'un foyer dans l'ouest de
-> l'Île-de-France, et ce dépôt en est la première version publique. Le code tourne et ses tests passent, mais seule
-> l'Île-de-France a un préréglage de région, les sources visent des sites français, et certains choix du premier
-> foyer restent dans le code (voir « Limites connues »). Ce README ne promet rien de plus que ce qui est dans le dépôt.
+<p align="center">
+  <a href="https://github.com/alexandre-tsu-manuel/affut/actions/workflows/tests.yml"><img src="https://github.com/alexandre-tsu-manuel/affut/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+</p>
 
-Lisez [DISCLAIMER.md](DISCLAIMER.md) avant tout usage : vous êtes seul responsable du respect des conditions
-d'utilisation de chaque site et du droit applicable.
+Looking for a home means ten open tabs, the same flat posted three times by three agencies, listings that were gone
+before you called, and no way to line them up against what actually counts for you: the commute of each person in the
+household, the real monthly cost, the neighbourhood. Affût is a self-hosted tool that does that legwork. You install
+it on your own server; it gathers the listings, merges the duplicates, follows prices and removals, works out
+door-to-door travel times to *your* destinations, and gives every listing a score computed with the formula of *each*
+member of the household.
 
-## Ce que fait Affût
+> The interface is in French for now (the screenshots below show it as it is). All screenshots come from the demo
+> mode: every listing in them is fictional.
 
-- **Collecte** depuis les sources que vous activez : alertes e-mail (Leboncoin, SeLoger, PAP) relevées sur une boîte
-  dédiée, pages publiques de quelques sites, votre compte Jinka, et les pages que vous ouvrez vous-même dans Chrome
-  ([SOURCES.md](docs/SOURCES.md)).
-- **Historique** de chaque annonce : loyer, retrait, réapparition.
-- **Doublons** : regroupe les publications d'un même logement ; une page de revue pour les cas douteux.
-- **Trajets** calculés localement vers vos destinations : transports en commun porte à porte (grilles GTFS), voiture
-  et vélo (Valhalla, facultatif). Aucune adresse n'est envoyée à un service de cartographie.
-- **Quartier** : gares proches, commerces, espaces verts, données publiques de sécurité, plafonds de loyer.
-- **Notes** par critère, pondérées par chaque membre ; comparaison en duel, notes et questions partagées.
-- **Critères personnalisés** : le foyer décrit en une phrase ce qui compte pour lui (« pas de rez-de-chaussée »,
-  « une boulangerie à moins de 10 minutes à pied »), jusqu'à 8 critères actifs. Évalués sans modèle quand une donnée
-  de l'annonce, un mot-clé ou un lieu des données de la région suffit ; sinon lus par le modèle d'enrichissement, qui
-  doit citer sa preuve dans l'annonce ([PERSONNALISER.md](docs/PERSONNALISER.md)).
-- **Location ou achat**, un choix par installation. En achat : prix de vente stocké à part des loyers, coût mensuel
-  estimé (prêt, assurance, charges de copropriété, énergie) à partir du taux que vous saisissez, viagers et biens
-  vendus occupés écartés.
-- **Enrichissement facultatif** par un modèle de langage (Claude), qui lit le texte et les photos des annonces pour
-  compléter la fiche. Désactivé par défaut.
-- **Connexion par SSO** (Google, Microsoft, GitHub, GitLab, Apple non testé, OIDC auto-hébergé), sans mot de passe,
-  sur invitation ; rôles propriétaire, membre et lecture seule.
+<p align="center">
+  <img src="docs/img/list-score.png" alt="The list of listings, best first, each with its score ring, its monthly cost and its travel times; on the right, the score settings of one member with a weight slider per criterion" width="100%">
+  <br><sub>Best first, by your own formula. Each member has their own weights; the list re-sorts as you move a slider.</sub>
+</p>
 
-## Installer avec Claude Code (voie recommandée)
+## What it does
 
-Claude Code, l'outil en ligne de commande d'Anthropic, peut faire l'installation avec vous, sur le
-serveur, en suivant une procédure écrite pour lui : [docs/INSTALL-AVEC-CLAUDE.md](docs/INSTALL-AVEC-CLAUDE.md). Il
-pose les questions, écrit la configuration, lance et vérifie chaque étape, et vous demande votre accord avant toute
-commande root.
+- **One list instead of ten tabs.** Listings come from the sources you turn on: sites your server queries, alert
+  e-mails delivered to a dedicated mailbox, and pages you open yourself, copied to your server by a browser extension
+  ([which sources, and on what terms](docs/SOURCES.md)).
+- **Each flat once.** The same home posted on several sites, or several times on one, is merged into a single card.
+  Doubtful pairs wait on a review page for a human decision.
+- **Nothing goes stale quietly.** Affût keeps the history of every listing: rent drops, removal, reappearance.
+  Withdrawn listings are hidden, not forgotten.
+- **Travel times that mean something.** For each destination you set (work, school, family), Affût computes the trip
+  on your server: public transport door to door from the timetables, walk to the station included, and car or bike.
+  Each destination can count for some members only.
+- **The real monthly cost.** Rent, charges and an estimate of energy from the energy rating, added up and explained.
+- **One score per person.** Each member weights the criteria (travel, cost, space, neighbourhood…) their own way, and
+  every listing shows its score line by line, so you can see *why* it ranks where it does. A Questions tab helps each
+  member find their formula by answering short questions; a side-by-side view shows where two members agree.
+- **Decide together.** Favourites per member, a status for each flat (to contact, contacted, visit planned, visited,
+  applied, ruled out), comparison of several flats line by line, and a link to share one listing.
+- **See the market.** How many listings are online, how many arrive and leave each day, how long they stay up.
+- **Private by design.** Sign-in through an identity provider you already use (Google, Microsoft, GitHub, GitLab, or
+  your own OpenID Connect server), no passwords stored; members join by invitation, as owner, member or read-only.
+- **Rent or buy**, one choice per installation (buying is recent and partly validated, see below).
 
-1. Réunissez les prérequis : un VPS Linux, un nom de domaine, un compte chez un fournisseur SSO (Google, Microsoft,
-   GitHub, GitLab ou votre propre serveur OIDC), et Claude Code installé et connecté sur le serveur.
-2. Clonez le dépôt sur le serveur : `git clone <adresse du dépôt> affut && cd affut`.
-3. Lancez `claude` dans ce dossier.
-4. Dites-lui : « Installe Affût en suivant docs/INSTALL-AVEC-CLAUDE.md ».
-5. Répondez à ses questions : le domaine, le fournisseur SSO, la zone de recherche, vos destinations, location ou
-   achat, le budget, et vos propres critères en langage courant.
-6. Faites vous-même ce qui reste manuel : créer l'application de connexion chez le fournisseur SSO (Claude vous donne
-   l'URL de retour exacte), faire pointer le DNS vers le serveur, saisir les secrets dans le fichier prévu, et
-   approuver l'installation des services en root.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/listing-detail.png" alt="A listing's detail: the last lines of its score table, then its travel times with a map of the nearby rail line and a table of the door-to-door trip to the city centre"><br><sub>Every listing explains its score and its door-to-door trips.</sub></td>
+    <td width="50%"><img src="docs/img/compare.png" alt="Three flats side by side: cost and travel rows, the best value of each row highlighted"><br><sub>Compare flats line by line; the best value of each row stands out.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/map-dark.png" alt="Dark map of the search area with listing bubbles coloured by score, rail lines and the 30-minute driving limit around the workplace"><br><sub>The map, here in the dark theme: scores, rail lines, the area within reach.</sub></td>
+    <td width="50%"><img src="docs/img/market.png" alt="Market page: listings online, new listings, removals and median time online, with three charts over time"><br><sub>The market at a glance: stock, arrivals, removals, time online.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/settings-destinations.png" alt="Household settings: a destination named Travail with its travel mode, position, role in the score and maximum travel time"><br><sub>Your destinations, your budget, your criteria: all set in the page.</sub></td>
+    <td width="50%" align="center"><img src="docs/img/phone-map.png" alt="The map on a phone, with the tab bar at the bottom" width="260"><br><sub>Works on a phone too.</sub></td>
+  </tr>
+</table>
 
-Claude Code n'affiche ni ne commite aucun secret, ne lance aucune collecte sur un site sans votre confirmation que
-vous en avez le droit, et n'active jamais pour vous le parcours automatique de l'extension.
+## Who it is for
 
-## Installer à la main
+Affût is for a household that wants its own tool and is comfortable with a small Linux server (a VPS is enough) and
+with a coding agent running on it. It is **not a hosted service**: there is nothing to sign up for, and each
+installation serves one household, with its data on its own server.
 
-L'installation manuelle reste documentée pas à pas : [docs/INSTALL.md](docs/INSTALL.md) (Docker avec
-`deploy/compose.yaml`, ou systemd avec les unités de `deploy/systemd/` ; exemples nginx et Caddy dans `deploy/`).
+## Try it in 2 minutes
 
-## Documentation
-
-| Document | Contenu |
-|---|---|
-| [INSTALL.md](docs/INSTALL.md) | Installation manuelle, premier propriétaire, tâches planifiées, sauvegarde. |
-| [INSTALL-AVEC-CLAUDE.md](docs/INSTALL-AVEC-CLAUDE.md) | La procédure que suit Claude Code. |
-| [SSO.md](docs/SSO.md) | Créer l'application de connexion chez chaque fournisseur. |
-| [CONFIGURATION.md](docs/CONFIGURATION.md) | Toutes les clés d'`affut.toml` et les variables d'environnement. |
-| [PERSONNALISER.md](docs/PERSONNALISER.md) | Zone, destinations, budget, location ou achat, critères, critères personnalisés. |
-| [REGION.md](docs/REGION.md) | Construire les données de sa région ; licences ODbL et Licence Ouverte. |
-| [SOURCES.md](docs/SOURCES.md) | Les sources d'annonces et leurs conditions. |
-| [EXTENSION.md](docs/EXTENSION.md) | L'extension Chrome. |
-| [SECURITY.md](docs/SECURITY.md) | Signaler une faille ; modèle de menace. |
-| [CONTRIBUTING.md](docs/CONTRIBUTING.md) | Tests et règles du projet. |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modèle de données et choix techniques. |
-
-## Essayer sans rien configurer
-
-Un jeu de démonstration : quelques centaines d'annonces **fictives**, produites par la vraie chaîne de traitement sur
-14 jours simulés (baisses de loyer, retraits, historique). Prérequis : Python 3.12+ et
-[uv](https://docs.astral.sh/uv/).
+The demo runs on your machine with a few hundred **fictional** listings, produced by the real processing pipeline
+over 14 simulated days (rent drops, removals, history), and a demo household with two destinations. You need
+Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-cd app && uv run python ../scripts/make_demo_data.py --out ../demo
+git clone https://github.com/alexandre-tsu-manuel/affut.git && cd affut
+cd app && uv run python ../scripts/make_demo_data.py --out ../demo && cd ..
 
-cd ../web
-AFFUT_DB=../demo/var/appart.db \
-AFFUT_DASHBOARD_DB=../demo/var/dashboard.db \
+# the demo household: set up, with a budget and the two destinations written by the generator
+cat > demo/affut.toml <<'EOF'
+schema = 1
+[household.setup]
+done = true
+[household.budget]
+rent_max = 2000
+surface_min = 65
+rooms_min = 3
+[household.default_weights]
+drive = 17
+paris = 18
+EOF
+cat demo/household.toml >> demo/affut.toml
+
+cd web
+AFFUT_CONFIG=../demo/affut.toml \
+AFFUT_DB=../demo/var/appart.db AFFUT_DASHBOARD_DB=../demo/var/dashboard.db \
 AFFUT_DATA_DIR=../demo/data AFFUT_ROUTING_DIR=../demo/data \
 AFFUT_AUTH_MODE=none \
 uv run uvicorn dash.app:app --host 127.0.0.1 --port 8767
 ```
 
-Puis ouvrez <http://localhost:8767/>, exactement cette adresse : c'est la `public_url` par défaut, et le serveur
-refuse les modifications venues d'une autre origine (`127.0.0.1` compris). `AFFUT_AUTH_MODE=none` est le mode démo :
-aucune connexion, chaque visiteur est le propriétaire du foyer. Le serveur ne l'accepte que si `public_url` et
-`server.host` désignent la machine locale ; sans cette variable, la page demande de déclarer un fournisseur SSO.
-Options du générateur : `--listings N`, `--seed N`, `--out DIR` ; la même graine donne le même jeu. Les liens et
-photos des annonces pointent vers le domaine réservé `example.invalid` et ne se chargent pas. Les contours, chiffres
-de sécurité et points d'intérêt de la démo sont aléatoires et ne disent rien des lieux réels dont ils portent le nom.
+Then open <http://localhost:8767/>, exactly this address: the server refuses changes coming from any other origin
+(`127.0.0.1` included). `AFFUT_AUTH_MODE=none` is the demo mode: no sign-in, every visitor is the household's owner,
+and the server only accepts it on a local address. Listing links and photos point to the reserved domain
+`example.invalid` and do not load. The neighbourhood figures and places of the demo are random and say nothing about
+the real towns whose names they carry. Generator options: `--listings N`, `--seed N`, `--out DIR`.
 
-## Tests
+## Install
+
+Installation and later adjustments are done **with a coding agent running on your server**, in the cloned repository.
+The procedure is a plain document the agent follows step by step: it asks you the questions (domain, sign-in
+provider, search area, destinations, rent or buy, budget, what matters to you), writes the configuration, runs and
+checks each step, and asks for your go-ahead before any root command. It never displays or commits a secret, never
+starts collecting from a site until you confirm you are allowed to, and never turns on the extension's automatic
+browsing for you. Any capable coding agent can follow it; it has been tested with Claude Code.
+
+1. Get a Linux server, a domain name pointing to it, and an account with a sign-in provider ([SSO.md](docs/SSO.md)).
+2. Clone the repository on the server and start your coding agent in it.
+3. Ask it to install Affût by following [docs/INSTALL-AVEC-CLAUDE.md](docs/INSTALL-AVEC-CLAUDE.md).
+4. Do the few things that stay manual: create the sign-in application at your provider, point the DNS, type the
+   secrets into the file meant for them, approve the installation of the services.
+
+Prefer to do it by hand? [docs/INSTALL.md](docs/INSTALL.md) covers Docker (`deploy/compose.yaml`) and systemd, with
+nginx and Caddy examples. The documentation is in French for now.
+
+## How it works
+
+```mermaid
+flowchart LR
+  S1["Sites queried<br>by your server"] --> DB
+  S2["Alert e-mails in<br>a dedicated mailbox"] --> DB
+  S3["Pages you open,<br>sent by the extension"] --> DB
+  DB[("Listings and their history<br>prices, removals")] --> DD["Duplicates merged"]
+  DD --> TR["Door-to-door trips<br>to your destinations"]
+  TR --> SC["One score per member,<br>with their own formula"]
+  SC --> UI["Private page<br>shared by the household"]
+```
+
+Everything runs on your server: collection on a schedule, two SQLite databases, travel times computed from public
+timetables and map data of your region, and a web page for the household. An optional language model (Claude,
+through the Claude Code command line or the Anthropic API) can read the text and photos of listings to fill in what
+the sites leave out; it is off by default. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Your criteria, not ours
+
+Affût does not ship anyone's taste. What counts is yours to say: your destinations and who travels to each, your
+budget and your hard limits, which criteria matter and how much, member by member. Beyond the built-in criteria, a
+household can describe its own in plain words; each one is checked against every listing, by a simple rule or, if
+you turn it on, by the language model. How households describe their own criteria is being reworked right now:
+[docs/PERSONNALISER.md](docs/PERSONNALISER.md) has the current state.
+
+## Respecting the sites
+
+You alone are responsible for respecting the terms of use of each site you use, and the applicable law. Some sites
+forbid any automated collection: check before turning a source on. The extension's automatic browsing is off by
+default and needs explicit declarations before it can run. Read [DISCLAIMER.md](DISCLAIMER.md). Affût is not
+affiliated with any listing site.
+
+## Project status and limits
+
+Affût was written for one household's search and this is its first public version. Here is what to expect:
+
+- **France first.** The sources target French sites and the neighbourhood data comes from French public datasets.
+  Only an Île-de-France region preset exists; building another region is documented in
+  [docs/REGION.md](docs/REGION.md).
+- **French interface and documentation**, for now.
+- **Buying is recent and partly validated**: few sources handle sales, and some of the reading of sale listings has
+  not yet been checked against real answers. The current list, for renting and for buying, is in
+  [docs/SOURCES.md](docs/SOURCES.md), and it is changing.
+- The extension targets Chrome and is loaded in developer mode (it is not on the Chrome Web Store).
+- The Apple sign-in preset has not been tested with a real account.
+- One household per installation; not meant as a service open to strangers.
+
+## Documentation
+
+| Document | Contents (in French) |
+|---|---|
+| [INSTALL.md](docs/INSTALL.md) | Manual installation, first owner, scheduled tasks, backup. |
+| [INSTALL-AVEC-CLAUDE.md](docs/INSTALL-AVEC-CLAUDE.md) | The procedure the coding agent follows. |
+| [SSO.md](docs/SSO.md) | Creating the sign-in application at each provider. |
+| [CONFIGURATION.md](docs/CONFIGURATION.md) | Every key of `affut.toml` and the environment variables. |
+| [PERSONNALISER.md](docs/PERSONNALISER.md) | Area, destinations, budget, rent or buy, criteria. |
+| [REGION.md](docs/REGION.md) | Building the data of your region; data licences. |
+| [SOURCES.md](docs/SOURCES.md) | The listing sources and their terms. |
+| [EXTENSION.md](docs/EXTENSION.md) | The browser extension. |
+| [SECURITY.md](docs/SECURITY.md) | Reporting a vulnerability; threat model. |
+| [CONTRIBUTING.md](docs/CONTRIBUTING.md) | Tests and project rules. |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Data model and technical choices. |
+
+Tests need no network and no real data:
 
 ```sh
 cd app && uv run pytest
@@ -112,48 +200,6 @@ cd web && uv run pytest && node --test
 cd extension && node --test
 ```
 
-Aucun accès réseau, aucune donnée réelle. Les vérifications dans un navigateur (`web/tests/browser_check*.py`,
-Chromium de Playwright) ne font pas partie de ces suites.
+## License
 
-## Limites connues
-
-- Un seul préréglage de région (Île-de-France) ; les étapes de contexte et de zone lisent des données publiques
-  françaises.
-- L'estimation d'esthétique sans photo reflète les goûts du premier foyer (logement récent, sol façon bois) et n'est
-  pas réglable ([PERSONNALISER.md](docs/PERSONNALISER.md)).
-- Le préréglage Apple n'a pas été testé avec un vrai compte.
-- L'extension n'est pas publiée sur le Chrome Web Store : elle se charge en mode développeur.
-- Pensé pour un foyer par installation, pas pour un service ouvert à des inconnus.
-- **L'achat est partiel.** Une seule source collecte des ventes, Bien'ici, et sa lecture des ventes n'est pas validée
-  sur de vraies réponses du site (noms de champs supposés, [SOURCES.md](docs/SOURCES.md)). Les alertes e-mail, Jinka,
-  les autres sites et les pages capturées par l'extension ne servent qu'en location ; de même l'estimation des
-  charges, les critères loyer plafonné et logement réservé, les scénarios de prix des Questions, la répartition du
-  marché par tranche, et la lecture des textes libres par le modèle (`duel-reasons`, `answer-notes`). Sans taux
-  d'emprunt saisi, le coût est noté sur le prix ; la taxe foncière, rarement connue, compte 0 ; les frais
-  d'acquisition sont un pourcentage ; le dédoublonnage reste réglé pour des loyers. Pas de recherche « location et
-  achat » dans une même installation.
-- **Critères personnalisés** : pas de distance à une école (aucune école dans les données), pas de relecture des
-  photos par critère ; sans enrichissement par modèle, un critère « lu par le modèle » n'est pas évalué.
-- La collecte automatisée peut être interdite par les conditions d'un site : vérifiez avant d'activer une source.
-
-## Licence
-
-MIT, voir [LICENSE](LICENSE). Données et logiciels tiers : [NOTICE](NOTICE). Avertissement :
-[DISCLAIMER.md](DISCLAIMER.md).
-
----
-
-## In English (short)
-
-Affût is a self-hosted tool for a household looking for a flat to rent (buying is partly supported: one listing
-source, not yet validated). It gathers listings from e-mail alerts, a
-few French listing sites and pages captured by a Chrome extension, tracks their history, merges duplicates, computes
-travel times locally (GTFS, optional Valhalla), and shows everything in a private web page shared by the household
-members, who sign in with SSO. Only an Île-de-France region preset exists so far, and the interface and documentation
-are in French.
-
-- Recommended install: run Claude Code on your server, in the cloned repository, and ask it to « Installe Affût en
-  suivant docs/INSTALL-AVEC-CLAUDE.md ». Manual install: [docs/INSTALL.md](docs/INSTALL.md).
-- Demo and tests: see the commands above; no network or real data needed.
-- Read [DISCLAIMER.md](DISCLAIMER.md): you alone are responsible for respecting each site's terms of use.
-- Licence: MIT ([LICENSE](LICENSE)); third-party data: [NOTICE](NOTICE).
+MIT, see [LICENSE](LICENSE). Third-party data and software: [NOTICE](NOTICE). Disclaimer: [DISCLAIMER.md](DISCLAIMER.md).
