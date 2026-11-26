@@ -13,7 +13,7 @@ globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setI
 const { S, rescore, adopt, readFormulas, seat, setPeer, setLens, peers, otherFormula, dirtyProfiles, formulaNotice, canScore } = await import('../static/js/store.js');
 
 const L = (o = {}) => ({ key: 'x:' + (o.id || 1), source: 'x', source_id: String(o.id || 1), status: 'active', photos: [], rent: 1500, rent_basis: 'cc', surface: 75, rooms: 3, furnished: false,
-  summer: {}, capped: { kind: null }, cap: null, aesthetic: {}, area: {}, paris: null, drive: { mid: 20, estimate: false }, parking: 'yes', ...o });
+  summer: {}, capped: { kind: null }, cap: null, area: {}, paris: null, drive: { mid: 20, estimate: false }, parking: 'yes', ...o });
 const G = (o = {}) => { const l = L(o); return { key: l.key, l, members: [l], status: 'active', firstSeen: null, result: null, other: null }; };
 // two formulas that disagree: she wants parking above all and excludes flats without it; he wants a short drive
 const hers = () => { const s = clone(DEFAULTS); s.weights = { ...s.weights, parking: 40, drive: 2 }; s.cuts.parking.on = true; s.likes.cellar = 5; return s; };
@@ -88,7 +88,7 @@ test('changing one member\'s formula never changes the other\'s scores, weights,
   setup(BRUNO); const seenByHim = S.groups.map(g => [g.other.score, g.other.cut]);
   assert.deepEqual(seenByHim, herScores);
   // Bruno edits everything that makes a score: a weight, a curve, a like, a cut, the cost weight
-  const d = S.draft; d.weights.drive = 5; d.weights.cost = 60; d.drive.curve = Q.curvePoints(5, 15); d.likes.cellar = -20; d.cuts.drive = { on: true, max: 15, margin: 0 }; d.cuts.rent.max = 1000;
+  const d = S.draft; d.weights.drive = 5; d.weights.cost = 60; d.drive.curve = Q.curvePoints(5, 15); d.likes.cellar = -20; d.cuts.drive = { on: true, max: 15, margin: 0 }; d.cuts.rent = { on: true, max: 1000 };
   rescore();
   assert.ok(S.groups.every(g => g.result.cut));                                                // his own view changed a lot
   assert.deepEqual(S.groups.map(g => [g.other.score, g.other.cut]), herScores);             // what he sees of hers: not at all
@@ -173,10 +173,10 @@ test('"Vos coups de cœur communs": in both top-N (each by its own score and cut
 test('the two formulas side by side: weights out of 100 each, thresholds, cuts, likes, both friezes; nothing combined', () => {
   const a = his(), b = hers(), ws = D.weightSides(a, b);
   const sum = k => ws.reduce((t, w) => t + w[k], 0); assert.ok(Math.abs(sum('a') - 100) < 1e-9 && Math.abs(sum('b') - 100) < 1e-9);
-  const pk = ws.find(w => w.key === 'parking'); assert.ok(pk.b > pk.a && Math.abs(pk.gap - (pk.b - pk.a)) < 1e-9); assert.equal(ws.length, 13);
+  const pk = ws.find(w => w.key === 'parking'); assert.ok(pk.b > pk.a && Math.abs(pk.gap - (pk.b - pk.a)) < 1e-9); assert.equal(ws.length, 10);
   for (const w of ws) assert.ok(!('mean' in w) && !('both' in w));
   const cs = D.curveSides(a, b), dr = cs.find(c => c.key === 'drive'); assert.deepEqual(dr.a, { comfort: 10, bother: 30 }); assert.equal(dr.same, false); assert.equal(cs.find(c => c.key === 'paris').same, true);
-  const cuts = D.cutSides(a, b), park = cuts.find(c => c.key === 'parking'); assert.deepEqual([park.a, park.b, park.same], [null, 'un parking', false]); assert.equal(cuts.find(c => c.key === 'rent').same, true);
+  const cuts = D.cutSides(a, b), park = cuts.find(c => c.key === 'parking'); assert.deepEqual([park.a, park.b, park.same], [null, 'un parking', false]); assert.equal(cuts.find(c => c.key === 'ppm').same, true); assert.ok(!cuts.some(c => c.key === 'rent'));      // the neutral defaults have no rent cut
   assert.ok(!cuts.some(c => c.key === 'outdoor'));                                              // off for both: not listed
   assert.deepEqual(D.likeSides(a, b), [{ key: 'cellar', label: 'cave', a: 0, b: 5 }]);
   const iv = o => Object.fromEntries(Object.entries(o).map(([k, v]) => ['iv_' + k, { value: v }]));

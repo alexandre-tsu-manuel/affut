@@ -45,7 +45,7 @@ export function clusterPanel(host, { onOpen, onList }) {
   function row(g) {
     const l = g.l, sf = surfaceOf(l), ring = makeRing('small');
     ring.set(g.result.score, g.result.cut);
-    const facts = [sf.used != null ? `${fmt0(sf.used)} m²${sf.eff != null ? ' utiles' : ''}` : 'surface ?', isNum(l.rooms) ? `${l.rooms} pièce${l.rooms > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ');
+    const facts = [sf.used != null ? `${fmt0(sf.used)} m²` : 'surface ?', isNum(l.rooms) ? `${l.rooms} pièce${l.rooms > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ');
     // a flat for sale: its price and, the rate entered, its monthly cost (deal.mapBubble)
     const mb = deal.mapBubble(l, S.settings, S.household);
     const price = mb.kind === 'buy' ? [mb.text, mb.monthly].filter(Boolean).join(', ') : `${costText(l)}${isNum(l.total_cost_month) ? ' par mois' : ''}`;

@@ -1,5 +1,5 @@
 // Application state: data loading, duplicate groups, scores, filters, members, user state. No rendering here.
-import { DEFAULTS, mergeSettings, score, clone, droppedSofaCut, effective, defaultsFor } from './scoring.js';
+import { DEFAULTS, mergeSettings, score, clone, effective, defaultsFor } from './scoring.js';
 import { defaultView, sanitizeView, syncOrder, passes, sortGroups, visitStep, setLines, setKind } from './filters.js';
 import { migrateFormula, migrateAnswers, setDestinations, setCustomCriteria, hiddenQuestions } from './questions.js';
 import { otherResult } from './duo.js';
@@ -278,7 +278,6 @@ export function photoCount(l, i, n) {
 }
 // What the full-screen viewer needs to count them apart and to offer the ones shown on request only.
 export const galleryExtra = g => (g.l.photo_loose ? { main: g.l.photo_main, hidden: g.l.photo_hidden || 0, all: () => ({ photos: g.l.photos_all, notes: photoNotes(g, true) }) } : null);
-const aeRank = a => (a && a.score != null ? ({ regle: 1, texte: 2, partiel: 2 })[a.basis] || 3 : 0);
 // The best-documented member, its unknown fields filled from the others.
 function mergeMembers(members) {
   const l = { ...members[0] };
@@ -287,13 +286,9 @@ function mergeMembers(members) {
       if (MERGED_GALLERY.has(f)) continue;      // the merged gallery is the primary's flat's: never another lot's
       if (l[f] == null && m[f] != null) l[f] = m[f];
       else if (f === 'photos' && !l.photos.length) { l.photos = m.photos; l.photo_count = m.photo_count; l.photos_kinds = m.photos_kinds || null; l.plan = m.plan; }
-      else if ((f === 'summer' || f === 'aesthetic' || f === 'capped' || f === 'outdoor' || f === 'layout') && l[f] && m[f] && typeof l[f] === 'object' && !Array.isArray(l[f])) {
-        // aesthetic: a note of interior photos beats an estimate from the text, which beats the rule, whichever publication
-        // has it; `basis` goes with its own score and `floor` with its own parquet answer, never another publication's
+      else if ((f === 'summer' || f === 'capped' || f === 'outdoor' || f === 'layout') && l[f] && m[f] && typeof l[f] === 'object' && !Array.isArray(l[f])) {
         l[f] = { ...l[f] };
-        if (f === 'aesthetic' && aeRank(m[f]) > aeRank(l[f])) { l[f].score = m[f].score; if (m[f].basis) l[f].basis = m[f].basis; else delete l[f].basis; if (m[f].lots) l[f].lots = m[f].lots; else delete l[f].lots; }
-        const own = f === 'aesthetic' ? { basis: l[f].score != null, lots: l[f].score != null, floor: l[f].parquet != null } : {};
-        for (const sf of Object.keys(m[f] || {})) if (l[f][sf] == null && m[f][sf] != null && !own[sf]) l[f][sf] = m[f][sf];
+        for (const sf of Object.keys(m[f] || {})) if (l[f][sf] == null && m[f][sf] != null) l[f][sf] = m[f][sf];
       }
     }
   }
@@ -392,15 +387,16 @@ function index() {
   for (const g of S.groups) for (const m of g.members) { if (m.code) S.byCode.set(m.code, g); S.byKey.set(m.key, S.byKey.get(m.key) || g); }
 }
 
-// ---- the lean list (server: dash/adapter.py, "lean list"). The first answer of api/listings?v=3 is small: nulls are
+// ---- the lean list (server: dash/adapter.py, "lean list"). The first answer of api/listings?v=4 is small: nulls are
 // left out (`shape` lists the keys to put back), each listing has its first photos only, the minutes to the hubs of
 // the older station model are not in it (`hubs: 'lazy'`), and the flats no profile sees by default come in a second
 // answer (`rest: {count, tag}`), asked right after the first paint. A server that does not know the lean list answers
 // with every listing in full: nothing below changes anything then. v=3 (§6.3): the listings carry `dest`, the value
 // of each destination of the household (null: not computed yet). The server answers the lean list to any v at least
 // its own version, so a server still at version 2 answers this request the same way (without `dest`: the page then
-// reads the aliases l.drive and l.paris, scoring.js destValue).
-const LIST = 'api/listings?v=3';
+// reads the aliases l.drive and l.paris, scoring.js destValue). v=4 (lot K): no field of the first household's tastes;
+// `renovated_or_recent` at the top level of a listing.
+const LIST = 'api/listings?v=4';
 function fill(o, shape, path) {
   for (const k of shape[path] || []) if (!(k in o)) o[k] = null;
   for (const k of Object.keys(o)) {
@@ -498,7 +494,7 @@ export function readFormulas(formula, shared, { keep = false } = {}) {
   for (const m of scorers()) {
     const f = (formula && formula.formulas && formula.formulas[m.id]) || {};
     S.savedFormulas[m.id] = mergeSettings(f.settings || null, base);
-    S.formulaMeta[m.id] = { state: f.state || 'settled', base: f.base ? mergeSettings(f.base, base) : null, sofaCut: droppedSofaCut(f.settings) };
+    S.formulaMeta[m.id] = { state: f.state || 'settled', base: f.base ? mergeSettings(f.base, base) : null };
   }
   S.formulas = Object.fromEntries(Object.entries(S.savedFormulas).map(([k, v]) => [k,
     drafts[k] && saved[k] && JSON.stringify(drafts[k]) !== JSON.stringify(saved[k]) ? mergeSettings(drafts[k], base) : clone(v)]));
@@ -526,7 +522,7 @@ export async function loadAll() {
     visitTick(S.me); loadView(S.me);
     S.groups = buildGroups(S.listings); index();
     // answers of the Questions page; a server not restarted yet has no such endpoint: answers then live in this tab only
-    // read through migrateAnswers: the answers of the former 4 m sofa are those of "grand séjour" (questions.js)
+    // read through migrateAnswers (questions.js: the answers of a renamed row are those of its new id)
     try { const raw = (await api('api/answers')).answers || {}; answerAliases = {}; S.answers = Object.fromEntries(Object.entries(raw).map(([p, a]) => [p, migrateAnswers(a, (answerAliases[p] = {}))])); S.answersOff = false; }
     catch { S.answers = {}; S.answersOff = true; }
     await separateFormula();
@@ -586,15 +582,7 @@ async function separateFormula() {
     S.formulaMeta[p] = { state: r.state, base: r.base ? readFormula(r.base) : meta.base };
   } catch { /* tried again at the next load */ }
 }
-// The 4 m sofa cut of a stored formula is dropped when it is read (scoring.js, mergeSettings; 22/11/2026). The first time
-// its member loads the page, the page says so once (true) and stores the formula without it, so the note never comes back.
-export async function ackSofaCut() {
-  const p = S.me, m = p && can('score') && !S.formulaOff ? S.formulaMeta[p] : null;
-  if (!m || !m.sofaCut || m.state === 'copy') return false;
-  m.sofaCut = false;
-  try { const r = await send('PUT', 'api/formula', { settings: storable(S.savedFormulas[p]) }); S.savedFormulas[p] = readFormula(r.settings); } catch { /* told anyway; told again next time */ }
-  return true;
-}
+
 // My one-time notice ("ta formule ne dépend plus des réponses des autres"): my formula before (the copy of the shared
 // one) and now, or null when there is nothing to say.
 export function formulaNotice() {

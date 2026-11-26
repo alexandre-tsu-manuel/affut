@@ -25,25 +25,14 @@ const SPEC = {
   cost: { help: "Coût total par mois : loyer, charges et énergie estimée (le loyer CC seul quand l'énergie est inconnue). 100 % en dessous du premier montant, 0 % au second. Entre les deux, chaque euro pèse autant : c'est la monnaie des Questions.",
     params: [P('cost.full', '100 % jusqu\'à (€)', 0, 3000, 50), P('cost.zero', '0 % à partir de (€)', 500, 4000, 50)],
     curve: { x0: 800, x1: 2400, unit: '€', f: s => x => curveAt(s.cost.curve, x) ?? falling(x, s.cost.full, s.cost.zero) } },
-  surface: { help: "Surface utile : la surface annoncée moins les espaces perdus ou dégradés (2e WC, entrée, cave, loggia, chambre en trop). À défaut, la surface annoncée. 0 % à la première surface, 100 % à la seconde et au-delà.",
+  surface: { help: "Surface annoncée du logement. 0 % à la première surface, 100 % à la seconde et au-delà.",
     params: [P('surface.zero', '0 % à (m²)', 20, 150, 1), P('surface.full', '100 % à partir de (m²)', 30, 200, 1)],
-    curve: { x0: 50, x1: 100, unit: 'm²', f: s => x => curveAt(s.surface.curve, x) ?? rising(x, s.surface.zero, s.surface.full) } },
-  layout: { help: "Quatre points, chacun avec sa part : une chambre pour deux (comptée comme bonne, sauf si sa surface annoncée est sous le minimum ; un placard connu est un petit bonus), une deuxième pièce pour un bureau, un grand séjour (note selon sa surface, cuisine ouverte comprise : la courbe ci-dessous), des WC séparés. Un point non précisé compte pour une note neutre, jamais comme un non.",
-    params: [P('layout.bedroom', 'Part de la chambre', 0, 1, 0.05), P('layout.office', 'Part du bureau', 0, 1, 0.05), P('layout.living', 'Part du grand séjour', 0, 1, 0.05), P('layout.wc', 'Part des WC séparés', 0, 1, 0.05),
-      P('layout.bedroom_min', 'Chambre trop petite sous (m²)', 0, 20, 0.5), P('layout.living_zero', 'Séjour : 0 % à (m²)', 0, 60, 1), P('layout.living_full', 'Séjour : 100 % à partir de (m²)', 0, 80, 1),
-      P('layout.unknown', 'Note d\'un point non précisé', 0, 1, 0.05), P('layout.no_cupboard', 'Chambre sans placard connu', 0, 1, 0.05)],
-    curve: { x0: 10, x1: 40, unit: 'm²', f: s => x => rising(x, s.layout.living_zero, s.layout.living_full) } },
+    curve: { x0: 20, x1: 120, unit: 'm²', f: s => x => curveAt(s.surface.curve, x) ?? rising(x, s.surface.zero, s.surface.full) } },
   parking: { help: 'Oui 100 %, non 0 %.', params: [P('parking.unknown', 'Note si inconnu', 0, 1, 0.05), P('parking.optional', 'Note si en option', 0, 1, 0.05), P('parking.nearby', 'Note si rue seulement', 0, 1, 0.05)] },
-  outdoor: { help: "Un petit plus. Aucun extérieur 0 %. Une loggia seule ne compte pas ici : elle est dans la surface. La note maximale va à un extérieur en rez-de-chaussée où les chats peuvent sortir sans danger.",
-    params: [P('outdoor.balcony', 'Balcon', 0, 1, 0.05), P('outdoor.terrace', 'Terrasse', 0, 1, 0.05), P('outdoor.garden', 'Jardin', 0, 1, 0.05), P('outdoor.cat_safe', 'Sûr pour les chats', 0, 1, 0.05), P('outdoor.unknown', 'Note si non précisé', 0, 1, 0.05)] },
-  summer: { help: "Climatisation ou pompe à chaleur réversible : 100 %. Sinon la note part du DPE, corrigée par l'étage, le caractère traversant et les volets.",
-    params: [P('summer.top_floor', 'Dernier étage', -1, 0, 0.05), P('summer.through', 'Traversant', 0, 1, 0.05), P('summer.shutters', 'Volets', 0, 1, 0.05), P('summer.max', 'Maximum sans climatisation', 0, 1, 0.05)],
-    advanced: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'unknown'].map(k => P(`summer.dpe.${k}`, k === 'unknown' ? 'DPE inconnu' : `DPE ${k}`, 0, 1, 0.05)) },
+  outdoor: { help: "Aucun extérieur 0 %. Une loggia seule ne compte pas ici. Chaque sorte d'extérieur a sa note.",
+    params: [P('outdoor.balcony', 'Balcon', 0, 1, 0.05), P('outdoor.terrace', 'Terrasse', 0, 1, 0.05), P('outdoor.garden', 'Jardin', 0, 1, 0.05), P('outdoor.unknown', 'Note si non précisé', 0, 1, 0.05)] },
   capped: { help: 'Logement intermédiaire (LLI) ou mention Pinel dans le texte : 100 %. Loyer sous le plafond légal sans mention : note partielle.',
     params: [P('capped.hint', 'Note si simple indice', 0, 1, 0.05), P('capped.tolerance_pct', 'Tolérance au-dessus du plafond (%)', 0, 20, 1)] },
-  aesthetic: { help: "Note des photos de l'intérieur quand il y en a. Sans photo de l'intérieur : note estimée d'après le texte, l'année de construction et le DPE (indiquée comme estimée). Les réglages ci-dessous ne servent que si aucune estimation n'existe : base, plus parquet ou stratifié, plus immeuble récent ou rénové, moins immeuble ancien non rénové.",
-    params: [P('aesthetic.base', 'Base', 0, 1, 0.05), P('aesthetic.parquet', 'Parquet ou stratifié', 0, 1, 0.05), P('aesthetic.recent', 'Récent ou rénové', 0, 1, 0.05), P('aesthetic.old', 'Ancien non rénové', -1, 0, 0.05),
-      P('aesthetic.recent_year', 'Récent à partir de', 1950, 2030, 1), P('aesthetic.old_year', 'Ancien avant', 1900, 2020, 1)] },
   safety: { help: "Chiffres officiels à l'échelle de la commune, rapportés à la moyenne d'Île-de-France (1 = moyenne). Ils ne disent rien d'une rue précise.",
     params: [P('safety.good', '100 % jusqu\'au rapport', 0, 2, 0.1), P('safety.bad', '0 % à partir du rapport', 0.5, 4, 0.1), P('safety.w_violence', 'Part des violences aux personnes', 0, 1, 0.05), P('safety.unknown', 'Note si non évalué', 0, 1, 0.05)],
     curve: { x0: 0, x1: 2, unit: 'x la moyenne', f: s => x => falling(x, s.safety.good, s.safety.bad) } },
@@ -82,7 +71,6 @@ const CUTS = [
 // Off by default; the Questions page proposes them after a réponse « indispensable ».
 const CUTS_MORE = [
   ['supermarket', 'max', 'Supermarché à pied au plus à (min)', 1], ['parking', null, 'Exclure sans parking'], ['outdoor', null, 'Exclure sans extérieur'],
-  ['wc', null, 'Exclure si les WC sont dans la salle de bain'], ['office', null, 'Exclure sans pièce pour un bureau'],
   ['ground_floor', null, 'Exclure les rez-de-chaussée sans jardin'], ['top_floor', null, 'Exclure les derniers étages'], ['high_floor', null, 'Exclure les étages élevés (4e ou plus)'],
 ];
 
@@ -224,7 +212,7 @@ export function buildPanel(body, onChange) {
   kids.push(fold('fold', 'cuts', 'Seuils éliminatoires', cutKids));
   // likes and dislikes: points added to or taken from the note of a listing that has the feature
   kids.push(fold('fold', 'likes', 'Goûts : bonus et malus', [h('p', { class: 'crit-help', text: "Points ajoutés à la note d'une annonce qui a ce trait, retirés quand ils sont négatifs. 0 : sans effet. Les Questions (« Ce qui te plaît ou te gêne ») les règlent ; ils se retouchent ici." }),
-    h('div', { class: 'params' }, [P('likes.ground_floor', 'Rez-de-chaussée sans jardin', -30, 30, 0.5), P('likes.top_floor', 'Dernier étage', -30, 30, 0.5), P('likes.high_floor', 'Étage élevé (4e ou plus)', -30, 30, 0.5), P('likes.cellar', 'Cave', -30, 30, 0.5), P('likes.tiles', 'Carrelage dans les pièces de vie', -30, 30, 0.5)].map(p => numInput(p, changed)))]));
+    h('div', { class: 'params' }, [P('likes.ground_floor', 'Rez-de-chaussée sans jardin', -30, 30, 0.5), P('likes.top_floor', 'Dernier étage', -30, 30, 0.5), P('likes.high_floor', 'Étage élevé (4e ou plus)', -30, 30, 0.5), P('likes.cellar', 'Cave', -30, 30, 0.5)].map(p => numInput(p, changed)))]));
   redraws.push(() => shares.forEach(f => f()));
   shares.forEach(f => f());
   body.replaceChildren(...kids);

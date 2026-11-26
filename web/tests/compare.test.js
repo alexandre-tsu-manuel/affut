@@ -16,8 +16,8 @@ function listing(over = {}) {
   return { key: 'x:1', source: 'x', source_id: '1', status: 'active', url: 'https://example.org/x/1', rent: 1400, rent_basis: 'cc', rent_cc: 1400, rent_hc: 1250, charges: 150, surface: 80, rooms: 4, bedrooms: 2, furnished: false,
     total_cost_month: 1500, total_cost_complete: true, energy_cost_month: 100, parking: 'yes', cellar: true, dpe: 'C', year_built: null, city: 'Trappes', detail_complete: true, has_features: true,
     lat: 48.92, lon: 2.18, loc_basis: 'address', paris: paris(30), drive: { mid: 12, lo: 12, hi: 12, method: 'valhalla+road_class', estimate: true }, area: AREA, photos: [],
-    summer: { ac: null, top_floor: null, through: null, shutters: null }, capped: { kind: null }, cap: null, outdoor: { kind: 'balcon', m2: 6, cat_safe: false }, layout: {},
-    aesthetic: { score: null, parquet: null, renovated_or_recent: null }, first_seen: '2026-11-10T08:00:00Z', ...over };
+    summer: { ac: null, top_floor: null, through: null, shutters: null }, capped: { kind: null }, cap: null, outdoor: { kind: 'balcon', m2: 6 }, layout: {},
+    first_seen: '2026-11-10T08:00:00Z', ...over };
 }
 const env = () => ({ settings: clone(DEFAULTS), now: new Date('2026-11-13T12:00:00Z') });
 function flat(code, over = {}, full = true) {
@@ -126,7 +126,7 @@ test('summary: advantages and weaknesses relative to the others, by plain rules'
   assert.ok(by.aa.cons.includes('seul sans parking'), by.aa.cons.join(' | '));
   assert.ok(by.dd.cons.map(nb).some(t => t === 'le plus cher : 340 €/mois de plus que le moins cher'), by.dd.cons.join(' | '));
   assert.ok(by.dd.cons.some(t => t.startsWith('trajet en voiture le plus long : 18 min de plus')), by.dd.cons.join(' | '));
-  assert.ok(by.dd.pros.some(t => t.startsWith('le plus grand : au moins 15 m² utiles de plus')) || by.dd.pros.some(t => t.startsWith('le plus grand')), by.dd.pros.join(' | '));
+  assert.ok(by.dd.pros.some(t => t.startsWith('le plus grand')), by.dd.pros.join(' | ')); assert.ok(![...by.dd.pros, ...by.dd.cons].some(t => / utiles/.test(t)));
   for (const x of s) { assert.ok(x.pros.length <= 3 && x.cons.length <= 2); for (const t of [...x.pros, ...x.cons]) assert.doesNotMatch(t, /undefined|null|NaN|[<>]/); }
   assert.deepEqual([by.bb.pros, by.bb.cons], [[], []]);                    // in the middle everywhere: nothing to say
 });

@@ -18,8 +18,6 @@ export const MAX_DESTINATIONS = 6;
 // ------------------------------------------------------------------------------------------------ words
 export const CRITERION_TEXT = {
   parking: "Une place de stationnement (box, parking, garage) compte dans la note ; l'annonce qui n'en dit rien n'est pas écartée.",
-  office: 'Une pièce de plus que les chambres nécessaires, pour travailler au calme. Signalée sur la fiche, sans poids propre.',
-  pets: 'Un extérieur clos et sûr (jardin, terrasse fermée) pour un animal. Signalé sur la fiche, sans poids propre.',
   energy_cost: "Estime le coût du chauffage et de l'eau chaude d'après le DPE et l'ajoute au coût total du logement.",
   rent_cap: "Repère les communes où le loyer est plafonné (encadrement des loyers) et signale l'annonce qui dépasse le plafond.",
   employer_reserved: "Signale les logements réservés aux salariés d'entreprises qui cotisent (Action Logement) ; utile seulement si le foyer y a droit.",

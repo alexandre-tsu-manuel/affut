@@ -1,6 +1,11 @@
-// A deterministic set of listings and stored formulas for the non-regression test of the notes (scoring.test.js,
-// "graine"): every field the scoring reads, known and unknown, with formulas that use curves, likes, cuts, other
-// periods and older shapes. Seeded PRNG: the same corpus on every run. No import of scoring.js here.
+// A deterministic set of listings and stored formulas for the non-regression tests of the notes (scoring.test.js:
+// the continuity test on scoring-v5-core.json and the snapshot scoring-v6.json): every field the scoring reads, known
+// and unknown, with formulas that use curves, likes, cuts, other periods and older shapes. Seeded PRNG: the same corpus
+// on every run. No import of scoring.js here.
+// Since the removal of the first household's tastes (lot K, docs/ARCHITECTURE-K.md §12.4.4) the fields the backend no
+// longer serves (a degraded surface, a pet-safe outdoor, the photo note, the office and cupboard points) are still
+// drawn from the PRNG and dropped: every other field keeps the value it had in v5. The formulas keep some keys of
+// that time (weights of removed lines, a like, two cuts, a layout share), which mergeSettings must ignore.
 
 function mulberry32(a) {
   return () => {
@@ -32,7 +37,7 @@ export function listings(n = 100, seed = 20261125) {
     maybe(0.4, () => { l.total_cost_month = rent + num(0, 400); l.total_cost_complete = r() < 0.7; });
     // size
     maybe(0.92, () => { l.surface = num(30, 120, pick([0, 1])); });
-    maybe(0.5, () => { l.surface_eff = (l.surface ?? 70) - num(-3, 12, 1); });
+    maybe(0.5, () => num(-3, 12, 1));                    // drawn and dropped (no longer served)
     maybe(0.9, () => { l.rooms = pick([1, 2, 3, 3, 4, 5]); });
     maybe(0.6, () => { l.bedrooms = pick([0, 1, 2, 3]); });
     l.furnished = pick([true, false, false, false, null]);
@@ -69,15 +74,16 @@ export function listings(n = 100, seed = 20261125) {
     l.parking = pick(['yes', 'no', 'optional', 'nearby', undefined, null]);
     const od = r();
     if (od < 0.45) l.outdoor = { kind: pick(['jardin', 'terrasse', 'balcon', 'loggia', null, 'inconnu']), m2: maybe(0.5, () => num(2, 60)) ?? null,
-      ground_floor: r() < 0.3, private: r() < 0.5, enclosed: r() < 0.4, cat_safe: r() < 0.4 };
+      ground_floor: r() < 0.3, private: r() < 0.5, _a: r(), _b: r() };      // _a, _b: drawn and dropped (no longer served)
+    if (l.outdoor) { delete l.outdoor._a; delete l.outdoor._b; }
     else if (od < 0.75) { l.terrace = pick([true, false, null]); l.balcony = pick([true, false, null]); }
     maybe(0.7, () => {
       const y = {};
       maybe(0.7, () => { y.bedroom_count = pick([0, 1, 2, 3]); });
       maybe(0.5, () => { y.main_bedroom_m2 = num(6, 18, 1); });
-      maybe(0.5, () => { y.bedroom_cupboard = pick([true, false, null]); });
+      maybe(0.5, () => pick([true, false, null]));       // drawn and dropped (no longer served)
       maybe(0.6, () => { y.living_m2 = num(12, 40); });
-      maybe(0.5, () => { y.office_room = pick([true, false, null]); });
+      maybe(0.5, () => pick([true, false, null]));       // drawn and dropped (no longer served)
       maybe(0.6, () => { y.wc_separate = pick([true, false, null]); });
       maybe(0.3, () => { y.wc_count = pick([1, 2]); });
       l.layout = y;
@@ -86,15 +92,8 @@ export function listings(n = 100, seed = 20261125) {
     l.dpe = pick(['A', 'B', 'C', 'D', 'E', 'F', 'G', null, 'Z']);
     maybe(0.3, () => { l.capped = { kind: pick(['intermediate', 'mention', 'none', null]) }; });
     maybe(0.4, () => { l.cap = { max_hc: num(900, 2200) }; });
-    maybe(0.8, () => {
-      const a = {};
-      const k = r();
-      if (k < 0.3) { a.score = num(0, 1, 3); a.basis = pick([undefined, 'partiel', 'texte', 'regle', 'programme']); if (a.basis === 'programme') a.lots = pick([undefined, 3, 7]); }
-      maybe(0.5, () => { a.parquet = pick(['yes', 'no', null]); });
-      maybe(0.5, () => { a.renovated_or_recent = pick(['yes', 'no', null]); });
-      maybe(0.4, () => { a.floor = pick(['carrelage', 'parquet', 'moquette']); });
-      l.aesthetic = a;
-    });
+    // a photo note and its basis, the floor kinds: drawn and dropped (no longer served); the same draws as in v5
+    maybe(0.8, () => { if (r() < 0.3) { r(); if (Math.floor(r() * 5) === 4) r(); } maybe(0.5, r); maybe(0.5, r); maybe(0.4, r); });
     maybe(0.6, () => { l.year_built = Math.round(num(1900, 2024)); });
     maybe(0.85, () => {
       const ar = {};
@@ -116,7 +115,7 @@ export function listings(n = 100, seed = 20261125) {
 export function formulas() {
   return [
     {},
-    { weights: { drive: 10, paris: 25, cost: 20, surface: 9, layout: 3, parking: 0, summer: 9, outdoor: 5, aesthetic: 6, capped: 4, safety: 3, supermarket: 4, pharmacy: 2 },
+    { weights: { drive: 10, paris: 25, cost: 20, surface: 9, layout: 3, parking: 0, summer: 9, outdoor: 5, capped: 4, safety: 3, supermarket: 4, pharmacy: 2 },
       range: 'central', paris: { period: 'peak' } },
     { range: 'optimistic', paris: { period: 'average', wait: 'planned', bus_penalty: false, full: 20, zero: 70 }, drive: { plateau: 15, exponent: 1.5 } },
     { drive: { curve: [[10, 1], [30, 0.6], [50, 0]] }, paris: { curve: [[20, 1], [45, 0.4], [70, 0]] }, surface: { curve: [[50, 0], [70, 0.8], [90, 1]] },
@@ -126,8 +125,41 @@ export function formulas() {
       ground_floor: { on: true }, top_floor: { on: false }, high_floor: { on: true }, employer: { on: false }, employer_probable: { on: false } } },
     { paris: { hubs: { 'Châtelet-les-Halles': 1, 'La Défense': 2, 'Gare du Nord': 0.5 } }, range: 'optimistic' },
     { version: 3, weights: { drive: 50, paris: 0, cost: 1 } },
-    { layout: { bedroom: 0.3, sofa: 0.25, office: 0.25, wc: 0.2 }, outdoor: { cat_safe: 0.9, garden: 0.6 }, summer: { top_floor: -0.4 },
+    { layout: { bedroom: 0.3, sofa: 0.25, office: 0.25, wc: 0.2 }, outdoor: { garden: 0.6 }, summer: { top_floor: -0.4 },
       cuts: { rent: { on: true, max: 1500 }, surface: { on: false, min: 65 }, drive: { on: true, max: 30, margin: 0 }, ppm: { on: false } } },
-    { weights: { drive: 0, paris: 0, cost: 30, surface: 10, layout: 10, parking: 10, summer: 10, outdoor: 10, aesthetic: 10, capped: 10, safety: 0, supermarket: 0, pharmacy: 0 } },
+    { weights: { drive: 0, paris: 0, cost: 30, surface: 10, layout: 10, parking: 10, summer: 10, outdoor: 10, capped: 10, safety: 0, supermarket: 0, pharmacy: 0 } },
   ];
+}
+
+// The household the snapshot scoring-v6.json is computed with (scoring_snapshot.mjs) and read back with (scoring.test.js):
+// frozen here, fictional, so that a change of the criteria registry (app/appart/data/criteria.json) or of the seed does
+// not move it. Two destinations (one by car, one by transit), a budget, the base criteria and the optional ones of the
+// `fr` pack; one criterion off (parking) to keep a renormalised formula in the snapshot.
+export function household() {
+  const crit = (id, weight_key, weight, cuts = [], over = {}) => ({ id, group: 'Logement', kind: 'base', weight_key, weight, cuts, enabled: true, available: true, ...over });
+  return {
+    destinations: [
+      { id: 'drive', label: 'Travail-Exemple', lat: 48.9, lon: 2.1, mode: 'drive', members: ['p1'], max_minutes: 45, role: 'score', position: 0 },
+      { id: 'paris', label: 'Gare-Exemple', lat: 48.8, lon: 2.3, mode: 'transit', members: [], max_minutes: null, role: 'score', position: 1 },
+    ],
+    thresholds: { rent_max: 1600, surface_min: 50, rooms_min: 2, ppm_min: 9, furnished: false, max_minutes: { drive: 45 }, estimate_margin_min: 5 },
+    criteria: [
+      crit('cost', 'cost', 20, ['rent', 'ppm', 'price', 'price_m2', 'sale_kind'], { group: 'Prix' }),
+      crit('surface', 'surface', 20, ['surface', 'rooms']),
+      crit('furnished', null, null, ['furnished']),
+      crit('outdoor', 'outdoor', 5, ['outdoor']),
+      crit('floors', null, null, ['ground_floor', 'top_floor', 'high_floor']),
+      crit('safety', 'safety', 5, [], { group: 'Quartier' }),
+      crit('supermarket', 'supermarket', 5, ['supermarket'], { group: 'Quartier' }),
+      crit('pharmacy', 'pharmacy', 5, [], { group: 'Quartier' }),
+      crit('parking', 'parking', 5, ['parking'], { kind: 'optional', enabled: false }),
+      crit('energy_cost', null, null, [], { group: 'Prix', kind: 'optional' }),
+      crit('rent_cap', 'capped', 5, [], { group: 'Prix', kind: 'optional' }),
+      crit('employer_reserved', null, null, ['employer', 'employer_probable'], { group: 'Prix', kind: 'optional', params: { eligible: false } }),
+      { id: 'drive', label: 'Travail-Exemple', group: 'Trajets', kind: 'destination', weight_key: 'drive', cuts: ['drive'], enabled: true, available: true, weight: null },
+      { id: 'paris', label: 'Gare-Exemple', group: 'Trajets', kind: 'destination', weight_key: 'paris', cuts: ['paris'], enabled: true, available: true, weight: null },
+    ],
+    // the neutral weights of the registry (lot K); no weight for the destinations: the page gives them DEST_WEIGHT
+    default_weights: { cost: 20, surface: 20, outdoor: 5, safety: 5, supermarket: 5, pharmacy: 5, parking: 5, capped: 5 },
+  };
 }
