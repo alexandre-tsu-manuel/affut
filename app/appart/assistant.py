@@ -427,18 +427,37 @@ def demo_auth(d) -> bool:
     return str(mode or "").lower() == "none"
 
 
-def spawn_refusal(d) -> str | None:
-    """Why `assistant serve` must not start (None: it may). The spawned command runs with the rights of the server's
-    user for any message an owner's session sends: it needs a real sign-in over https, unless overridden."""
+REFUSALS = {
+    "no_command": ("no [assistant] command in affut.toml (spawned mode is optional; the attached session needs none)",
+                   "aucune commande [assistant] command dans affut.toml (le lancement automatique est facultatif)"),
+    "demo": ("the authentication is the localhost demo (AFFUT_AUTH_MODE=none): anyone reaching the page could run "
+             "commands on the server; set [assistant] allow_insecure = true to override",
+             "l'authentification est celle de la démonstration locale : n'importe qui atteignant la page pourrait "
+             "lancer des commandes sur le serveur ([assistant] allow_insecure = true pour passer outre)"),
+    "not_https": ("server.public_url is not https: a session cookie seen on the network would let anyone run commands "
+                  "on the server; set [assistant] allow_insecure = true to override",
+                  "l'adresse publique du serveur (server.public_url) n'est pas en https : un cookie de session intercepté "
+                  "permettrait de lancer des commandes sur le serveur ([assistant] allow_insecure = true pour passer "
+                  "outre)"),
+}
+
+
+def spawn_refusal_code(d) -> str | None:
     conf = configured(d)
     if not str(conf.get("command") or "").strip():
-        return "no [assistant] command in affut.toml (spawned mode is optional; the attached session needs none)"
+        return "no_command"
     if conf.get("allow_insecure"):
         return None
     if demo_auth(d):
-        return ("the authentication is the localhost demo (AFFUT_AUTH_MODE=none): anyone reaching the page could run "
-                "commands on the server; set [assistant] allow_insecure = true to override")
+        return "demo"
     if not str(d.public_url).startswith("https://"):
-        return ("server.public_url is not https: a session cookie seen on the network would let anyone run commands "
-                "on the server; set [assistant] allow_insecure = true to override")
+        return "not_https"
     return None
+
+
+def spawn_refusal(d, lang: str = "en") -> str | None:
+    """Why `assistant serve` must not start (None: it may), in English (logs, CLI) or French (`lang="fr"`, the page).
+    The spawned command runs with the rights of the server's user for any message an owner's session sends: it needs
+    a real sign-in over https, unless overridden."""
+    code = spawn_refusal_code(d)
+    return None if code is None else REFUSALS[code][1 if lang == "fr" else 0]

@@ -119,7 +119,7 @@ def test_on_in_the_config(authkit, house):
 def test_spawned_refusal_shown(authkit, house):
     authkit.configure(extra='[assistant]\nenabled = true\ncommand = "agent -p"\n')
     doc = house["p1"].get("/api/assistant").json()
-    assert doc["spawned"]["configured"] is True and "https" in doc["spawned"]["refused"]
+    assert doc["spawned"]["configured"] is True and "n'est pas en https" in doc["spawned"]["refused"]
 
 
 # ------------------------------------------------------------------------------------------------ messages

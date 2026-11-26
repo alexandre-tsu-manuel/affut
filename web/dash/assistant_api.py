@@ -56,7 +56,7 @@ def _state(conn) -> dict:
     settings = settings_api._read_settings(conn)[0]
     on, source = q.effective_enabled(d, settings)
     conf = q.configured(d)
-    refusal = q.spawn_refusal(d) if str(conf.get("command") or "").strip() else None
+    refusal = q.spawn_refusal(d, "fr") if str(conf.get("command") or "").strip() else None
     return {"enabled": on, "source": source,
             "presence": q.presence(conn),
             "spawned": {"configured": bool(str(conf.get("command") or "").strip()), "refused": refusal},
