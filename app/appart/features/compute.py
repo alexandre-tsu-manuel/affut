@@ -18,7 +18,7 @@ from .home import compute_home
 from .commute import bike_time, drive_time, drive_times
 from .context import QUARTIER_COMPONENTS, get_context
 from .geo import haversine_km, km_range
-from .stations import StationFinder
+from .stations import StationFinder, emphasis_lines
 from .transit import Transit
 from .journeys import door_to_door, transit_destinations
 
@@ -106,7 +106,7 @@ class FeatureComputer:
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self.params = cfg.features
-        self.finder = StationFinder(cfg.stations, self.params)
+        self.finder = StationFinder(cfg.stations, self.params, emphasis_lines(cfg))
         self.transit = Transit(cfg.stations, cfg.raw.get("transit", {}), self.params)
         self.context = get_context(cfg)
         self.dests = destinations_of(cfg)

@@ -91,8 +91,9 @@ fixed.
 
 ## 4. Updating
 
-- Timetables: GTFS feeds have a limited calendar (a few weeks). Rerun `--step gtfs --step stations --step transit`,
-  then `python -m appart journeys` to recompute the journeys of the listings.
+- Timetables: GTFS feeds have a limited calendar (a few weeks). Nothing refreshes them automatically (the step
+  downloads data): rerun `--step gtfs --step stations --step transit`, then `python -m appart journeys` to recompute
+  the journeys of the listings. `setup status` and the Réglages page warn 14 days before the calendar ends.
 - Road map: `--step osm --step graph` a few times a year is enough.
 - Zone or destination changed in the Réglages page: the recomputations go through the `jobs` command (scheduled
   task).

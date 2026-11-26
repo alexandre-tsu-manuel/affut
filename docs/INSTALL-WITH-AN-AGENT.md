@@ -112,11 +112,12 @@ keys (OIDC: `issuer`). Give the user the exact callback URL to declare at the pr
 **Verify**: `appart config show` shows the secret as set (masked) and the `callback_url`; `setup status` line 2:
 the provider row is `done` (the "no owner signed in yet" row stays `missing` until step 7).
 
-## Step 3. Alert mailbox (rent only)
+## Step 3. Alert mailbox
 
 Leboncoin, SeLoger and PAP block automated access from a server; Affût reads instead the alert e-mails their saved
-searches send. **In buy mode the `mail` source is rent-only: skip this step** (`setup status` line 3 says
-`skipped: the mail source is rent-only`). Ask step 4's first question (rent or buy) now if you do not know it yet.
+searches send. The step is the same in rent and in buy mode: when buying, the `mail` source reads the sale alerts,
+with rules not validated yet ([SOURCES.md](SOURCES.md#sale-mode-of-the-mail-alerts-captures-and-jinka-not-validated));
+`setup status` line 3 then adds a `todo` row that says so.
 
 - **3a. The dedicated mailbox.** The user creates an address reserved for the alerts, with IMAP enabled (an app
   password when the provider offers one). Nothing to write.
@@ -157,7 +158,7 @@ value>`, `appart household destination add …`, or guide the owner in the Régl
    after: `appart household set search.kind '"buy"'`. In buy mode, say at once what does not work yet (the
    "rent only" list of [CUSTOMIZE.md](CUSTOMIZE.md#renting-or-buying)): `inli` and `cdchabitat` are rent only;
    Bien'ici, Jinka, the e-mail alerts and the captured pages read sales from assumed rules, not validated yet
-   ([SOURCES.md](SOURCES.md#renting-or-buying)); `setup status` still skips the mailbox step in buy mode (step 3).
+   ([SOURCES.md](SOURCES.md#renting-or-buying)); `setup status` reminds it on the mailbox line (step 3).
 2. **Budget**:
    - rent: maximum rent, minimum surface and rooms (`[household.budget] rent_max`, `surface_min`, `rooms_min`; after:
      `appart household set budget.rent_max 1600`), furnished accepted, flat share accepted (`[household.search]

@@ -9,7 +9,10 @@ Kinds and payloads:
     dest-features   {"destination_id"}   journey_cache2 purged of the versions no longer served, then features_dest
                                          of the destination recomputed (active listings first); archived: purged
     scope-build     {}                   isochrone around the anchor destination, then communes_scope.json
-    region-build    {"steps": [...]}     the data pipeline (region.build); never created automatically
+
+The region pipeline (OSM, GTFS, timetable) is not a job: it downloads data and is run by hand, `python -m appart
+region build` (docs/REGION.md §4); `setup status` and the status of the Réglages page say when the timetable's
+calendar is ending.
 
 A job goes pending -> running -> done | failed (with `error`). A job running for more than an hour is put back to
 pending (a process killed half way). At most one pending job per `dedup_key` (unique index of web/dash/schema.py).
@@ -24,7 +27,7 @@ from pathlib import Path
 
 log = logging.getLogger("appart.jobs")
 
-KINDS = ("transit-profile", "dest-features", "scope-build", "region-build",
+KINDS = ("transit-profile", "dest-features", "scope-build",
          "criteria-eval", "criteria-test")      # custom criteria (docs/ARCHITECTURE.md §8.6): customcrit.handle_job
 STUCK_AFTER = timedelta(hours=1)
 GEO_KEYS = ("lat", "lon", "mode", "transit_stops")          # a change of one of them: geo_rev + 1 (§6.1)
@@ -79,8 +82,6 @@ def connect(path: Path) -> sqlite3.Connection:
 def dedup_key(kind: str, payload: dict) -> str:
     if kind in ("transit-profile", "dest-features"):
         return f"{kind}:{payload['destination_id']}"
-    if kind == "region-build":
-        return f"{kind}:{','.join(payload.get('steps') or []) or 'all'}"
     if kind == "criteria-eval":
         return f"{kind}:{payload['criterion_id']}"
     if kind == "criteria-test":
@@ -113,15 +114,6 @@ def plan_destination_change(old: dict | None, new: dict | None, anchor_id: str |
 
 def plan_zone_change() -> list[tuple[str, dict]]:
     return [("scope-build", {})]
-
-
-def plan_new_timetable(destinations: list[dict]) -> list[tuple[str, dict]]:
-    """A new GTFS or service date: the profile of every transit destination, then its features."""
-    out = []
-    for d in destinations:
-        if d.get("mode") == "transit" and not d.get("archived_at"):
-            out += [("transit-profile", {"destination_id": d["id"]}), ("dest-features", {"destination_id": d["id"]})]
-    return out
 
 
 def _norm(v):
@@ -204,10 +196,6 @@ def _handle(cfg, kind: str, payload: dict) -> str:
         from . import region
         region.build(cfg, ["scope"])
         return "scope built"
-    if kind == "region-build":
-        from . import region
-        region.build(cfg, payload.get("steps") or None)
-        return "region built"
     if kind in ("criteria-eval", "criteria-test"):
         from . import customcrit
         return customcrit.handle_job(cfg, kind, payload)
@@ -229,7 +217,7 @@ def _sync_local(cfg) -> dict | None:
 
 def run(cfg, once: bool = False, kinds=KINDS, conn=None, handler=None) -> dict:
     """Run the pending jobs in order ({"done", "failed", "reset"}); `once`: one job at most. `kinds`: the kinds this
-    run may take (the start of `collect` leaves region-build to cron). A failure is stored, never raised."""
+    run may take (the start of `collect` leaves the criteria jobs to cron). A failure is stored, never raised."""
     synced = _sync_local(cfg)                  # criterion folders first: their criteria-eval jobs run below
     own = conn is None
     conn = conn or connect(dash_path(cfg))

@@ -15,7 +15,7 @@ def _jinka_token_line(cfg) -> str:
     if "error" in t:
         return f"PROBLEM: {t['error']}"
     if t["days_left"] <= 0:
-        return f"EXPIRED on {t['expires_at']}: renew JINKA_TOKEN"
+        return f"EXPIRED on {t['expires_at']}: renew AFFUT_JINKA_TOKEN"
     return f"expires {t['expires_at']} ({t['days_left']:.0f} days left)"
 
 
@@ -127,6 +127,8 @@ def _delegated(argv: list[str]) -> tuple[str, list[str]] | None:
 
 
 def main(argv=None) -> int:
+    from . import logsafe
+    logsafe.install()                       # no credential in any log line (Authorization, tokens, exceptions)
     argv = list(sys.argv[1:] if argv is None else argv)
     found = _delegated(argv)
     if found is not None:

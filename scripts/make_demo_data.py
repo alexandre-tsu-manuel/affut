@@ -234,8 +234,8 @@ def build_context(data: Path, communes: list[dict]) -> None:
 
 
 def write_config(out: Path) -> Path:
-    """The example configuration with every path pointing into `out`, and the parts that need the network off."""
-    text = (APP_DIR / "config.example.toml").read_text(encoding="utf-8")
+    """The demo's former config.toml (demo/legacy_config.toml) with every path pointing into `out`, and the parts that need the network off."""
+    text = (REFERENCE.parent / "legacy_config.toml").read_text(encoding="utf-8")
     sets = {
         "paths": {"db": "var/appart.db", "log_dir": "var/log", "lock_file": "var/collect.lock", "cache_dir": "var/cache",
                   "workplace": "data/workplace.json", "stations": "data/stations.json",

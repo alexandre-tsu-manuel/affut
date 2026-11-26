@@ -272,3 +272,13 @@ expect = "no"
     assert not out["ok"] and out["criteria"][0]["errors"][0]["path"] == "piece_bureau/cases.toml: wrong"
     critlocal.sync(cfg)
     assert critlocal.check(cfg, allow_code=True)["criteria"][0]["state"] == "unchanged"
+
+
+def test_takes_over_is_accepted_but_ignored_with_a_warning(cfg, tmp_path):
+    cdir = setup_dirs(cfg, tmp_path)
+    write(cdir, toml=TOML + '\n[takes_over]\nanswers = ["old_office"]\n')
+    out = critlocal.check(cfg)
+    item = out["criteria"][0]
+    assert out["ok"] and item["errors"] == []
+    assert item["warnings"] == [{"path": "piece_bureau/criterion.toml: takes_over",
+                                 "message": "deprecated and ignored: remove it"}]

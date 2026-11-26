@@ -1347,7 +1347,8 @@ def check(cfg: Config, mailbox=None, factory=None, out=print) -> int:
     prints a secret (the user name is masked)."""
     conf = mail_conf(cfg)
     if getattr(cfg, "deal", "rent") == "buy":
-        out("note: this search is a purchase; the mail source collects rentals only (it is skipped by `collect`)")
+        out("note: this search is a purchase; the sale alerts are read with rules not validated yet "
+            "(docs/SOURCES.md, sale mode of the mail alerts)")
     if not conf.get("host"):
         out("mail check: no [sources.mail] host in affut.toml")
         return 1

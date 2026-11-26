@@ -111,6 +111,11 @@ def main(argv=None) -> int:
     ap.add_argument("--once", action="store_true", help="run what is due now, then exit")
     ap.add_argument("--print", dest="show", action="store_true", help="print the schedule, run nothing")
     args = ap.parse_args(argv)
+    try:                                    # no credential in a log line (the commands install it themselves too)
+        from appart import logsafe
+        logsafe.install()
+    except ImportError:
+        pass
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     try:
         schedule = parse(os.environ.get("AFFUT_SCHEDULE") or DEFAULT_SCHEDULE)

@@ -305,7 +305,8 @@ def read_folder(folder: Path, root: Path) -> dict:
     module_hash, source_hash, cases_path, state}. `version` None when it has errors."""
     slug = folder.name
     out = {"id": f"x_{slug}", "slug": slug, "path": str(folder), "def": {}, "version": None, "errors": [],
-           "module_path": None, "module_hash": None, "source_hash": None, "cases_path": None, "state": "active"}
+           "module_path": None, "module_hash": None, "source_hash": None, "cases_path": None, "state": "active",
+           "warnings": []}
     errs = out["errors"]
     if not SLUG_RE.match(slug) or len(slug) > SLUG_MAX:
         errs.append(_err(slug, f"folder name: {SLUG_RE.pattern}, {SLUG_MAX} characters at most"))
@@ -331,6 +332,8 @@ def read_folder(folder: Path, root: Path) -> dict:
     errs += [_err(where + e["path"], e["message"]) for e in _schema_errors(d)]
     if errs:
         return out
+    if "takes_over" in d:      # accepted so that an existing file stays valid; nothing ever read it
+        out["warnings"].append(_err(where + "takes_over", "deprecated and ignored: remove it"))
     errs += [_err(where + e["path"], e["message"]) for e in _ask_errors(d)]
     module = (d.get("value") or {}).get("module")
     errs += [_err(where + e["path"], e["message"]) for e in _coherence_errors(d, bool(module))]
@@ -738,6 +741,7 @@ def check(cfg, slug: str | None = None, allow_code: bool = False) -> dict:
                 continue
             item = {"id": f["id"], "slug": f["slug"], "path": f["path"], "state": _state_of(f, old.get(f["id"])),
                     "version": f["version"], "errors": list(f["errors"]), "cases": [], "cost": None,
+                    "warnings": list(f.get("warnings") or []),
                     "active": f["state"] == "active", "label": f["def"].get("label")}
             out["criteria"].append(item)
             if f["errors"]:

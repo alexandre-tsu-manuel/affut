@@ -9,7 +9,7 @@ Regeneration: `cd data/build && .venv/bin/python -I build_context.py securite` (
 - **Where**: https://www.data.gouv.fr/datasets/bases-statistiques-communale-departementale-et-regionale-de-la-delinquance-enregistree-par-la-police-et-la-gendarmerie-nationales
 - **Edition used**: July 2026 (published on 09/07/2026, files produced on 25/06/2026), data 2016 to 2025, commune geography as of 1 January 2026. Licence Ouverte 2.0. Downloaded on 12/11/2026 into `raw/securite/` (commune database as parquet, département and region databases as CSV, supplementary xlsx file, PDF documentation).
 - **What the database counts**: offences recorded by the police and the gendarmerie, assigned to the commune **where they were committed** (except fraud, counted at the victim's place of residence). Rates per 1000 inhabitants (municipal population 2023), or per 1000 dwellings for burglaries (dwellings 2022).
-- All 268 communes of the scope are present in the database.
+- Every commune of the scope (`communes_scope.json`, the installation's search area) must be present in the database; the build says which are missing.
 
 ### Indicators used (15, all those available at commune level)
 
@@ -40,7 +40,7 @@ Handling in the JSON:
 - `taux_moy3_estime` replaces each withheld year with `complement_info_taux`. It is the only fallback documented by the SSMSI and the one used here. It is not a value specific to the commune: every withheld commune of a département gets the same one. `estime: true` flags it.
 - `par_annee` keeps the source rows (published or not, count, rate, and the two fallback columns).
 
-Communes of the scope with a fully published 2023-2025 mean: sexual violence 164 out of 268, physical violence outside the family 176, violent theft without a weapon 166, armed robbery 87, burglary 192, vehicle theft 188, criminal damage 210. Armed robbery is withheld in most communes, including towns of 50 000 inhabitants (few offences).
+Communes of the scope with a fully published 2023-2025 mean: the share varies by indicator (measured once, 12/11/2026: from about a third of the communes for armed robbery to about four in five for criminal damage). Armed robbery is withheld in most communes, including towns of 50 000 inhabitants (few offences).
 
 ### What is computed per commune
 
@@ -61,7 +61,7 @@ Choice of weights: this is a judgement, not a measurement. The two kinds of viol
 
 Excluded from the composites: domestic violence (it says nothing about the street or the neighbourhood), non-violent theft (pickpocketing, strongly tied to stations and shopping centres), drugs (counts the persons implicated, hence the activity of the police), fraud (counted at the victim's home, often online).
 
-Reliability: `poids_estime` gives the share of the weight carried by estimated components; `fiable` is true when it is ≤ 0.2 (119 communes for `violence_personnes`, 167 for `atteintes_biens`). `percentile` is computed over the 268 communes, `percentile_parmi_fiables` only among reliable communes. The two differ a lot (for one commune of the sample: 64 over all, 33 among the reliable ones), because the small estimated communes cluster at the bottom of the ranking. To compare towns with each other, use the index itself or `percentile_parmi_fiables`.
+Reliability: `poids_estime` gives the share of the weight carried by estimated components; `fiable` is true when it is ≤ 0.2 (the count per index is in the file's `meta`). `percentile` is computed over all the communes of the scope, `percentile_parmi_fiables` only among reliable communes. The two differ a lot (for one commune of the sample: 64 over all, 33 among the reliable ones), because the small estimated communes cluster at the bottom of the ranking. To compare towns with each other, use the index itself or `percentile_parmi_fiables`.
 
 ## 2. Limits to tell the user
 
@@ -106,11 +106,11 @@ Possible use, for the owner to decide: the reported fear by mode (Institut Paris
 ## 4. Priority neighbourhoods of urban policy (QPV): `qpv.geojson`
 
 - **Source**: Agence nationale de la cohésion des territoires (ANCT), QPV 2024 boundaries (decree of 28/12/2023), https://www.data.gouv.fr/datasets/quartiers-prioritaires-de-la-politique-de-la-ville-qpv, file `QP2024_France_hexagonale_LB93.geojson` (version of 15/01/2026), Licence Ouverte.
-- **Contents**: 176 Île-de-France neighbourhoods that touch the scope + 1.5 km (including a few in Paris, at the edge). Properties: `code_qp`, `nom`, `insee_com`, `communes`, `departement`, `surface_ha`. Geometry simplified to 3 m, WGS84.
+- **Contents**: the neighbourhoods that touch the scope + 1.5 km. Properties: `code_qp`, `nom`, `insee_com`, `communes`, `departement`, `surface_ha`. Geometry simplified to 3 m, WGS84.
 - **What it is**: a zoning defined by the concentration of low-income households. **It is not a measure of crime.** Show it only as optional context, never in the safety score.
 
 ## 5. Checked / assumed
 
-- Checked: reading of the SSMSI PDF documentation (publication rules, fallback, indicator change); presence of the 268 communes; labels of the 15 indicators; consistency of the regional rates with the region database; regional transport series re-read in the file.
+- Checked: reading of the SSMSI PDF documentation (publication rules, fallback, indicator change); presence of every commune of the scope; labels of the 15 indicators; consistency of the regional rates with the region database; regional transport series re-read in the file.
 - Assumed: the plain mean of the 3 annual rates (rather than the total of offences divided by the population); the weights of the composites; the 0.2 threshold for `fiable`.
 - Not checked: the publications marked as such in the table.

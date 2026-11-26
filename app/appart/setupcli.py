@@ -21,7 +21,7 @@ import sqlite3
 import sys
 import tomllib
 import urllib.request
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 DONE, MISSING, TODO = "done", "missing", "todo"
@@ -116,9 +116,9 @@ def step_sign_in(s: Step, d, ctx) -> None:
 def step_mailbox(s: Step, d, ctx) -> None:
     from . import mail
     h = ctx.get("household")
-    if h is not None and h.kind == "buy":
-        s.add(DONE, "skipped: the mail source is rent-only (this search is a purchase)")
-        return
+    if h is not None and h.kind == "buy":     # the mail source collects sales too (deal.SOURCES), from assumed rules
+        s.add(TODO, "this search is a purchase: the sale alerts are read with rules not validated yet "
+                    "(docs/SOURCES.md, sale mode of the mail alerts)")
     src = d.raw["sources"]
     conf = src.get("mail")
     enabled = "mail" in src["enabled"]
@@ -357,6 +357,12 @@ def step_criteria(s: Step, d, ctx) -> None:
     s.rows.insert(0, {"status": DONE, "text": " · ".join(parts)})
 
 
+# The region pipeline is not run automatically (it downloads data): the timetable is refreshed by hand.
+TIMETABLE_WARN_DAYS = 14
+TIMETABLE_REFRESH = ("`region build --step gtfs --step stations --step transit`, then `journeys` "
+                     "(docs/REGION.md §4)")
+
+
 def _timetable_end(region: dict, data_dir: Path) -> str | None:
     from .region import gtfs_dirs
     ends = []
@@ -382,7 +388,9 @@ def step_region(s: Step, d, ctx) -> None:
         s.add(MISSING, f"not built yet in {data_dir}: {', '.join(absent)} (`region build`)")
     end = _timetable_end(reg, data_dir)
     if end and end < date.today().isoformat():
-        s.add(TODO, f"timetable expired on {end}: `region build --step gtfs --step stations`")
+        s.add(TODO, f"timetable expired on {end}: {TIMETABLE_REFRESH}")
+    elif end and end <= (date.today() + timedelta(days=TIMETABLE_WARN_DAYS)).isoformat():
+        s.add(TODO, f"timetable valid until {end} only: {TIMETABLE_REFRESH}")
     if not any(r["status"] == MISSING for r in s.rows):
         s.add(DONE, f"{reg.get('id') or d.raw['region']['preset']}"
                     + (f" · timetable valid until {end}" if end else ""))

@@ -446,18 +446,13 @@ def _region() -> dict:
 
 
 def map_lines(h=None) -> tuple[str, ...]:
-    """Lines whose stations get a walking zone on the map: the household's `map.emphasis_lines`, else the region's;
-    a former installation (no household at all) keeps the lines it always had (deploy.LEGACY_MAP)."""
+    """Lines whose stations get a walking zone on the map: the household's `map.emphasis_lines`, else the region's.
+    A former config.toml carries its lines in the household it is converted to (deploy.LEGACY_MAP); a new installation
+    starts with none (regions/<id>/region.toml [map] emphasis_lines)."""
     if MAP_LINES is not None:
         return tuple(MAP_LINES)
     h = h if h is not None else _household()
     lines = ((h.settings.get("map") or {}).get("emphasis_lines") if h else None)
-    if lines is None and (h is None or h.source == "default"):
-        try:
-            from appart.deploy import LEGACY_MAP
-            lines = LEGACY_MAP["emphasis_lines"]
-        except Exception:  # noqa: BLE001
-            lines = None
     if lines is None:
         lines = (_region().get("map") or {}).get("emphasis_lines")
     return tuple(lines or ())

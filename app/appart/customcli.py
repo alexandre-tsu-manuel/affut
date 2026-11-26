@@ -489,6 +489,8 @@ def do_check(cfg, slug: str | None, as_json: bool) -> int:
         print(head)
         for e in c["errors"]:
             print(f"  error: {e['path']}: {e['message']}")
+        for e in c.get("warnings") or []:
+            print(f"  warning: {e['path']}: {e['message']}")
         if c["cases"]:
             ok = sum(1 for k in c["cases"] if k.get("ok"))
             skipped = sum(1 for k in c["cases"] if k.get("ok") is None)

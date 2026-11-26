@@ -58,6 +58,7 @@
       "properties": { "publications": { "enum": ["fill", "none"] } }
     },
     "takes_over": {
+      "description": "Deprecated and ignored (accepted so that an existing file stays valid; criteria check warns)",
       "type": "object",
       "additionalProperties": false,
       "properties": {

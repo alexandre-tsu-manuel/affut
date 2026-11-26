@@ -311,7 +311,7 @@ configuration as JSON, with secrets reduced to set or absent.
 | `finance` | For a purchase: `down_payment`, `rate_pct`, `years`, `insurance_pct`, `notary_pct`, `notary_pct_new` (section 10.2). |
 | `criteria` | `enabled`: the optional registry criteria switched on. |
 | `default_weights` | Weight per weight key, used for a new formula. |
-| `map` | `center`, `zoom`, `emphasis_lines`; null keys fall back to the region. |
+| `map` | `center`, `zoom`, `emphasis_lines`; null keys fall back to the region. `emphasis_lines` also names the station slots of the features (§7.5). |
 | `prompt_context` | Free text given to the model about the household's search. |
 | `capture` | `autopilot_sites`: the sites where the owner allows the autopilot. |
 | `setup` | `done`, `done_at`. |
@@ -363,9 +363,13 @@ written for the primary destination of each mode and read as a fallback under th
 | `transit-profile` | A new or moved transit destination | `journeys.build(cfg, destination=id)`: the transit profile of that destination. |
 | `dest-features` | A new or moved destination, a mode change | Purges its cache rows, then `compute_dest`, active listings first, in batches of 200. |
 | `scope-build` | A change of zone or excluded departments | `region.build(cfg, ["scope"])`. |
-| `region-build` | Not enqueued by any route today | `region.build(cfg, steps)`. |
 | `criteria-eval` | A new or changed household criterion | `customcrit.handle_job`: evaluates that criterion. |
 | `criteria-test` | A trial asked in the page | Answers a sample of listings for a criterion version. |
+
+The region pipeline is not a job (it downloads data): a new timetable is fetched by hand with `region build --step
+gtfs --step stations --step transit`, then `journeys` (§6.4, [REGION.md](REGION.md) §4). `setup status` and the
+status API of the Réglages page (`region.timetable.days_left`, `advice`) say when the GTFS calendar ends within 14
+days or is over.
 
 `python -m appart jobs [--once] [--list]` syncs the local criteria folders, then runs pending jobs, unless a
 collection holds the run lock. A job running for more than an hour goes back to pending. `collect` runs the pending
@@ -439,7 +443,7 @@ uncertain band. Thresholds: `[dedup]` of `defaults.toml`.
 
 `features/compute.py` computes for each touched listing: home facts and energy cost (`home.py`), text rules
 (`textrules.py`), the kind of ad (`adkind.py`: offer, wanted, suspect), employer housing (`employer.py`), the programme
-(`programme.py`), neighbourhood context (`context.py`), fixed rail-line slots (`stations.py`), the sale kind
+(`programme.py`), neighbourhood context (`context.py`), the nearest station of each emphasised line (`stations.py`: one slot per `map.emphasis_lines` entry, plus the best other heavy rail line), the sale kind
 (`buyrules.py`), and the travel times (section 6). Each module carries a version, and a change of version recomputes.
 
 ### 7.6 Enrichment by a model
@@ -664,7 +668,7 @@ account. Whoever installs and the owner are trusted. Reporting a flaw: [SECURITY
 | 12 | Legacy basic access. | Off by default; needs the proxy secret; `api/capture` only; warning at start; last use recorded. |
 | 13 | Brute force, flooding. | Rate limits (section 3.6); body sizes bounded (captures 3 MiB). |
 | 14 | XSS through names, notes, listing text. | Page text set with `textContent`; CSP; `nosniff`; captured pages stored as JSON, never served as HTML; glossary hovers built in one pass with escaped attributes. |
-| 15 | Secrets in the repository or logs. | Secrets in the environment or 0600 files; `config show` masks them; `.gitignore` covers `var/`, `affut.toml`, `*.env`, `secret.key`, `service.token`, `criteria/`; the bootstrap link is logged once, expires, and works once. |
+| 15 | Secrets in the repository or logs. | Secrets in the environment or 0600 files; `config show` masks them; `.gitignore` covers `var/`, `affut.toml`, `*.env`, `secret.key`, `service.token`, `criteria/`; every log record (uvicorn's included) goes through `appart/logsafe.py`, which writes `***` for the `Authorization` header, tokens, JWTs, API keys, OAuth codes and `token=` of a URL, and the secret environment values, exceptions included (`test_logsafe.py`); the bootstrap link is the one secret logged on purpose: once, it expires, and works once. |
 | 16 | Hostile listing text sent to a model. | Section 12.2. |
 | 17 | Hostile code in a server criterion. | Section 12.3. |
 
