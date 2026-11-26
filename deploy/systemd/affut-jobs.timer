@@ -1,6 +1,6 @@
 # Pending jobs of the household's changes (Réglages page). Cheap when there is nothing to do.
 [Unit]
-Description=Affût - jobs (toutes les 5 minutes)
+Description=Affût - jobs (every 5 minutes)
 
 [Timer]
 Unit=affut@jobs.service

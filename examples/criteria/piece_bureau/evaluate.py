@@ -1,4 +1,4 @@
-"""Une pièce où travailler : plus de chambres que de chambres occupées, ou un bureau cité par l'annonce."""
+"""A room to work in: more bedrooms than occupied bedrooms, or a study mentioned by the listing."""
 from appart.critapi import Result, unknown
 
 

@@ -1,6 +1,6 @@
 # Free-text reasons of the duels, mapped to criteria by the model; does nothing while [enrich] enabled = false.
 [Unit]
-Description=Affût - duel-reasons (toutes les 6 heures)
+Description=Affût - duel-reasons (every 6 hours)
 
 [Timer]
 Unit=affut@duel-reasons.service

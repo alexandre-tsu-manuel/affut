@@ -1,6 +1,6 @@
 # Collection of the sources of [sources] enabled. Check each site's terms before enabling a source (docs/SOURCES.md).
 [Unit]
-Description=Affût - collect (toutes les 3 heures)
+Description=Affût - collect (every 3 hours)
 
 [Timer]
 Unit=affut@collect.service

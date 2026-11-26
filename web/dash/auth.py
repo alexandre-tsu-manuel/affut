@@ -916,7 +916,7 @@ def ensure_bootstrap() -> str | None:
         conn.close()
     if url:
         hours = int(_d().raw["auth"]["bootstrap_ttl_hours"])
-        log.warning("Affût : aucun propriétaire. Ouvrez %s (valable %d h, usage unique)", url, hours)
+        log.warning("Affût: no owner yet. Open %s (valid %d h, single use)", url, hours)
     return url
 
 
@@ -1271,17 +1271,17 @@ def startup() -> None:
     d = _d()
     d.secret_key()                    # §3.3: a missing, short or corrupt key stops the start-up here (ConfigError)
     for path, mode in d.loose_secret_files():
-        log.warning("Affût : %s est lisible par d'autres que son propriétaire (mode %04o) ; "
-                    "restreignez-le avec : chmod 600 %s", path, mode, path)
+        log.warning("Affût: %s is readable by others than its owner (mode %04o); "
+                    "restrict it with: chmod 600 %s", path, mode, path)
     if d.raw["auth"]["legacy_basic"].get("enabled"):
-        log.warning("Affût : accès basique de transition activé sur api/capture ([auth.legacy_basic]) ; "
-                    "à couper dès que les extensions utilisent un jeton")
+        log.warning("Affût: transitional basic access enabled on api/capture ([auth.legacy_basic]); "
+                    "turn it off as soon as the extensions use a token")
     if demo_requested() and not demo():
-        log.error("Affût : mode démo refusé (AFFUT_AUTH_MODE=none exige public_url et server.host en localhost)")
+        log.error("Affût: demo mode refused (AFFUT_AUTH_MODE=none requires public_url and server.host on localhost)")
     elif demo():
-        log.warning("Affût : mode démo, aucune authentification (localhost seulement)")
+        log.warning("Affût: demo mode, no authentication (localhost only)")
     elif not configured():
-        log.error("Affût : aucun fournisseur SSO dans [auth.providers] ; l'application n'est pas servie")
+        log.error("Affût: no SSO provider in [auth.providers]; the application is not served")
     try:
         ensure_bootstrap()
     except Exception:  # noqa: BLE001  the server still starts; the command below gives a link
@@ -1303,7 +1303,7 @@ def main(argv: list[str]) -> int:
         print("usage: python -m dash.auth bootstrap-token", file=sys.stderr)
         return 2
     if not configured():
-        print("aucun fournisseur SSO dans [auth.providers] de affut.toml", file=sys.stderr)
+        print("no SSO provider in [auth.providers] of affut.toml", file=sys.stderr)
         return 1
     conn = _db()
     try:

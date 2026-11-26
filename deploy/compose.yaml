@@ -1,4 +1,4 @@
-# Affût with Docker Compose (docs/INSTALL.md, "Installation avec Docker").
+# Affût with Docker Compose (docs/INSTALL.md, "Installation with Docker").
 #
 #   cp affut.example.toml deploy/affut.toml          # then edit: public_url, SSO provider, sources, trusted_proxies
 #   cp deploy/affut.env.example deploy/affut.env     # then fill in the secrets; chmod 600 deploy/affut.env

@@ -43,10 +43,10 @@ def parse(spec: str) -> dict[str, int]:
         name, sep, every = item.partition("=")
         m = re.fullmatch(r"(\d+)([smhd])", every)
         if not sep or not COMMAND_RE.match(name) or not m or int(m.group(1)) == 0:
-            raise ValueError(f"élément de planning invalide : {item!r} (attendu : commande=5m, 3h, 1d...)")
+            raise ValueError(f"invalid schedule item: {item!r} (expected: command=5m, 3h, 1d...)")
         out[name] = int(m.group(1)) * UNITS[m.group(2)]
     if not out:
-        raise ValueError("planning vide")
+        raise ValueError("empty schedule")
     return out
 
 
