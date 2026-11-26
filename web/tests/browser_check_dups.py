@@ -97,7 +97,9 @@ def start(tmp: Path, name: str):
 
 def new_ctx(browser, profile="p2", **kw):
     # the page's CSP (script-src 'self') forbids string evaluation: Playwright's wait_for_function("…") needs it lifted
-    ctx = browser.new_context(**{"bypass_csp": True, **kw})
+    # the checks read the page in French (its language follows the browser's, dash/lang.py): browser_check_i18n.py reads it
+    # in English
+    ctx = browser.new_context(**{"bypass_csp": True, "locale": "fr-FR", **kw})
     ctx.forbidden = []
     def block(route):
         ctx.forbidden.append(route.request.url)

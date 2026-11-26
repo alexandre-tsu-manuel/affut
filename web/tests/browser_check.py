@@ -56,7 +56,9 @@ BLOCKED = re.compile(r"^https?://([^/]*\.)?(leboncoin\.fr|seloger\.com|cloudimg\
 def new_ctx(browser, profile="p2", **kw):
     """A browser context with a profile already chosen (None: first visit, the page asks who is there)."""
     # the page's CSP (script-src 'self') forbids string evaluation: Playwright's wait_for_function("…") needs it lifted
-    ctx = browser.new_context(**{"bypass_csp": True, **kw})
+    # the checks read the page in French (its language follows the browser's, dash/lang.py): browser_check_i18n.py reads it
+    # in English
+    ctx = browser.new_context(**{"bypass_csp": True, "locale": "fr-FR", **kw})
     # never a request to these two sites, not even for a thumbnail: their pictures are answered here by an empty image
     ctx.route(BLOCKED, lambda r: r.fulfill(status=200, content_type="image/gif", body=PIXEL))
     # signed in as that member (browser_check_auth: a session per member, the same cookie for every test server)
