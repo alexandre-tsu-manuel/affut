@@ -226,3 +226,69 @@ def test_custom_detail_of_one_listing(house, authkit):
     d = adapter.custom_detail("fake", "a2", household.load())
     assert list(d) == ["x_en_etage"] and d["x_en_etage"]["value"] == "yes" and d["x_en_etage"]["method"] == "field"
     assert adapter.custom_detail("fake", "absent", household.load()) == {}
+
+
+# ------------------------------------------------------------------------------------------------ criteria on the disk
+DISK_DEF = {"schema": 1, "label": "Une pièce bureau", "description": "Une pièce fermée où travailler.",
+            "group": "Logement", "answer": "tri", "polarity": "good", "mode": "weight", "weight": 6, "cut": False,
+            "state": "active", "ask": [{"id": "bureau_cite", "analyzer": "text", "answer": "tri",
+                                        "question": "L'annonce décrit une pièce bureau."}],
+            "value": {"module": "evaluate.py"}}
+
+
+def disk_criterion(slug="piece_bureau", removed=False, **over):
+    """A row of local_criteria, as critlocal.sync writes it (docs/ARCHITECTURE-K.md §12.2.8)."""
+    from appart import household
+    authkit.ensure_owners()
+    sql("INSERT INTO local_criteria(id, slug, version, state, position, def, source_hash, error, synced_at, removed_at) "
+        "VALUES (?, ?, 'v-disk-1', 'active', 0, ?, 'h', NULL, '2026-11-26T10:00:00Z', ?)",
+        (f"x_{slug}", slug, json.dumps({**DISK_DEF, **over}), "2026-11-26T11:00:00Z" if removed else None))
+    return f"x_{slug}"
+
+
+@pytest.fixture
+def criteria_dir(tmp_path, monkeypatch):
+    d = tmp_path / "criteria"
+    d.mkdir()
+    monkeypatch.setenv("AFFUT_CRITERIA_DIR", str(d))
+    return d
+
+
+def test_get_lists_both_origins_the_disk_one_with_its_folder(house, criteria_dir):
+    p1, v1 = house["p1"], house["v1"]
+    assert post(p1, crit(method="keyword", spec={"any": ["au calme"]}), rev(p1)).status_code == 201
+    cid = disk_criterion()
+    got = {e["id"]: e for e in v1.get(URL).json()["criteria"]}
+    assert set(got) == {"x_calme", cid}
+    assert got["x_calme"]["custom"]["origin"] == "page" and "path" not in got["x_calme"]["custom"]
+    disk = got[cid]["custom"]
+    assert disk["origin"] == "disk" and disk["path"] == str(criteria_dir / "piece_bureau")
+    assert got[cid]["label"] == "Une pièce bureau" and got[cid]["kind"] == "custom"
+    hh = p1.get("/api/household").json()
+    assert {"x_calme", cid} <= {c["id"] for c in hh["criteria"]}
+
+
+def test_put_delete_and_trial_of_a_disk_criterion_are_refused(house, criteria_dir):
+    p1, p2 = house["p1"], house["p2"]
+    cid = disk_criterion()
+    gone = disk_criterion("ancien_sol", removed=True)
+    want = {"detail": "disk_criterion", "path": str(criteria_dir / "piece_bureau")}
+    n = rev(p1)
+    r = p1.put(f"{URL}/{cid}", json={"label": "Bureau", "state": "off"}, headers={**O, "If-Match": f'"{n}"'})
+    assert r.status_code == 409 and r.json() == want
+    assert p1.put(f"{URL}/{cid}", json={"label": "Bureau"}, headers=O).json() == want     # even without If-Match
+    r = p1.delete(f"{URL}/{cid}", headers={**O, "If-Match": f'"{n}"'})
+    assert r.status_code == 409 and r.json() == want
+    r = p1.post(f"{URL}/test", json={**crit(), "id": cid}, headers=O)
+    assert r.status_code == 409 and r.json() == want
+    # a folder that left the disk: still not the page's to change
+    r = p1.delete(f"{URL}/{gone}", headers={**O, "If-Match": f'"{n}"'})
+    assert r.status_code == 409 and r.json()["path"] == str(criteria_dir / "ancien_sol")
+    # a member who is not an owner: refused before anything else
+    assert p2.put(f"{URL}/{cid}", json={"label": "x"}, headers={**O, "If-Match": f'"{n}"'}).status_code == 403
+    # nothing written: the row, the revision, no job
+    assert [tuple(r) for r in sql("SELECT state, removed_at FROM local_criteria WHERE id = ?", (cid,))] == [("active", None)]
+    assert rev(p1) == n and sql("SELECT COUNT(*) FROM jobs")[0][0] == 0
+    # a page criterion of the same household is still written as before
+    pid = post(p1, crit(method="keyword", spec={"any": ["au calme"]}), n).json()["criterion"]["id"]
+    assert p1.put(f"{URL}/{pid}", json={"label": "Au calme"}, headers={**O, "If-Match": f'"{n + 1}"'}).status_code == 200
