@@ -757,3 +757,14 @@ def test_mail_check_exit_1_when_a_folder_cannot_be_opened(cfg, monkeypatch, no_i
     finally:
         srv.close()
     assert code == 1 and any(line.startswith("  Spam") and "ERROR" in line for line in lines)
+
+
+def test_mail_check_in_buy_says_sales_are_read_not_skipped(cfg, monkeypatch, no_imap_env):
+    c = _mail_cfg(cfg, env_file=None)
+    monkeypatch.setattr(type(c), "deal", property(lambda self: "buy"), raising=False)
+    lines: list[str] = []
+    mail.check(c, out=lines.append)
+    out = "\n".join(lines)
+    assert "sale alerts are read with rules not validated yet" in out and "skipped" not in out
+    from appart import deal
+    assert deal.source_supported("mail", "buy")          # what the message says: collect reads sale alerts

@@ -116,9 +116,9 @@ def step_sign_in(s: Step, d, ctx) -> None:
 def step_mailbox(s: Step, d, ctx) -> None:
     from . import mail
     h = ctx.get("household")
-    if h is not None and h.kind == "buy":
-        s.add(DONE, "skipped: the mail source is rent-only (this search is a purchase)")
-        return
+    if h is not None and h.kind == "buy":     # the mail source collects sales too (deal.SOURCES), from assumed rules
+        s.add(TODO, "this search is a purchase: the sale alerts are read with rules not validated yet "
+                    "(docs/SOURCES.md, sale mode of the mail alerts)")
     src = d.raw["sources"]
     conf = src.get("mail")
     enabled = "mail" in src["enabled"]

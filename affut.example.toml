@@ -68,7 +68,8 @@ packs = ["fr"]                              # country packs: energy prices, rent
 # ---- Sources. A source joins `enabled` only once the user has confirmed they may use it (docs/SOURCES.md) -------
 [sources]
 enabled = ["bienici", "captures"]           # bienici | inli | cdchabitat | jinka | mail | captures
-#                                           # "mail" (rent only): after step 3, once `mail check` sees the alerts
+#                                           # "mail": after step 3, once `mail check` sees the alerts
+#                                           # (in buy mode it reads sale alerts, with rules not validated yet)
 
 # [sources.jinka]                           # token: AFFUT_JINKA_TOKEN in the secrets file
 # token_file = "./.secrets/jinka.env"       # deprecated: JINKA_TOKEN=... file, read with a warning when the variable is absent

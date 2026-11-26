@@ -213,12 +213,15 @@ def _step(rep, key):
     return next(s for s in rep["steps"] if s["id"] == key)
 
 
-def test_buy_skips_the_mailbox_step(tmp_path, monkeypatch):
+def test_buy_checks_the_mailbox_and_says_sale_alerts_are_not_validated(tmp_path, monkeypatch):
     for k, v in SECRETS.items():
         monkeypatch.setenv(k, v)
     rep = setupcli.status(str(complete_install(tmp_path, kind="buy")))
     rows = _step(rep, "mailbox")["rows"]
-    assert rows == [{"status": "done", "text": "skipped: the mail source is rent-only (this search is a purchase)"}]
+    assert rows[0] == {"status": "todo", "text": "this search is a purchase: the sale alerts are read with rules not "
+                                                 "validated yet (docs/SOURCES.md, sale mode of the mail alerts)"}
+    texts = " | ".join(r["text"] for r in rows[1:])
+    assert "a***@example.org" in texts and "skipped" not in texts       # the mailbox is checked as in rent
 
 
 def test_mailbox_reports_a_silent_site_and_the_deprecated_env_file(tmp_path, monkeypatch):
