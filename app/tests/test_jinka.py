@@ -1,6 +1,7 @@
 """Jinka: parser on a synthetic dashboard page, token handling, and the 'absence proves nothing' rule."""
 import base64
 import json
+import logging
 import time
 
 import pytest
@@ -100,6 +101,11 @@ class JinkaClient:
         return Response(url, 200, {}, json.dumps(body))
 
 
+@pytest.fixture(autouse=True)
+def _no_token_env(monkeypatch):
+    monkeypatch.delenv("AFFUT_JINKA_TOKEN", raising=False)
+
+
 @pytest.fixture
 def jcfg(cfg, tmp_path):
     (tmp_path / "jinka.env").write_text(f"# comment\nJINKA_TOKEN={jwt(time.time() + 30 * 86400)}\n")
@@ -137,6 +143,31 @@ def test_expired_or_missing_token_fails_without_any_request(page, jcfg, conn, cl
     run = run_source(conn, jcfg, jinka.Jinka(jcfg), client, now_fn=clock)
     assert run["status"] == "failed" and "token file not readable" in run["error"]
     assert "eyJ" not in run["error"]
+
+
+def test_token_comes_from_the_environment_first(page, cfg, conn, clock, monkeypatch, caplog):
+    token = jwt(time.time() + 10 * 86400)
+    monkeypatch.setenv("AFFUT_JINKA_TOKEN", token)
+    cfg.raw["sources"]["jinka"].pop("token_file", None)
+    client = JinkaClient(page)
+    with caplog.at_level(logging.WARNING, "appart.sources.jinka"):
+        run = run_source(conn, cfg, jinka.Jinka(cfg), client, now_fn=clock)
+    assert run["status"] == "ok", run
+    assert client.calls and all(h["Authorization"] == f"Bearer {token}" for _, h in client.calls)
+    assert "deprecated" not in caplog.text and token not in caplog.text
+    assert 9.9 < jinka.token_info(cfg)["days_left"] <= 10
+
+
+def test_token_file_is_a_deprecated_fallback(jcfg, caplog):
+    jinka._warned_token_file.clear()
+    with caplog.at_level(logging.WARNING, "appart.sources.jinka"):
+        assert "days_left" in jinka.token_info(jcfg)
+    assert "token_file is deprecated" in caplog.text and "AFFUT_JINKA_TOKEN" in caplog.text
+
+
+def test_no_token_at_all_names_the_variable(cfg):
+    cfg.raw["sources"]["jinka"].pop("token_file", None)
+    assert jinka.token_info(cfg) == {"error": "AFFUT_JINKA_TOKEN not set (secrets file of the deploy)"}
 
 
 def test_token_info_shows_only_the_expiry(jcfg):

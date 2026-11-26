@@ -407,7 +407,7 @@ Validated by `app/appart/schema/criterion.schema.json`; an unknown key is an err
 | `[value].module` | relative path, under `criteria_dir` | Two folders may share a module (variants through `[params]`). |
 | `[value].unsafe` | boolean, default false | True: the installer accepts a module that the static check of `criteria check` refuses (see [SECURITY.md](SECURITY.md)). |
 | `[merge].publications` | `fill` (default) \| `none` | `fill`: in the page, an unknown or missing value of one publication is filled from another publication of the same home. |
-| `[takes_over].answers` | list of ids | Former rows of the Questions whose answers this criterion takes over. |
+| `[takes_over].answers` | list of ids | Deprecated and ignored: still accepted so that an existing file stays valid, `criteria check` warns. |
 
 ### The six core analyzers
 

@@ -70,8 +70,8 @@ packs = ["fr"]                              # country packs: energy prices, rent
 enabled = ["bienici", "captures"]           # bienici | inli | cdchabitat | jinka | mail | captures
 #                                           # "mail" (rent only): after step 3, once `mail check` sees the alerts
 
-# [sources.jinka]                           # token: AFFUT_JINKA_TOKEN
-# token_file = "./.secrets/jinka.env"
+# [sources.jinka]                           # token: AFFUT_JINKA_TOKEN in the secrets file
+# token_file = "./.secrets/jinka.env"       # deprecated: JINKA_TOKEN=... file, read with a warning when the variable is absent
 
 # ---- Step 3. Alert mailbox: a mailbox dedicated to the alerts, IMAP enabled ---------------------------------------
 # Credentials: AFFUT_IMAP_USER and AFFUT_IMAP_PASSWORD in the secrets file, typed by the user. The mailbox is only

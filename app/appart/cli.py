@@ -15,7 +15,7 @@ def _jinka_token_line(cfg) -> str:
     if "error" in t:
         return f"PROBLEM: {t['error']}"
     if t["days_left"] <= 0:
-        return f"EXPIRED on {t['expires_at']}: renew JINKA_TOKEN"
+        return f"EXPIRED on {t['expires_at']}: renew AFFUT_JINKA_TOKEN"
     return f"expires {t['expires_at']} ({t['days_left']:.0f} days left)"
 
 

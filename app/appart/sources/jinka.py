@@ -4,8 +4,10 @@
   - GET /alert/{id}/dashboard?page=N   -> {alert, ads: [...], pagination: {totals, nbPages}}, 24 ads per page
   - GET /alert/{id}/ad/{adId}          -> {ad, alert}: the same ad object; used only to ask "still online?"
 
-GET only: nothing on the account or the alert is ever modified. The bearer token is read from the
-secrets file at run time, sent in the Authorization header only, and never logged, stored or printed.
+GET only: nothing on the account or the alert is ever modified. The bearer token comes from the environment
+variable AFFUT_JINKA_TOKEN (the secrets file of the deploy); the former `[sources.jinka] token_file` (a KEY=value file
+with a JINKA_TOKEN line) is still read when the variable is absent, with a deprecation warning. The token is sent in
+the Authorization header only, and never logged, stored or printed.
 
 The alert covers a much wider zone than ours: ads are filtered locally on the configured communes.
 The list only holds recent, non-expired ads, so an ad may leave it without being withdrawn:
@@ -15,6 +17,8 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
+import os
 import re
 import time
 from datetime import datetime, timezone
@@ -25,6 +29,9 @@ from ..http import FetchError
 from ..store import signature
 from .base import Check, Item, SearchResult, Source, scope_check
 
+log = logging.getLogger(__name__)
+
+TOKEN_VAR = "AFFUT_JINKA_TOKEN"
 TOKEN_RE = re.compile(r"^\s*(?:export\s+)?JINKA_TOKEN\s*=\s*[\"']?([^\"'\s#]+)", re.M)
 
 
@@ -42,6 +49,30 @@ def read_token(path) -> str:
     return m.group(1)
 
 
+_warned_token_file: set = set()
+
+
+def _secret_of(cfg):
+    d = getattr(cfg, "deploy", None)
+    return d.secret(TOKEN_VAR) if d is not None else (os.environ.get(TOKEN_VAR) or None)
+
+
+def resolve_token(cfg) -> str:
+    """The bearer token: AFFUT_JINKA_TOKEN from the environment; else, deprecated, the JINKA_TOKEN line of
+    `[sources.jinka] token_file`. Raises TokenError (never with the value)."""
+    value = _secret_of(cfg)
+    if value:
+        return value.strip()
+    path = (cfg.source("jinka") or {}).get("token_file")
+    if not path:
+        raise TokenError(f"{TOKEN_VAR} not set (secrets file of the deploy)")
+    if str(path) not in _warned_token_file:
+        _warned_token_file.add(str(path))
+        log.warning("[sources.jinka] token_file is deprecated: put %s in the secrets file of the deploy "
+                    "(environment) instead", TOKEN_VAR)
+    return read_token(cfg.base / path)
+
+
 def token_expiry(token: str) -> datetime | None:
     """`exp` of the JWT (no other claim is ever looked at)."""
     try:
@@ -54,11 +85,8 @@ def token_expiry(token: str) -> datetime | None:
 
 def token_info(cfg) -> dict:
     """For `status`: {"expires_at", "days_left"} or {"error"}. Nothing else of the token leaves here."""
-    conf = cfg.source("jinka")
-    if not conf.get("token_file"):
-        return {"error": "no token_file configured"}
     try:
-        exp = token_expiry(read_token(cfg.base / conf["token_file"]))
+        exp = token_expiry(resolve_token(cfg))
     except TokenError as e:
         return {"error": str(e)}
     if exp is None:
@@ -190,17 +218,17 @@ class Jinka(Source):
 
     def _auth(self) -> dict:
         if self._token is None:
-            token = read_token(self.cfg.base / self.conf["token_file"])
+            token = resolve_token(self.cfg)
             exp = token_expiry(token)
             if exp is not None and exp <= datetime.now(timezone.utc):
-                raise TokenError(f"token expired on {exp:%Y-%m-%d}: renew JINKA_TOKEN")
+                raise TokenError(f"token expired on {exp:%Y-%m-%d}: renew {TOKEN_VAR}")
             self._token = token
         return {"Authorization": f"Bearer {self._token}"}
 
     def _get(self, client, path: str, retries: int = 0):
         r = client.get(self.api + path, accept="application/json", retries=retries, headers=self._auth())
         if r.status == 401:
-            raise TokenError("token expired or rejected (HTTP 401): renew JINKA_TOKEN")
+            raise TokenError(f"token expired or rejected (HTTP 401): renew {TOKEN_VAR}")
         return r
 
     def search(self, client) -> SearchResult:
