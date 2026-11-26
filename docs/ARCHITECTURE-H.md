@@ -138,6 +138,7 @@ mais sans appel de plus) : `sheet.kitchen_layout` (`open` / `semi_open` / `close
 `sheet.building_period`, `sheet.renovated_or_recent`, `home.wc_separate`, `home.bathroom_count`,
 `home.bedroom_count`, `home.living_m2`, `home.main_bedroom_m2`, `home.has_entrance`, `home.heating_mode`,
 `home.heating_energy`, `home.outdoor.kind`, `home.outdoor.m2`. Opérateurs : `==`, `!=`, `>=`, `<=`, `>`, `<`, `in`.
+(`home.surface_eff` and `sheet.floor_type`: removed in lot K (see ARCHITECTURE-K §12.1).)
 
 Exemples : « cuisine fermée » est `field` sur `sheet.kitchen_layout == "closed"` (la fiche le lit déjà) ; « pas de
 rez-de-chaussée » est `field` sur `floor >= 1` ; « DPE C ou mieux » est `field` sur `dpe <= "C"`.
@@ -161,7 +162,7 @@ proximité »), et la page le dit : « d'après le texte de l'annonce, pas d'apr
 enrichie** (une ligne `enrichments` en `status = 'ok'`).
 
 - Entrée par annonce : les champs structurés (`enrich.STRUCTURED`), `source_facts`, la description (6 000 caractères
-  au plus), et de la fiche : `summary_fr`, `photo_notes`, les valeurs et preuves de `kitchen_layout`, `floor_type`,
+  au plus), et de la fiche : `summary_fr`, `photo_notes`, les valeurs et preuves de `kitchen_layout`, `floor_type` (removed in lot K (see ARCHITECTURE-K §12.1)),
   `exposure`, `through`, `top_floor`, `sun_protection`, `home.outdoor`, `home.evidence`. Les photos elles-mêmes ne
   sont pas relues : le critère voit ce que l'enrichissement en a noté. `uses_photos = true` (tranche C5) relit les
   photos du dossier `var/photos/<id>/` avec l'outil `Read` confiné, une annonce par appel.
@@ -342,7 +343,7 @@ Réponse d'un essai :
 
 ```json
 { "version": "9f2c41d07ab3e6c5", "state": "done", "job": null,
-  "results": [ { "key": "bienici:ag-123", "title": "T3 65 m² Chatou", "value": "yes", "score": 1,
+  "results": [ { "key": "bienici:ag-123", "title": "T3 65 m² Val-Fleuri", "value": "yes", "score": 1,
                  "confidence": 0.9, "evidence": "sans vis-à-vis", "note": 1 },
                { "key": "inli:PRV-88", "title": "T3 70 m² Bois-Clairet", "value": "unknown", "score": null,
                  "confidence": 0, "evidence": "", "note": null } ] }
@@ -366,7 +367,7 @@ python -m appart criteria add "Pas de vis-à-vis" --phrase "Le logement n'a pas 
         [--method model|keyword|field|poi] [--spec '{"any": ["sans vis-à-vis"]}'] [--photos] [--id x_vis_a_vis]
 python -m appart criteria test (x_vis_a_vis | --phrase "…" [mêmes options]) [--sample 5] [--listing 812]...
 python -m appart criteria set x_vis_a_vis [--label …] [--phrase …] [--polarity …] [--cut | --no-cut] [--weight …]
-python -m appart criteria enable <id> | disable <id>   # critère fourni optionnel (parking, pets…) ou personnalisé
+python -m appart criteria enable <id> | disable <id>   # critère fourni optionnel (parking, pets…) ou personnalisé; pets: removed in lot K
 python -m appart criteria remove x_vis_a_vis     # archive
 python -m appart criteria eval [--id x_…] [--limit N] [--retry-failed] [--dry-run]
 python -m appart criteria status                 # par critère : évaluables, évaluées, connues, échecs, appels restants
@@ -640,7 +641,7 @@ mécanisme existant.
 | Sources `inli`, `cdchabitat`, `jinka`, `mail`, `captures` | Sautées par `collect`, signalées par `status`, `api/household.sources` et la page (« location seulement dans cette version »). `config check` avertit sans échouer. |
 | `duel-reasons`, `answer-notes` | Arrêt propre (`stopped: "location seulement"`). |
 | Scénarios de prix des Questions, répartition du marché par tranche de loyer | Masqués. |
-| Critère `energy_cost`, destinations, surface, agencement, été, extérieur, esthétique, quartier, critères personnalisés | Inchangés. |
+| Critère `energy_cost`, destinations, surface, agencement, été, extérieur, esthétique, quartier, critères personnalisés | Inchangés. (Layout, summer and aesthetic: removed in lot K (see ARCHITECTURE-K §12.1).) |
 
 #### 11.2.5 Tranches, de la plus rentable à la moins rentable
 
@@ -734,7 +735,7 @@ python -m appart household destination archive <id>
 | 2d | Achat : apport, taux annoncé par la banque, durée | `[household.finance] down_payment`, `rate_pct`, `years` (et, s'il les connaît, `insurance_pct`, `notary_pct`) | `household set finance '{"down_payment": 60000, "rate_pct": 3.6, "years": 25}'` |
 | 3 | Zone de recherche | `[household.search] zone = {…}`, `exclude_departments` (formes : `PERSONNALISER.md`) | `household set search.zone '{"kind": "departments", "codes": ["78", "92"]}'` |
 | 4 | Destinations : nom, coordonnées, mode, rôle | `[[household.destinations]]` | `household destination add …` |
-| 5 | Critères fournis à activer | `[household.criteria] enabled = ["parking", "pets"]` | `criteria enable parking`, `criteria disable office` |
+| 5 | Critères fournis à activer | `[household.criteria] enabled = ["parking", "pets"]` | `criteria enable parking`, `criteria disable office` (`pets` and `office`: removed in lot K (see ARCHITECTURE-K §12.1)) |
 | 6 | Paramètre d'un critère fourni | `[household.criteria.params.employer_reserved] eligible = true` | `household set criteria.params.employer_reserved '{"eligible": true}'` |
 | 7 | Ce qui compte le plus (poids de départ) | `[household.default_weights] parking = 0` | `household set default_weights.parking 0` |
 | 8 | Ses propres critères, en phrases | `[[household.custom_criteria]]` (§11.1.2) | `criteria add "…" --phrase "…"` puis `criteria test x_…` |
