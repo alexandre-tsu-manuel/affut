@@ -28,7 +28,6 @@ const PENDING = new Set([
   'web/static/js/app.js',
   'web/static/js/assistantview.js',
   'web/static/js/cards.js',
-  'web/static/js/compare.js',
   'web/static/js/compareview.js',
   'web/static/js/contact.js',
   'web/static/js/custom.js',
