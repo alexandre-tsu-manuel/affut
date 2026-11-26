@@ -105,7 +105,7 @@ The table below is generated from the schema and the defaults of the code
 | `sources.mail.tls_hostname` | text | — |  | Name expected in the certificate, if it differs from `host`. |
 | `sources.mail.authserv_id` | text | — |  | Server id in `Authentication-Results` (sender check). |
 | `sources.mail.folders` | list | `["INBOX"]` | at least 1 | Folders fetched. |
-| `sources.mail.sites` | list | — | among `"leboncoin"`, `"seloger"`, `"pap"` | Sites whose alerts are read. |
+| `sources.mail.sites` | list | `["leboncoin", "seloger", "pap"]` | among `"leboncoin"`, `"seloger"`, `"pap"` | Sites whose alerts are read. |
 | `sources.mail.env_file` | path | — |  | Deprecated `KEY=value` file of the credentials (accepted, with a warning; the variables take precedence). |
 | **`[enrich]`** | table |  |  | Completion of the listing sheets by an AI model (optional: Affût works fully without one). |
 | `enrich.enabled` | boolean | `false` |  | False: no command calls a model. |

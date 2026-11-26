@@ -1,13 +1,23 @@
 # affut.toml: deployment of one Affût installation (docs/ARCHITECTURE.md §5.2).
 # Copy to affut.toml (or /etc/affut/affut.toml, or point AFFUT_CONFIG at it), adapt, then check it:
 #     cd app && uv run python -m appart --config ../affut.toml config check
-# An unknown key is an error. Secrets never go here: they come from the environment (AFFUT_SECRET_KEY,
-# AFFUT_SERVICE_TOKEN, AFFUT_AUTH_<KEY>_CLIENT_SECRET, AFFUT_JINKA_TOKEN, AFFUT_IMAP_USER, AFFUT_IMAP_PASSWORD,
-# ANTHROPIC_API_KEY). Relative paths are relative to this file.
-# The household's own criteria (budget, zone, destinations, criteria) are NOT here: the Réglages page edits them.
+#     cd app && uv run python -m appart --config ../affut.toml setup status     # where the installation stands
+# An unknown key is an error. Secrets never go here: they come from the environment, i.e. the secrets file
+# (deploy/affut.env.example): AFFUT_SECRET_KEY, AFFUT_SERVICE_TOKEN, AFFUT_AUTH_<KEY>_CLIENT_SECRET,
+# AFFUT_JINKA_TOKEN, AFFUT_IMAP_USER, AFFUT_IMAP_PASSWORD, ANTHROPIC_API_KEY or OPENAI_API_KEY. Relative paths are
+# relative to this file.
+#
+# Configuration comes first, in this order (docs/INSTALL-WITH-AN-AGENT.md); each answer is written and checked at once:
+#   1 public URL ([server])            2 SSO provider ([auth.providers.<key>])
+#   3 alert mailbox ([sources.mail])   4 rent or buy, zone, budget, destinations ([household] seed)
+#   5 model ([enrich]) and "which criteria matter to you?" (criteria-wishlist.md, [paths] criteria_dir)
+# then the services: 6 region data ([region]), 7 start, bootstrap and scheduled tasks.
+# Once the server has started, the household's settings are no longer read here: the Réglages page and
+# `python -m appart household ...` edit them.
 # Algorithm parameters: app/appart/defaults.toml, changed section by section with [advanced.<section>] at the end.
 schema = 1
 
+# ---- Step 1. Public URL -----------------------------------------------------------------------------------------
 [server]
 public_url = "https://affut.example.org/"   # https outside localhost; a path prefix is allowed ("https://h/affut/")
 host = "127.0.0.1"
@@ -19,9 +29,12 @@ trusted_proxies = ["127.0.0.1"]             # X-Forwarded-* read only from these
 var_dir = "./var"                           # databases, captures, photos, logs, secret.key, service.token
 data_dir = "./data"                         # reference files built for the region
 routing_dir = "./routing/data"              # routing graph and travel-time zones
+# criteria_dir = "./criteria"               # this installation's own criteria (<slug>/criterion.toml), step 5b.
+#                                           # Default: criteria/ next to this file. Never under var_dir, never committed.
 # db, dashboard_db, captures_dir, photos_dir, mail_dir, log_dir, cache_dir, backup_dir, capture_config, lock_file:
 # each defaults to a name under var_dir.
 
+# ---- Step 2. Sign-in (SSO) --------------------------------------------------------------------------------------
 [auth]
 session_days = 30
 session_idle_days = 14
@@ -30,42 +43,56 @@ invitation_ttl_hours = 72
 
 [auth.providers.google]
 preset = "google"                           # google | microsoft | apple | gitlab | github | oidc
-client_id = "1234567890-exemple.apps.googleusercontent.com"
-# secret: AFFUT_AUTH_GOOGLE_CLIENT_SECRET
+client_id = "1234567890-example.apps.googleusercontent.com"
+# secret: AFFUT_AUTH_GOOGLE_CLIENT_SECRET, typed by the user in the secrets file
+# callback URL to declare at the provider: <public_url>auth/callback/google
 # label = "Google"
 # trust_email = false
 
 # [auth.providers.sso]
 # preset = "oidc"
 # client_id = "affut"
-# issuer = "https://sso.affut.example.org/realms/foyer"
-# label = "SSO du foyer"
+# issuer = "https://sso.example.org/realms/household"
+# label = "Household SSO"
 
 # Transition from a basic-auth installation only: basic logins accepted on api/capture, mapped to members.
 # [auth.legacy_basic]
 # enabled = true
 # logins = { alice = "p1", bruno = "p2" }
 
+# ---- Step 6 (written now, built after the start). Region --------------------------------------------------------
 [region]
 preset = "idf"                              # regions/<preset>/region.toml, or "custom" with [region.custom]
 packs = ["fr"]                              # country packs: energy prices, rent caps, employer-reserved housing
 
+# ---- Sources. A source joins `enabled` only once the user has confirmed they may use it (docs/SOURCES.md) -------
 [sources]
 enabled = ["bienici", "captures"]           # bienici | inli | cdchabitat | jinka | mail | captures
+#                                           # "mail" (rent only): after step 3, once `mail check` sees the alerts
 
-# [sources.jinka]                           # token: AFFUT_JINKA_TOKEN (or token_file)
+# [sources.jinka]                           # token: AFFUT_JINKA_TOKEN
 # token_file = "./.secrets/jinka.env"
 
-# [sources.mail]                            # credentials: AFFUT_IMAP_USER / AFFUT_IMAP_PASSWORD (or env_file)
-# host = "imap.affut.example.org"
-# port = 993
-# authserv_id = "affut.example.org"
-# folders = ["INBOX"]
-# sites = ["leboncoin", "seloger", "pap"]
+# ---- Step 3. Alert mailbox: a mailbox dedicated to the alerts, IMAP enabled ---------------------------------------
+# Credentials: AFFUT_IMAP_USER and AFFUT_IMAP_PASSWORD in the secrets file, typed by the user. The mailbox is only
+# read (EXAMINE, BODY.PEEK): nothing is marked read, moved or deleted. Test it, storing nothing:
+#     python -m appart mail check
+# This table may exist without "mail" in [sources] enabled: the mailbox can be tested before it is collected.
+[sources.mail]
+host = "imap.example.org"                   # IMAP over TLS
+port = 993
+authserv_id = "mx.example.org"              # receiving server's id in Authentication-Results (`mail check` prints it)
+folders = ["INBOX"]                         # default ["INBOX"]; add the spam folder if alerts land there
+sites = ["leboncoin", "seloger", "pap"]     # sites whose alert e-mails are read (default: these three)
+# tls_hostname = "mail.example.org"         # name in the certificate, when it differs from host
+# env_file = "./.secrets/imap.env"          # deprecated: KEY=value file, still read with a warning
 
+# ---- Step 5a. Model (optional) ----------------------------------------------------------------------------------
 [enrich]
-enabled = false                             # AI completion of the listings
-backend = "cli"                             # cli: Claude Code CLI; api: Anthropic API (ANTHROPIC_API_KEY, model required)
+enabled = false                             # model reading of the listings and of the criteria that need one
+backend = "cli"                             # cli: Claude Code CLI; api: Anthropic API (ANTHROPIC_API_KEY, model
+#                                           # required); openai: any OpenAI-compatible endpoint (base_url, model,
+#                                           # api_key_env, default OPENAI_API_KEY), a local server included
 model = "sonnet"
 claude_bin = "claude"
 per_run_cap = 20
@@ -78,11 +105,13 @@ enabled = true                              # local routing engine; off: straigh
 [journeys]
 enabled = true                              # door-to-door public transport (needs the region's GTFS)
 
-# Seed of the household: copied into dashboard.db on the first start, then ignored (the Réglages page edits it).
-# Without it, the first owner is led through the setup assistant.
+# ---- Step 4. Seed of the household --------------------------------------------------------------------------------
+# Copied into dashboard.db on the first start, then ignored (the Réglages page and `household set` edit it).
+# Without it, the first owner is led through the setup assistant of the page.
 # [household]
-# name = "Notre foyer"
+# name = "Our household"
 # [household.search]
+# kind = "rent"                             # rent | buy: one kind per installation
 # zone = { kind = "isochrone", destination = "d_k3f9zq2m", minutes = 40 }
 # exclude_departments = []
 # [household.budget]
@@ -91,7 +120,7 @@ enabled = true                              # door-to-door public transport (nee
 # rooms_min = 2
 # [[household.destinations]]
 # id = "d_k3f9zq2m"
-# label = "Bureau"
+# label = "Office"
 # lat = 48.8566
 # lon = 2.3522
 # mode = "drive"
