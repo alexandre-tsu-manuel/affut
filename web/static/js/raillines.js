@@ -1,8 +1,9 @@
 // Rail lines of the map (RER, Transilien, tramway, métro): pure helpers, no DOM and no map object (node tests).
+import { t } from './i18n.js';
 // The lines come from api/geo/lines (data/lines.geojson: official IDFM course, colour and text colour of each line).
 
 // 'train': a regional train that is neither RER nor Transilien (the demo's « Train V »)
-export const MODES = [['rer', 'RER'], ['transilien', 'Transilien'], ['train', 'Train'], ['tram', 'Tramway'], ['metro', 'Métro']];
+export const MODES = ['rer', 'transilien', 'train', 'tram', 'metro'].map(m => [m, t(`raillines.mode.${m}`)]);
 // The lines the region puts forward (api/household region.map.emphasis_lines): thicker when no flat is selected.
 // Filled in place by setEmphasis(); empty until the household is read.
 export const EMPHASIS = [];

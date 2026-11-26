@@ -1,2 +1,20 @@
+// mapcluster.js: the card of a merged bubble of the map.
 export default {
+  'closeAria': 'Close the list of this point',
+  'area': '{v} m²',
+  'areaUnknown': 'floor area ?',
+  'rooms': { one: '{n} room', other: '{n} rooms' },
+  'perMonth': ' a month',
+  'cityUnknown': 'Town ?',
+  'approx': 'approximate position (centre of the town)',
+  'favOff': 'Remove from my favourites',
+  'favOn': 'Add to my favourites',
+  'title.same': { one: '{count} flat at the same place', other: '{count} flats at the same place' },
+  'title.near': { one: '{count} flat close together', other: '{count} flats close together' },
+  'approxNote': 'Approximate position: these listings only give their town, so they are placed at its centre. It is not an address.',
+  'listLabel': { one: '{count} flat at one point of the map', other: '{count} flats at one point of the map' },
+  'zoom': 'Zoom in here',
+  'listAll': 'Show all {count} in the list',
+  'list': 'Show in the list',
+  'first': 'The first {n} in the current sort order.',
 };
