@@ -10,6 +10,11 @@ not anybody's address).
 
     cd app && uv run python ../scripts/make_demo_data.py --out ../demo            # reference files + config + databases
     cd app && uv run python ../scripts/make_demo_data.py --out /tmp/x --reference-only
+    scripts/run_demo.sh                                                          # build in a temp dir and serve it
+
+Dates: the dataset is anchored to "now" (the last collection ran minutes ago, listings appear over the last three
+weeks, some of them in the last 7 days, some withdrawn). `--now 2026-11-20T09:00:00Z` fixes the anchor: same --seed,
+same --now, same content (the tests use it).
 
 Output (under --out):
     config.toml                 backend configuration pointing at the files below (routing, journeys, mail off)
@@ -20,6 +25,14 @@ Output (under --out):
                                 `drive` (car, demo workplace) and `paris` (public transport, door to door), and the
                                 journey cache (journey_cache2)
     household.toml              the demo household as an affut.toml [household] seed (same ids as web/tests/authkit.py)
+    affut.toml                  a complete installation file for the demo web app: localhost on --port, demo mode
+                                allowed (AFFUT_AUTH_MODE=none), paths under this directory, the household seed with a
+                                budget and non-zero default weights for both destinations
+    var/dashboard.db            the demo household (unless --reference-only): three members (owner Alice, member
+                                Bruno, viewer Chloé), favourites, shared statuses with their authors, a shared rating
+    var/captures/photos/        placeholder pictures of every listing (scripts/demo/photos.py: flat-colour interiors
+                                drawn in code, one floor plan for some listings), in the layout of uploaded pictures
+                                (app/appart/photosrc.py), served at api/capture/photo/<site>/<id>/<file>
     data/gtfs/                  GTFS of the FICTIONAL network: the rail lines of reference.json (branches drawn from
                                 their stations), an extra regional train ("Train V") and two bus routes per commune
                                 where listings are drawn; invented colours, timetables derived from distances
@@ -43,7 +56,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 APP_DIR = REPO / "app"
 REFERENCE = Path(__file__).resolve().parent / "demo" / "reference.json"
-GENERATED = "2026-11-01"
+GENERATED = "2026-11-01"           # date stamped in the reference files (they do not depend on --now)
+DAYS = 21                           # simulated days of collection, the last one ending a few minutes before --now
+LAST_RUN_MIN = 12                   # the last collection starts this many minutes before --now
 
 # Demo workplace: the esplanade of La Défense (a public place, chosen for the demo only).
 WORKPLACE = {"address": "Esplanade de La Défense (lieu de démonstration)", "lat": 48.8920, "lon": 2.2370,
@@ -282,9 +297,9 @@ def _dump(path: Path, doc) -> None:
 # The demo household: the two destinations of the web tests' seed (web/tests/authkit.py SEED: ids, modes, roles and
 # the point of `paris`); `drive` stays at the demo workplace, centre of the synthetic driving zones.
 DEMO_DESTINATIONS = [
-    {"id": "drive", "label": "Travail", "lat": WORKPLACE["lat"], "lon": WORKPLACE["lon"], "mode": "drive",
+    {"id": "drive", "label": "Bureau", "lat": WORKPLACE["lat"], "lon": WORKPLACE["lon"], "mode": "drive",
      "role": "score", "max_minutes": 45},
-    {"id": "paris", "label": "Châtelet", "lat": 48.86, "lon": 2.347, "mode": "transit", "role": "score",
+    {"id": "paris", "label": "Centre", "lat": 48.86, "lon": 2.347, "mode": "transit", "role": "score",
      "max_minutes": None},
 ]
 SERVICE_DATE = "20261117"           # a Tuesday of the demo calendar ([journeys] service_date)
@@ -642,15 +657,197 @@ def _listing(rng: random.Random, n: int, commune: dict) -> dict:
         "dpe": rng.choice("BCCDDDEEF"), "ges": rng.choice("ABCDEF"),
         "heating": rng.choice(["gaz individuel", "électrique", "collectif", None]),
         "year_built": rng.choice([None, 1932, 1958, 1968, 1975, 1989, 1998, 2008, 2016, 2021]),
-        # placeholder addresses on a reserved domain (RFC 2606): they never load, the page shows its empty frame
-        "description": desc, "photos": [f"https://img.example.invalid/demo/{n}/{k}.jpg" for k in range(rng.randint(3, 6))],
+        # the pictures drawn by write_photos (their original names are on a reserved domain, RFC 2606: never loaded)
+        "description": desc, "photos": [photo_rel(n, k) for k in range(rng.randint(3, 6))],
         "property_type": "house" if house else "flat",
         "agency_name": rng.choice(["Agence Démo", "Cabinet Exemple", "Particulier", "Immobilière Fictive"]),
         "reference": f"DEMO-{n:05d}",
     }
 
 
-def build_database(out: Path, cfg_path: Path, n_listings: int, seed: int, ref: dict, journeys: bool = True) -> dict:
+# ----------------------------------------------------------------------------------------------- placeholder photos
+# The dashboard serves pictures from <captures dir>/photos/<site>/<external_id>/<file> at the relative address
+# api/capture/photo/<site>/<external_id>/<file> (web/dash/capture.py get_photo: <site> must be a site of the capture
+# configuration, <file> 16 hex digits + ".jpg", served as JPEG). The demo listings (source "demo") keep these relative
+# addresses in `listings.photos`, which the adapter passes through (web/dash/adapter.py _photos). The folder name is
+# a known capture site only because the route accepts nothing else; the listings stay those of the "demo" source.
+PHOTO_SITE = "pap"
+PHOTO_PREFIX = "api/capture/photo"
+PLAN_SHARE = 0.2                     # listings whose last picture is a floor plan
+
+
+def _sid(n: int) -> str:
+    return f"demo{n:05d}"
+
+
+def _photo_original(n: int, k: int) -> str:
+    return f"https://img.example.invalid/demo/{n}/{k}.jpg"
+
+
+def photo_file(url: str) -> str:
+    """The stored file name of a picture: the rule of web/dash/capture.py photo_file (sha1 of its original URL)."""
+    import hashlib
+    return hashlib.sha1(url.encode("utf-8")).hexdigest()[:16] + ".jpg"
+
+
+def photo_rel(n: int, k: int) -> str:
+    return f"{PHOTO_PREFIX}/{PHOTO_SITE}/{_sid(n)}/{photo_file(_photo_original(n, k))}"
+
+
+def _photos_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("demo_photos", Path(__file__).resolve().parent / "demo" / "photos.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def write_photos(out: Path, conn, seed: int, stamp: str) -> dict:
+    """Draw the pictures of every listing of the database into var/captures/photos/<site>/<id>/ (with the index.json
+    of the uploaded pictures' layout), and name the floor plans in photo_gallery (kind "plan": the page puts them
+    first and labels them, as it does for a plan found by the real pipeline)."""
+    import json as _json
+    from appart.features import photohash, photokind
+    from PIL import Image
+
+    pics = _photos_module()
+    base = out / "var" / "captures" / "photos" / PHOTO_SITE
+    n_files = n_bytes = n_plans = 0
+    rows = conn.execute("SELECT id, source_id, photos, rooms FROM listings WHERE source = 'demo' ORDER BY id").fetchall()
+    for lid, sid, photos, rooms in rows:
+        n = int(sid[4:])
+        urls = _json.loads(photos or "[]")
+        rng = random.Random(f"photos-{seed}-{n}")
+        plan = len(urls) >= 4 and rng.random() < PLAN_SHARE
+        folder = base / sid
+        folder.mkdir(parents=True, exist_ok=True)
+        index = []
+        for k, (rel, (kind, data)) in enumerate(zip(urls, pics.listing_pictures(rng, len(urls), rooms or 3, plan))):
+            name = rel.rsplit("/", 1)[1]
+            (folder / name).write_bytes(data)
+            n_files, n_bytes = n_files + 1, n_bytes + len(data)
+            index.append({"url": _photo_original(n, k), "file": name, "order": k, "kind": "gallery",
+                          "width": pics.W, "height": pics.H, "bytes": len(data), "received_at": stamp})
+            if kind == "plan":
+                n_plans += 1
+                with Image.open(folder / name) as im:
+                    h, v = photohash.dhash(folder / name), photohash.dhash(_transposed(im))
+                conn.execute("INSERT OR REPLACE INTO photo_gallery(listing_id, url, state, phash, vhash, width, height, "
+                             "bytes, generic, checked_at, kind, kind_by, kind_version) "
+                             "VALUES (?, ?, 'ok', ?, ?, ?, ?, ?, 0, ?, 'plan', 'rule', ?)",
+                             (lid, rel, photohash.to_hex(h), photohash.to_hex(v), pics.W, pics.H, len(data), stamp,
+                              photokind.VERSION))
+        (folder / "index.json").write_text(_json.dumps(index, separators=(",", ":")), encoding="utf-8")
+    conn.commit()
+    return {"files": n_files, "plans": n_plans, "kb": round(n_bytes / 1024)}
+
+
+def _transposed(im):
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    im.transpose(Image.Transpose.TRANSPOSE).save(buf, "PNG")
+    buf.seek(0)
+    return buf
+
+
+# ----------------------------------------------------------------------------------------------- demo household
+# Three members with fixed ids (shape of web/dash/auth.py MEMBER_ID). In demo mode (AFFUT_AUTH_MODE=none) every
+# visitor without a session acts as the oldest active owner: Alice. A session cookie of another member (written by
+# scripts/demo/sessions.py, see scripts/run_demo.sh) takes precedence over the demo actor.
+DEMO_MEMBERS = [("m_demaaaaaaa", "Alice", "owner", 0, 30), ("m_dembbbbbbb", "Bruno", "member", 1, 29),
+                ("m_demccccccc", "Chloé", "viewer", 2, 28)]          # (id, name, role, colour, days before --now)
+DEMO_BUDGET = {"rent_max": 2000, "surface_min": 65, "rooms_min": 3}
+DEMO_WEIGHTS = {"drive": 17, "paris": 18}
+DEFAULT_PORT = 8800
+
+
+def write_affut_toml(out: Path, port: int = DEFAULT_PORT) -> Path:
+    """affut.toml of the demo installation: localhost only (the demo mode needs it), paths relative to this file."""
+    lines = ["# DEMO installation written by scripts/make_demo_data.py: fictional data, localhost only.",
+             "schema = 1", "[server]", f'public_url = "http://localhost:{port}/"', 'host = "127.0.0.1"', f"port = {port}",
+             "[paths]", 'var_dir = "var"', 'data_dir = "data"', 'routing_dir = "data"',
+             "[household.setup]", "done = true", "[household.budget]"]
+    lines += [f"{k} = {_toml(v)}" for k, v in DEMO_BUDGET.items()]
+    lines += ["[household.default_weights]"] + [f"{k} = {_toml(v)}" for k, v in DEMO_WEIGHTS.items()]
+    # the search area: a disc around the demo workplace, the one of the synthetic driving zones
+    lines += ["[household.search.zone]", 'kind = "radius"', f"lat = {WORKPLACE['lat']}", f"lon = {WORKPLACE['lon']}",
+              f"km = {COVERAGE_RADIUS_KM}"]
+    text = "\n".join(lines) + "\n" + household_seed_toml()
+    p = out / "affut.toml"
+    p.write_text(text, encoding="utf-8")
+    return p
+
+
+def _iso(t: datetime) -> str:
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _load_web_module(name: str):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(f"demo_dash_{name}", REPO / "web" / "dash" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def build_household(out: Path, affut_toml: Path, conn, seed: int, now: datetime) -> dict:
+    """var/dashboard.db of the demo: the household settings and destinations of the seed (by the dashboard's own
+    migration, web/dash/schema.py), the three members, favourites, shared statuses with their history (who, when)
+    and one shared contact rating. Every time is relative to `now`; the listings are drawn with `seed`."""
+    import sqlite3
+
+    from appart import deploy as deploy_mod
+
+    userdb, schema = _load_web_module("userdb"), _load_web_module("schema")
+    path = out / "var" / "dashboard.db"
+    for suffix in ("", "-wal", "-shm"):
+        Path(str(path) + suffix).unlink(missing_ok=True)
+    ago = lambda **kw: _iso(now - timedelta(**kw))
+    d = deploy_mod.load(affut_toml, env={})
+    db = sqlite3.connect(str(path))
+    try:
+        db.executescript(userdb.DDL)
+        with db:          # the one-time steps of userdb.connect: nothing to migrate in a new database
+            for flag in ("profiles_v1", "status_history_v1"):
+                db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)", (flag, ago(days=30)))
+        schema.migrate(db, path, deploy=d, backup_dir=out / "var" / "backup", now=ago(days=30))
+        with db:
+            for mid, name, role, color, days in DEMO_MEMBERS:
+                t = ago(days=days)
+                db.execute("INSERT INTO members(id, display_name, role, color, email, created_at, updated_at, disabled_at) "
+                           "VALUES (?, ?, ?, ?, NULL, ?, ?, NULL)", (mid, name, role, color, t, t))
+            active = [r[0] for r in conn.execute("SELECT source_id FROM listings WHERE source = 'demo' AND status = 'active' "
+                                                 "ORDER BY source_id")]
+            rng = random.Random(f"household-{seed}")
+            pick = rng.sample(active, min(10, len(active)))
+            alice, bruno, _ = (m[0] for m in DEMO_MEMBERS)
+            favs = {alice: pick[0:4], bruno: pick[2:6]}           # two in common
+            for member, sids in favs.items():
+                for i, sid in enumerate(sids):
+                    db.execute("INSERT INTO favourites(profile, source, source_id, at) VALUES (?, 'demo', ?, ?)",
+                               (member, sid, ago(days=6 - i, hours=3 if member == bruno else 0)))
+            # shared statuses, each change with its author: (listing, [(status, member, days ago)])
+            story = [(pick[0], [("a_contacter", alice, 6), ("contacte", bruno, 4), ("visite_prevue", bruno, 2)]),
+                     (pick[2], [("a_contacter", bruno, 5), ("contacte", alice, 3)]),
+                     (pick[4], [("visite", alice, 3)]),
+                     (pick[6], [("ecarte", bruno, 2)]),
+                     (pick[7], [("a_contacter", alice, 1)])]
+            for sid, steps in story:
+                for status, member, days in steps:
+                    db.execute("INSERT INTO status_history(source, source_id, status, profile, at, origin) "
+                               "VALUES ('demo', ?, ?, ?, ?, 'live')", (sid, status, member, ago(days=days, hours=2)))
+                db.execute("INSERT INTO listing_state(source, source_id, status, updated_at) VALUES ('demo', ?, ?, ?)",
+                           (sid, steps[-1][0], ago(days=steps[-1][2], hours=2)))
+            db.execute("INSERT INTO contact_ratings(source, source_id, rating, profile, at) VALUES ('demo', ?, 4, ?, ?)",
+                       (pick[0], bruno, ago(days=4, hours=1)))
+    finally:
+        db.close()
+    return {"members": len(DEMO_MEMBERS), "favourites": sum(len(v) for v in favs.values()), "statuses": len(story)}
+
+
+def build_database(out: Path, cfg_path: Path, n_listings: int, seed: int, ref: dict, journeys: bool = True,
+                   now: datetime | None = None, affut_toml: Path | None = None) -> dict:
     sys.path.insert(0, str(APP_DIR))
     from appart.collect import run_source
     from appart.config import load_config
@@ -664,9 +861,11 @@ def build_database(out: Path, cfg_path: Path, n_listings: int, seed: int, ref: d
     for suffix in ("", "-wal", "-shm"):
         Path(str(db) + suffix).unlink(missing_ok=True)
 
+    now = now or _default_now()
     rng = random.Random(seed)
     scope = listing_communes(ref)
-    days = 14
+    days = DAYS
+    run_at = lambda d: now - timedelta(days=days - 1 - d, minutes=LAST_RUN_MIN)     # start of the collection of day d
     plan = []
     for n in range(1, n_listings + 1):
         rec = _listing(rng, n, rng.choice(scope))
@@ -686,7 +885,7 @@ def build_database(out: Path, cfg_path: Path, n_listings: int, seed: int, ref: d
                     r = dict(rec)
                     if change and self.day >= change[0]:
                         r["rent_cc"] = r["rent_cc"] + change[1]
-                    r["published_at"] = _day(appear)
+                    r["published_at"] = _iso(run_at(appear))
                     sc, reason = scope_check(self.cfg, r)
                     res.items.append(Item(sid, r, {"id": sid, "demo": True}, signature(r), sc, reason))
             return res
@@ -701,17 +900,28 @@ def build_database(out: Path, cfg_path: Path, n_listings: int, seed: int, ref: d
     conn = connect(db)
     for d in range(days):
         src.day = d
-        clock = iter(f"{_day(d)[:10]}T{7 + k // 60:02d}:{k % 60:02d}:00Z" for k in range(10**6))
+        start = run_at(d)
+        clock = iter(_iso(start + timedelta(seconds=k // 4)) for k in range(10**6))   # 4 clock reads per second
         run_source(conn, cfg, src, Client(), now_fn=lambda: next(clock))
     counts = dict(conn.execute("SELECT status, COUNT(*) FROM listings GROUP BY status").fetchall())
+    stamp = _iso(now - timedelta(minutes=LAST_RUN_MIN - 10))
     if journeys:
-        counts["journeys"] = build_journeys(out, cfg, conn, ref, f"{_day(days - 1)[:10]}T23:00:00Z")
+        counts["journeys"] = build_journeys(out, cfg, conn, ref, stamp)
+    counts["photos"] = write_photos(out, conn, seed, stamp)
+    if affut_toml is not None:
+        counts["household"] = build_household(out, affut_toml, conn, seed, now)
     conn.close()
     return counts
 
 
-def _day(d: int) -> str:
-    return (datetime(2026, 11, 1, tzinfo=timezone.utc) + timedelta(days=d)).strftime("%Y-%m-%dT07:00:00Z")
+def _default_now() -> datetime:
+    return datetime.now(timezone.utc).replace(second=0, microsecond=0)
+
+
+def parse_now(text: str) -> datetime:
+    """--now: an ISO date-time (UTC when no offset is given), e.g. 2026-11-20T09:00:00Z."""
+    t = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
 
 
 def main(argv=None) -> int:
@@ -721,15 +931,21 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--reference-only", action="store_true", help="reference files and configuration only, no database")
     ap.add_argument("--no-journeys", action="store_true", help="no transit network nor door-to-door journeys (faster)")
+    ap.add_argument("--now", type=parse_now, default=None,
+                    help="anchor of the dataset's dates, ISO UTC (default: the current time); fixed for reproducible output")
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT,
+                    help=f"port written in affut.toml (public_url http://localhost:PORT/, default {DEFAULT_PORT})")
     args = ap.parse_args(argv)
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     ref = build_reference(out)
     cfg_path = write_config(out)
+    affut_toml = write_affut_toml(out, args.port)
     print(f"reference files and configuration: {out}")
     if not args.reference_only:
-        counts = build_database(out, cfg_path, args.listings, args.seed, ref, not args.no_journeys)
-        print(f"database: {out / 'var' / 'appart.db'} {counts}")
+        now = args.now or _default_now()
+        counts = build_database(out, cfg_path, args.listings, args.seed, ref, not args.no_journeys, now, affut_toml)
+        print(f"database: {out / 'var' / 'appart.db'} {counts} (dates anchored to {_iso(now)})")
     return 0
 
 
