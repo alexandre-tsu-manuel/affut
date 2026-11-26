@@ -339,46 +339,46 @@ def _semantic_errors(doc: Mapping, use_jsonschema: bool | None = None) -> list[d
     srv = doc.get("server", {})
     pu = srv.get("public_url")
     if pu and urlsplit(pu).scheme != "https" and not _is_local(pu):
-        errs.append(_err(["server", "public_url"], "https obligatoire hors localhost"))
+        errs.append(_err(["server", "public_url"], "https required except on localhost"))
     for key, p in doc.get("auth", {}).get("providers", {}).items():
         base = ["auth", "providers", key]
         if p.get("preset") == "oidc" and not p.get("issuer"):
-            errs.append(_err(base + ["issuer"], "clé obligatoire avec le préréglage oidc"))
+            errs.append(_err(base + ["issuer"], "key required with the oidc preset"))
         for k in ("issuer", "base_url"):
             url = p.get(k)
             if url and urlsplit(url).scheme != "https" and not (p.get("allow_http_issuer") and _is_local(url)):
-                errs.append(_err(base + [k], "https obligatoire (allow_http_issuer : localhost seulement)"))
+                errs.append(_err(base + [k], "https required (allow_http_issuer: localhost only)"))
         if p.get("preset") == "apple":
-            errs += [_err(base + [k], "clé obligatoire avec le préréglage apple") for k in ("team_id", "key_id")
+            errs += [_err(base + [k], "key required with the apple preset") for k in ("team_id", "key_id")
                      if not p.get(k)]
         if "tenant" in p and p.get("preset") != "microsoft":
-            errs.append(_err(base + ["tenant"], "réservé au préréglage microsoft"))
+            errs.append(_err(base + ["tenant"], "only for the microsoft preset"))
     enr = doc.get("enrich", {})
     if enr.get("backend") in ("api", "openai", "openai_compatible") and not enr.get("model"):
         errs.append(_err(["enrich", "model"],
-                         f"obligatoire avec backend = \"{enr['backend']}\" (identifiant complet du modèle)"))
+                         f"required with backend = \"{enr['backend']}\" (full model identifier)"))
     reg = doc.get("region", {})
     preset = reg.get("preset", DEFAULTS["region"]["preset"])
     if preset == "custom":
         if not isinstance(reg.get("custom"), Mapping):
-            errs.append(_err(["region", "custom"], "table obligatoire avec preset = \"custom\""))
+            errs.append(_err(["region", "custom"], "table required with preset = \"custom\""))
         else:                                    # §5.2: [region.custom] has the keys of a region.toml (§6.6)
             from . import region as region_mod
             for e in region_mod.validate(dict(reg["custom"])):
                 errs.append({"path": "region.custom." + e["path"] if e["path"] else "region.custom",
                              "message": e["message"]})
     elif not (REGIONS_DIR / preset / "region.toml").is_file():
-        errs.append(_err(["region", "preset"], f"préréglage inconnu (aucun regions/{preset}/region.toml)"))
+        errs.append(_err(["region", "preset"], f"unknown preset (no regions/{preset}/region.toml)"))
     for i, pack in enumerate(reg.get("packs", [])):
         if not (PACKS_DIR / pack / "pack.toml").is_file():
-            errs.append(_err(["region", "packs", i], f"pack inconnu (aucun packs/{pack}/pack.toml)"))
+            errs.append(_err(["region", "packs", i], f"unknown pack (no packs/{pack}/pack.toml)"))
     src = doc.get("sources", {})
     if "mail" in src.get("enabled", []) and "mail" not in src:
-        errs.append(_err(["sources", "mail"], "table obligatoire quand la source mail est active"))
+        errs.append(_err(["sources", "mail"], "table required when the mail source is enabled"))
     allowed = advanced_sections()
     for k in doc.get("advanced", {}):
         if k not in allowed:
-            errs.append(_err(["advanced", k], "section inconnue des paramètres d'algorithme"))
+            errs.append(_err(["advanced", k], "unknown section of the algorithm parameters"))
     if "household" in doc:
         from . import household
         packs = reg.get("packs", DEFAULTS["region"]["packs"])
@@ -457,7 +457,7 @@ class Deploy:
             key = value.encode("utf-8")
             if len(key) < MIN_SECRET_KEY_BYTES:
                 raise ConfigError([{"path": "AFFUT_SECRET_KEY",
-                                    "message": f"au moins {MIN_SECRET_KEY_BYTES} octets"}])
+                                    "message": f"at least {MIN_SECRET_KEY_BYTES} bytes"}])
             return key
         try:
             key = self._generated("secret.key", lambda: secrets.token_urlsafe(48)).encode("utf-8")
@@ -465,8 +465,8 @@ class Deploy:
             key = b""
         if len(key) < MIN_SECRET_KEY_BYTES:          # emptied, cut or corrupt: never sign with it
             raise ConfigError([{"path": str(self.path("var_dir") / "secret.key"),
-                                "message": f"au moins {MIN_SECRET_KEY_BYTES} octets (supprimez le fichier : "
-                                           "une nouvelle clé sera créée, les sessions ouvertes seront fermées)"}])
+                                "message": f"at least {MIN_SECRET_KEY_BYTES} bytes (delete the file: "
+                                           "a new key will be created, open sessions will be closed)"}])
         return key
 
     def loose_secret_files(self) -> list[tuple[Path, int]]:
@@ -594,9 +594,9 @@ def load(path: str | Path | None = None, env: Mapping[str, str] | None = None) -
         with open(p, "rb") as f:
             doc = tomllib.load(f)
     except FileNotFoundError:
-        raise ConfigError([{"path": "", "message": f"fichier introuvable : {p}"}]) from None
+        raise ConfigError([{"path": "", "message": f"file not found: {p}"}]) from None
     except tomllib.TOMLDecodeError as e:
-        raise ConfigError([{"path": "", "message": f"TOML invalide dans {p} : {e}"}]) from None
+        raise ConfigError([{"path": "", "message": f"invalid TOML in {p}: {e}"}]) from None
     base = p.resolve().parent
     if is_legacy(doc):
         doc, notes = legacy_to_affut(doc, base)
@@ -647,7 +647,7 @@ def reset() -> None:
 
 # ------------------------------------------------------------------------------------------------ display
 def show(d: Deploy) -> dict:
-    """The resolved configuration for `config show`: secrets are never printed, only "défini" / "absent"."""
+    """The resolved configuration for `config show`: secrets are never printed, only "set" / "absent"."""
     raw = copy.deepcopy(d.raw)
     providers = {}
     for key in raw["auth"]["providers"]:
@@ -659,7 +659,7 @@ def show(d: Deploy) -> dict:
     raw["paths"] = {name: str(d.path(name)) for name in PATH_NAMES}
     if "household" in raw:
         raw["household"] = {"destinations": len(raw["household"].get("destinations", [])),
-                            "note": "graine copiée en base au premier démarrage, ignorée ensuite"}
+                            "note": "seed copied into the database at the first start, ignored afterwards"}
     names = list(SECRET_VARS) + [f"AFFUT_AUTH_{k.upper()}_{s}" for k in providers
                                  for s in ("CLIENT_SECRET", "PRIVATE_KEY")]
     key_env = (d.raw.get("enrich") or {}).get("api_key_env")         # [enrich] backend openai: the key's variable
@@ -667,7 +667,7 @@ def show(d: Deploy) -> dict:
         names.append(key_env)
     return {"file": str(d.config_path) if d.config_path else None, "legacy": d.legacy,
             "public_url": d.public_url, "prefix": d.prefix, "origin": d.origin, "internal_url": d.internal_url,
-            "config": raw, "secrets": {n: "défini" if d.secret(n) else "absent" for n in names}}
+            "config": raw, "secrets": {n: "set" if d.secret(n) else "absent" for n in names}}
 
 
 # ------------------------------------------------------------------------------------------------ TOML output
@@ -799,15 +799,15 @@ def legacy_household(legacy: Mapping, base: Path, notes: list[str]) -> dict:
     try:
         w = json.loads(Path(wp_file).read_text(encoding="utf-8")) if wp_file else None
     except FileNotFoundError:
-        notes.append(f"aucun fichier {wp_file} : pas de destination drive")
+        notes.append(f"no file {wp_file}: no drive destination")
     except (OSError, ValueError) as e:
-        notes.append(f"{wp_file} illisible ({e}) : pas de destination drive")
+        notes.append(f"{wp_file} unreadable ({e}): no drive destination")
     if isinstance(w, dict) and w.get("lat") is not None and w.get("lon") is not None:
         dests.append({"id": "drive", "label": str(w.get("commune") or "Travail"), "lat": float(w["lat"]),
                       "lon": float(w["lon"]), "mode": "drive", "members": list(LEGACY_DRIVE_MEMBERS),
                       "max_minutes": minutes, "role": "score"})
     elif w is not None:
-        notes.append(f"{wp_file} sans lat / lon : pas de destination drive")
+        notes.append(f"{wp_file} has no lat / lon: no drive destination")
     parents = list(jr.get("target_parents") or [])
     if parents:
         label = str(jr.get("target_label") or "Transports")
@@ -818,8 +818,8 @@ def legacy_household(legacy: Mapping, base: Path, notes: list[str]) -> dict:
             dests.append({"id": "paris", "label": label, "lat": pt[0], "lon": pt[1], "mode": "transit",
                           "members": [], "max_minutes": None, "role": "score", "transit_stops": parents})
         else:
-            notes.append("arrêts de [journeys] target_parents introuvables (GTFS et stations.json) : "
-                         "pas de destination paris")
+            notes.append("stops of [journeys] target_parents not found (GTFS and stations.json): "
+                         "no paris destination")
     packs = ["fr"] if "energy" in legacy else []
     optional = [c["id"] for c in criteria.registry() if c["kind"] == "optional" and (not c["pack"] or c["pack"] in packs)]
     weights = dict(LEGACY_DEST_WEIGHTS)
@@ -872,7 +872,7 @@ def legacy_to_affut(legacy: Mapping, base: Path) -> tuple[dict, list[str]]:
     sources: dict = {"enabled": [s for s in legacy.get("collect", {}).get("sources", []) if s in SOURCES]}
     dropped = [s for s in legacy.get("collect", {}).get("sources", []) if s not in SOURCES]
     if dropped:
-        notes.append(f"sources inconnues ignorées : {', '.join(dropped)}")
+        notes.append(f"unknown sources ignored: {', '.join(dropped)}")
     jk = legacy.get("sources", {}).get("jinka", {})
     if jk.get("token_file"):
         sources["jinka"] = {"token_file": P(jk["token_file"])}

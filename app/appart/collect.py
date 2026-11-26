@@ -280,7 +280,7 @@ def collect(cfg: Config, only: str | None = None, save_raw: Path | None = None) 
     rent_only = [n for n in names + ["mail"] * with_mail + ["captures"] * with_captures
                  if not deal.source_supported(n, kind)] if kind == "buy" else []      # a rental: unchanged
     for n in rent_only:
-        log.info("%s: location seulement, non collectée pour un achat", n)
+        log.info("%s: rentals only, not collected for a purchase", n)
     if rent_only:
         names = [n for n in names if n not in rent_only]
         with_mail = with_mail and "mail" not in rent_only

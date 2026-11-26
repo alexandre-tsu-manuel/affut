@@ -280,7 +280,7 @@ def migrate_legacy(src: str | Path) -> tuple[dict, list[str]]:
     src = Path(src).expanduser().resolve()
     legacy = deploy_mod.read_toml(src)
     if not deploy_mod.is_legacy(legacy):
-        raise deploy_mod.ConfigError([{"path": "", "message": f"{src} n'est pas un ancien config.toml"}])
+        raise deploy_mod.ConfigError([{"path": "", "message": f"{src} is not a former config.toml"}])
     base = src.parent
     doc, notes = deploy_mod.legacy_to_affut(legacy, base)
     d = deploy_mod.from_doc(doc, base, env={})
@@ -295,7 +295,7 @@ def migrate_legacy(src: str | Path) -> tuple[dict, list[str]]:
             if sub:
                 advanced[section] = sub
         elif section not in allowed and section not in ("scope",):
-            notes.append(f"section [{section}] non reprise (aucune couche ne la lit)")
+            notes.append(f"section [{section}] not carried over (no layer reads it)")
     if advanced:
         doc["advanced"] = advanced
     return doc, notes

@@ -48,13 +48,13 @@ def connect(path: Path) -> sqlite3.Connection:
     """dashboard.db for writing. Refused while the server has never created it (the seed is then the place)."""
     path = Path(path)
     if not path.is_file():
-        raise Refused([{"path": "", "message": f"base du foyer absente ({path}) : avant le premier démarrage, "
-                                               "écrivez la graine [household] de affut.toml"}])
+        raise Refused([{"path": "", "message": f"household database missing ({path}): before the first start, "
+                                               "write the [household] seed of affut.toml"}])
     conn = jobs_mod.connect(path)                       # Row factory, busy timeout, jobs table
     have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     if not {"household_settings", "destinations"} <= have:
         conn.close()
-        raise Refused([{"path": "", "message": "base du foyer pas encore migrée : démarrez le serveur une fois"}])
+        raise Refused([{"path": "", "message": "household database not migrated yet: start the server once"}])
     return conn
 
 
@@ -120,7 +120,7 @@ def _transaction(conn, work):
 def parse_path(path: str) -> list:
     """`budget.rent_max` -> ["budget", "rent_max"]; a numeric part indexes a list (`criteria.enabled.0`)."""
     if not path or not re.match(r"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$", path):
-        raise Refused([{"path": path or "", "message": "chemin invalide (ex. : budget.rent_max)"}])
+        raise Refused([{"path": path or "", "message": "invalid path (e.g. budget.rent_max)"}])
     return [int(p) if p.isdigit() else p for p in path.split(".")]
 
 
@@ -133,7 +133,7 @@ def put_value(settings: dict, parts: list, value) -> dict:
         where = ".".join(str(p) for p in parts[:i + 1])
         if isinstance(node, list):
             if not isinstance(part, int) or part > len(node):
-                raise Refused([{"path": where, "message": "indice de liste invalide"}])
+                raise Refused([{"path": where, "message": "invalid list index"}])
             if last:
                 if part == len(node):
                     node.append(value)
@@ -143,7 +143,7 @@ def put_value(settings: dict, parts: list, value) -> dict:
             node = node[part]
             continue
         if not isinstance(node, dict):
-            raise Refused([{"path": ".".join(str(p) for p in parts[:i]), "message": "n'est pas un objet"}])
+            raise Refused([{"path": ".".join(str(p) for p in parts[:i]), "message": "is not an object"}])
         key = str(part)
         if last:
             node[key] = value
@@ -161,7 +161,7 @@ def set_value(conn, path: str, raw: str, pack_fr: bool = True, now: str | None =
     try:
         value = json.loads(raw)
     except ValueError:
-        raise Refused([{"path": path, "message": "valeur JSON invalide (une chaîne s'écrit entre guillemets : "
+        raise Refused([{"path": path, "message": "invalid JSON value (a string is written in quotes: "
                                                  "'\"buy\"')"}]) from None
     now = now or _now()
 
@@ -218,12 +218,12 @@ def add_destination(conn, fields: dict, pack_fr: bool = True, now: str | None = 
         known = {r["id"] for r in conn.execute("SELECT id FROM members")}
         for i, m in enumerate(fields["members"]):
             if m not in known:
-                bad.append({"path": f"members.{i}", "message": "membre inconnu"})
+                bad.append({"path": f"members.{i}", "message": "unknown member"})
         if not str(fields["label"]).strip():
-            bad.append({"path": "label", "message": "le libellé est vide"})
+            bad.append({"path": "label", "message": "the label is empty"})
         if len(actives) >= household_mod.MAX_DESTINATIONS:
-            bad.append({"path": "", "message": f"au plus {household_mod.MAX_DESTINATIONS} destinations actives : "
-                                               "archivez-en une d'abord"})
+            bad.append({"path": "", "message": f"at most {household_mod.MAX_DESTINATIONS} active destinations: "
+                                               "archive one first"})
         if bad:
             raise Refused(bad)
         dest_id = _new_dest_id(conn)
@@ -253,11 +253,11 @@ def archive_destination(conn, dest_id: str, pack_fr: bool = True, now: str | Non
         settings, revision = read_settings(conn, pack_fr)
         old = next((x for x in household_mod.read_destinations(conn, archived=True) if x["id"] == dest_id), None)
         if old is None or old.get("archived_at"):
-            raise Refused([{"path": "id", "message": f"destination introuvable : {dest_id}"}])
+            raise Refused([{"path": "id", "message": f"destination not found: {dest_id}"}])
         anchor = _anchor_id(settings)
         if anchor == dest_id:
-            raise Refused([{"path": "id", "message": "cette destination délimite la zone de recherche : changez d'abord "
-                                                     "la zone (household set search.zone …)"}])
+            raise Refused([{"path": "id", "message": "this destination bounds the search zone: change "
+                                                     "the zone first (household set search.zone …)"}])
         order = [x["id"] for x in household_mod.read_destinations(conn)]
         conn.execute("UPDATE destinations SET archived_at = ?, updated_at = ? WHERE id = ?", (now, now, dest_id))
         plan = jobs_mod.plan_destination_change(old, {**old, "archived_at": now}, anchor)
@@ -277,35 +277,35 @@ def show(d: deploy_mod.Deploy) -> dict:
 
 
 def _print_show(doc: dict) -> None:
-    where = {"db": "base du foyer", "seed": "graine [household] de affut.toml (base pas encore créée)",
-             "default": "défauts d'une installation neuve"}[doc["source"]]
-    print(f"Foyer : {doc['settings'].get('name')} ({where}), révision {doc['revision']}"
-          + (f", modifié le {doc['updated_at']} par {doc['updated_by']}" if doc["updated_at"] else ""))
-    print(f"Recherche : {'achat' if doc['kind'] == 'buy' else 'location'}")
+    where = {"db": "household database", "seed": "[household] seed of affut.toml (database not created yet)",
+             "default": "defaults of a new installation"}[doc["source"]]
+    print(f"Household: {doc['settings'].get('name')} ({where}), revision {doc['revision']}"
+          + (f", changed on {doc['updated_at']} by {doc['updated_by']}" if doc["updated_at"] else ""))
+    print(f"Search: {'buy' if doc['kind'] == 'buy' else 'rent'}")
     for key in ("search", "budget", "margins", "finance", "criteria", "default_weights", "map", "prompt_context",
                 "capture", "setup"):
         if key in doc["settings"]:
             print(f"  {key} = {json.dumps(doc['settings'][key], ensure_ascii=False)}")
-    print(f"Destinations ({len(doc['destinations'])}) :")
+    print(f"Destinations ({len(doc['destinations'])}):")
     for x in doc["destinations"]:
-        mm = f", {x['max_minutes']} min au plus" if x.get("max_minutes") is not None else ""
-        print(f"  {x['id']}  {x['label']}  ({x['mode']}, rôle {x['role']}{mm})")
-    print(f"Critères personnalisés ({len(doc['custom_criteria'])}) :")
+        mm = f", {x['max_minutes']} min at most" if x.get("max_minutes") is not None else ""
+        print(f"  {x['id']}  {x['label']}  ({x['mode']}, role {x['role']}{mm})")
+    print(f"Custom criteria ({len(doc['custom_criteria'])}):")
     for c in doc["custom_criteria"]:
-        print(f"  {c['id']}  {c['label']}  ({c['method']}, {c['state']}) : {c['phrase']}")
+        print(f"  {c['id']}  {c['label']}  ({c['method']}, {c['state']}): {c['phrase']}")
 
 
 # ------------------------------------------------------------------------------------------------ command line
 def _parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="appart household", description="Réglages du foyer (après le premier démarrage).")
-    ap.add_argument("--config", help="chemin de affut.toml")
+    ap = argparse.ArgumentParser(prog="appart household", description="Household settings (after the first start).")
+    ap.add_argument("--config", help="path of affut.toml")
     sub = ap.add_subparsers(dest="action", required=True)
-    p = sub.add_parser("show", help="réglages, destinations, critères personnalisés, révision")
+    p = sub.add_parser("show", help="settings, destinations, custom criteria, revision")
     p.add_argument("--json", action="store_true")
-    p = sub.add_parser("set", help="pose une valeur JSON à un chemin des réglages (ex. : budget.rent_max 1600)")
+    p = sub.add_parser("set", help="set a JSON value at a path of the settings (e.g. budget.rent_max 1600)")
     p.add_argument("path")
     p.add_argument("value")
-    p = sub.add_parser("destination", help="ajoute ou archive une destination")
+    p = sub.add_parser("destination", help="add or archive a destination")
     dsub = p.add_subparsers(dest="dest_action", required=True)
     a = dsub.add_parser("add")
     a.add_argument("--label", required=True)
@@ -314,7 +314,7 @@ def _parser() -> argparse.ArgumentParser:
     a.add_argument("--mode", required=True, choices=("drive", "transit", "bike"))
     a.add_argument("--role", default="score", choices=("score", "cut", "info"))
     a.add_argument("--max-minutes", type=int)
-    a.add_argument("--members", help="identifiants de membres séparés par des virgules (absent : tout le foyer)")
+    a.add_argument("--members", help="member ids separated by commas (absent: the whole household)")
     a.add_argument("--address")
     r = dsub.add_parser("archive")
     r.add_argument("id")
@@ -326,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         d = deploy_mod.load(args.config)
     except deploy_mod.ConfigError as e:
-        print(f"household : {e}", file=sys.stderr)
+        print(f"household: {e}", file=sys.stderr)
         return 1
     if args.action == "show":
         doc = show(d)
@@ -354,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
             conn.close()
     except Refused as e:
         for err in e.errors:
-            print(f"refusé : {err['path'] or '(racine)'} : {err['message']}", file=sys.stderr)
+            print(f"refused: {err['path'] or '(root)'}: {err['message']}", file=sys.stderr)
         return 1
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0

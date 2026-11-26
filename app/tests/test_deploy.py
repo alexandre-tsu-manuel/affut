@@ -241,7 +241,7 @@ def test_provider_presets(tmp_path):
     gh = d.provider("gh")
     assert gh["issuer"] is None and gh["scopes"] == ["read:user", "user:email"] and gh["client_secret"] is None
     shown = json.dumps(deploy.show(d), ensure_ascii=False)
-    assert "s3cret" not in shown and '"AFFUT_AUTH_MS_CLIENT_SECRET": "défini"' in shown
+    assert "s3cret" not in shown and '"AFFUT_AUTH_MS_CLIENT_SECRET": "set"' in shown
 
 
 def test_dump_toml_round_trip():

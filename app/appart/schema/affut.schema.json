@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://affut.example.org/schema/affut.schema.json",
-  "title": "Configuration de déploiement d'Affût (affut.toml, docs/ARCHITECTURE.md §5.2)",
-  "description": "Une clé inconnue est une erreur. Règles croisées (https hors localhost, issuer d'un fournisseur oidc, modèle du backend api, sections [advanced.*], graine [household]) : vérifiées par appart.deploy.",
+  "title": "Deployment configuration of Affût (affut.toml, docs/ARCHITECTURE.md §5.2)",
+  "description": "An unknown key is an error. Cross-key rules (https except on localhost, issuer of an oidc provider, model of the api backend, [advanced.*] sections, [household] seed): checked by appart.deploy.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

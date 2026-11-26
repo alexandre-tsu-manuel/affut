@@ -59,8 +59,8 @@ SALE_FIELDS = {
 }
 # Values of `feesChargedTo` (hypothesis as well) -> fees_payer; any other value gives NULL.
 FEES_PAYER = {"buyer": "buyer", "acquereur": "buyer", "acquéreur": "buyer", "seller": "seller", "vendeur": "seller"}
-SALE_WARNING = ("Bien'ici en vente : non validée (noms de champs supposés, docs/SOURCES.md « Bien'ici en vente ») ; "
-                "un champ mal nommé reste inconnu")
+SALE_WARNING = ("Bien'ici sale: NOT VALIDATED (assumed field names, see docs/SOURCES.md, Bien'ici sales); "
+                "a misnamed field stays unknown")
 
 
 def _flag(ad: dict, bool_key: str, qty_key: str | None = None):

@@ -254,7 +254,7 @@ def test_status_prints_the_wanted_ads_left_out(conn, cfg, clock, capsys, monkeyp
     monkeypatch.setattr("appart.config.load_config", lambda path=None: cfg)
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
-    assert "listings   active=2 missing=0 removed=0" in out and "demandes de location écartées: 1" in out
+    assert "listings   active=2 missing=0 removed=0" in out and "rental requests set aside: 1" in out
 
 
 # ---- the two channels that never request the sites: browser captures, alert e-mails

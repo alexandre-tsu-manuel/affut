@@ -195,7 +195,7 @@ walk_max_min = 25                     # stations reachable on foot
 bike_max_min = 15                     # stations reachable by bike / scooter
 walk_preferred_under_min = 10         # with a bike available, a station this close is still reached on foot
 transfer_penalty_min = 6              # fixed cost of a change (platform to platform in one station), on top of the next wait
-# Owner: "pour Paris, ce qui compte c'est Châtelet" -> default weights: Châtelet-les-Halles 1, the others 0
+# Owner: "for Paris, what counts is Châtelet" -> default weights: Châtelet-les-Halles 1, the others 0
 # (every hub is still computed and stored; the dashboard may re-weight client-side).
 max_wait_min = 20                     # cap of the average wait (30 / trains per hour)
 max_options = 8                       # station+line options kept per listing
@@ -261,7 +261,7 @@ peak = ["07:00", "09:00"]             # door departures of the morning peak, one
 peak_step_min = 0.5                   # minutes: a departure every 30 s, so that the mean wait is exact to 15 s
 offpeak = ["10:00", "16:00"]
 offpeak_step_min = 0.5
-# Owner (13/11/2026): "prendre en compte le temps d'attente moyen sur la ligne". "average": the time shown and scored is
+# Owner (13/11/2026): "take the average waiting time on the line into account". "average": the time shown and scored is
 # the MEAN over the door departures of the window, the whole wait before the first departure included (half the headway
 # of a regular line, more when gaps are irregular). "planned": the rider times the first leg with the timetable in hand
 # (median, first wait counted up to first_wait_cap_min). Both are always stored (minutes_average, minutes_planned); this

@@ -105,22 +105,22 @@ def _abs(p, base: Path) -> Path:
 def validate(region: dict) -> list[dict]:
     """Errors of a region description, [{"path", "message"}] (deploy.schema_errors format); empty when valid."""
     if not isinstance(region, dict):
-        return [deploy_mod._err([], "la région doit être une table")]
+        return [deploy_mod._err([], "the region must be a table")]
     errors = list(deploy_mod.schema_errors(region, SCHEMA))
     seen = set()
     for i, g in enumerate(region.get("gtfs") or []):
         if isinstance(g, dict) and g.get("id") in seen:
-            errors.append(deploy_mod._err(["gtfs", i, "id"], f"identifiant en double : {g['id']}"))
+            errors.append(deploy_mod._err(["gtfs", i, "id"], f"duplicate id: {g['id']}"))
         if isinstance(g, dict):
             seen.add(g.get("id"))
     sd = (region.get("journeys") or {}).get("service_date")
     if sd is not None and not (sd == "auto" or re.fullmatch(r"\d{8}", str(sd))):
-        errors.append(deploy_mod._err(["journeys", "service_date"], "« auto » ou une date AAAAMMJJ attendue"))
+        errors.append(deploy_mod._err(["journeys", "service_date"], "\"auto\" or a YYYYMMDD date expected"))
     center = (region.get("map") or {}).get("center")
     if isinstance(center, list) and len(center) == 2 and all(isinstance(v, (int, float)) for v in center):
         lon, lat = center
         if not (-180 <= lon <= 180 and -90 <= lat <= 90):
-            errors.append(deploy_mod._err(["map", "center"], "[longitude, latitude] hors limites"))
+            errors.append(deploy_mod._err(["map", "center"], "[longitude, latitude] out of range"))
     hubs = region.get("hubs") or {}
     if isinstance(hubs, dict):
         for name, h in hubs.items():
@@ -128,11 +128,11 @@ def validate(region: dict) -> list[dict]:
                 for key, st in (h.get("key_station") or {}).items():
                     if st not in (h.get("stations") or []):
                         errors.append(deploy_mod._err(["hubs", name, "key_station", key],
-                                                      f"gare absente de stations : {st}"))
+                                                      f"station missing from stations: {st}"))
         for k in list(region.get("hubs_fallback") or {}):
             a, _, b = str(k).partition(">")
             if not b or a not in hubs or b not in hubs:
-                errors.append(deploy_mod._err(["hubs_fallback", k], "clé « pôle>pôle » attendue, pôles de [hubs]"))
+                errors.append(deploy_mod._err(["hubs_fallback", k], "\"hub>hub\" key expected, hubs from [hubs]"))
     uniq = {(e["path"], e["message"]): e for e in errors}
     return sorted(uniq.values(), key=lambda e: (e["path"], e["message"]))
 

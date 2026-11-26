@@ -168,7 +168,7 @@ def test_commands_stop_cleanly_when_the_model_is_off(cfg, monkeypatch, capsys, c
     monkeypatch.setattr(subprocess, "run", lambda *a, **kw: pytest.fail("subprocess started"))
     assert cli.main([cmd]) == 0
     out = capsys.readouterr().out.strip().splitlines()
-    assert out == [f"{cmd}: {llm.DISABLED} ([enrich] enabled = false dans affut.toml), rien à faire"]
+    assert out == [f"{cmd}: model disabled ([enrich] enabled = false in affut.toml), nothing to do"]
 
 
 def test_dedup_never_asks_the_model_about_photos_when_it_is_off(cfg, conn, monkeypatch):
@@ -352,7 +352,7 @@ def test_config_show_never_prints_the_openai_key(tmp_path):
     d = deploy.load(p, env={"OPENAI_API_KEY": sentinel, "AFFUT_TEST_LLM_KEY": other})
     shown = json.dumps(deploy.show(d), ensure_ascii=False)
     assert sentinel not in shown and other not in shown
-    assert '"OPENAI_API_KEY": "défini"' in shown and '"AFFUT_TEST_LLM_KEY": "défini"' in shown
+    assert '"OPENAI_API_KEY": "set"' in shown and '"AFFUT_TEST_LLM_KEY": "set"' in shown
     bad = tmp_path / "bad.toml"
     bad.write_text('[enrich]\nbackend = "openai"\napi_key_env = "lower-case"\n', encoding="utf-8")
     with pytest.raises(deploy.ConfigError):

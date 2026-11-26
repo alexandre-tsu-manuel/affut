@@ -133,13 +133,13 @@ def settings(cfg, section: str = "enrich") -> Settings:
         backend = "openai"
     if backend not in ("cli", "api", "openai"):
         raise LLMConfigError([{"path": "enrich.backend",
-                               "message": f"« cli », « api » ou « openai », pas {backend!r}"}])
+                               "message": f"\"cli\", \"api\" or \"openai\", not {backend!r}"}])
     sec = e if section == "enrich" else (cfg.raw.get(section) or {})
     if backend in ("api", "openai"):
         model = e.get("model")
         if not model:
             raise LLMConfigError([{"path": "enrich.model",
-                                   "message": f"obligatoire avec backend = \"{backend}\" (identifiant complet du modèle)"}])
+                                   "message": f"required with backend = \"{backend}\" (full model identifier)"}])
     else:
         model = sec.get("model") or "sonnet"
     timeout = float(sec.get("timeout_seconds", DEFAULT_TIMEOUTS.get(section, 300.0)))

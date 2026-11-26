@@ -88,7 +88,7 @@ def _rent_only_warnings(d) -> list[str]:
         kind = household.load(d).kind
     except Exception:  # noqa: BLE001  no household readable yet: nothing to say
         return []
-    return [f"sources.enabled: {n} : location seulement, non collectée pour un achat"
+    return [f"sources.enabled: {n}: rentals only, not collected for a purchase"
             for n in d.raw.get("sources", {}).get("enabled") or [] if not deal.source_supported(n, kind)]
 
 
@@ -98,7 +98,7 @@ def _llm_off(cfg, name: str) -> bool:
     from . import llm
     if llm.enabled(cfg):
         return False
-    print(f"{name}: {llm.DISABLED} ([enrich] enabled = false dans affut.toml), rien à faire")
+    print(f"{name}: model disabled ([enrich] enabled = false in affut.toml), nothing to do")
     return True
 
 
@@ -747,16 +747,16 @@ def main(argv=None) -> int:
             print(f"  last ok    {s['last_ok_at'] or 'never'}")
             print(f"  listings   active={n['active']} missing={n['missing']} removed={n['removed']}")
             if s.get("wanted"):
-                print(f"  demandes de location écartées: {s['wanted']} (kept in the database, shown nowhere; `adkind --list`)")
+                print(f"  rental requests set aside: {s['wanted']} (kept in the database, shown nowhere; `adkind --list`)")
             if s.get("out_of_scope"):
-                print(f"  écartées hors critères: {s['out_of_scope']} (ads still online, set aside by the scope re-check: "
+                print(f"  set aside out of scope: {s['out_of_scope']} (ads still online, set aside by the scope re-check: "
                       f"not counted as removed, shown nowhere; `captures --scope-recheck`)")
             e = s["last_error"]
             print(f"  last error {e['at'] + ' ' + e['error'] if e else 'none'}")
             if s.get("unresolved_cities"):
                 print(f"  cities     {s['unresolved_cities']} listings not resolved to a commune (see `cities --report`)")
             if cfg.deal == "buy" and s["source"] == "bienici" and not bienici_validated():
-                print("  vente      non validée (noms de champs supposés, docs/SOURCES.md « Bien'ici en vente »)")
+                print("  sale       NOT VALIDATED (assumed field names, docs/SOURCES.md)")
             if cfg.deal == "buy" and s["source"] == "jinka" and not _sale_validated("jinka"):
                 print("  sale       NOT VALIDATED (assumed search_type value and price key, app/appart/sale_rules.py; "
                       "docs/SOURCES.md)")
@@ -774,7 +774,7 @@ def main(argv=None) -> int:
             configured = list(cfg.raw.get("collect", {}).get("sources", [])) or []
             skipped = [n for n in configured if not source_supported(n, "buy")]
             if skipped:
-                print(f"location seulement (non collectées pour un achat) : {', '.join(skipped)}")
+                print(f"rentals only (not collected for a purchase): {', '.join(skipped)}")
         try:
             from .recheck import status as recheck_status
             conn = connect(cfg.db_path)
@@ -782,15 +782,15 @@ def main(argv=None) -> int:
             conn.close()
             if rs["pending"] or rs["done"]:
                 n = sum(rs["pending"].values())
-                print("revérifications (une autre publication du même logement a été retirée)")
-                print(f"  revérifications en attente: {n}"
+                print("rechecks (another publication of the same dwelling was removed)")
+                print(f"  pending    {n}"
                       + (" (" + " ".join(f"{k}={v}" for k, v in sorted(rs["pending"].items())) + ")" if n else "")
-                      + (f"  plus ancienne demande {rs['oldest']}" if rs["oldest"] else ""))
+                      + (f"  oldest request {rs['oldest']}" if rs["oldest"] else ""))
                 if n:
-                    print("  canal      " + " ".join(f"{'serveur' if k == 'server' else 'navigateur'}={v}"
+                    print("  channel    " + " ".join(f"{'server' if k == 'server' else 'browser'}={v}"
                                                      for k, v in sorted(rs["pending_channel"].items())))
                 if rs["done"]:
-                    print("  faites     " + " ".join(f"{k}={v}" for k, v in sorted(rs["done"].items())))
+                    print("  done       " + " ".join(f"{k}={v}" for k, v in sorted(rs["done"].items())))
         except Exception:  # noqa: BLE001  never breaks `status`
             pass
         from .mail import mail_status

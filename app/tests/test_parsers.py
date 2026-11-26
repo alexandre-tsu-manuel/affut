@@ -120,7 +120,7 @@ def test_bienici_buy_search_warns_that_the_sale_is_not_validated(cfg, caplog, tm
     b = buy_cfg(cfg)
     with caplog.at_level("WARNING", logger="appart.bienici"):
         res = bienici.Bienici(b).search(NoZone())
-    assert any("non validée" in r.getMessage() for r in caplog.records)
+    assert any("NOT VALIDATED" in r.getMessage() for r in caplog.records)
     assert res.notes["sale_validated"] is False
 
 
