@@ -8,6 +8,7 @@ import { isNum, fmt0, fmt1, euro, pct, range, parseDate, ago, dayFmt, dateFmt, s
 import { DEFAULTS, criteriaOf, destsOf, costOf, rentCCOf, surfaceOf, outdoorOf, parisOption, bandWords } from './scoring.js';
 import { incompleteFlat, approxPosition } from './filters.js';
 import { destFact, destTitle, modeWords } from './dests.js';
+import { hubShort } from './journey.js';
 import * as deal from './deal.js';
 import * as custom from './custom.js';
 
@@ -70,15 +71,15 @@ const PARKING = { yes: ['oui', 3], optional: ['en option ou en supplément', 2],
 const DPE = 'ABCDEFG';
 const PUB_STATUS = { active: 'en ligne', missing: 'introuvable au dernier passage', removed: 'retirée' };
 // The main transit destination in words: its label in the household; for the seed's destination without one, the
-// one hub the settings weigh, else "Paris".
+// short name of the one region hub the settings weigh, else "la destination".
 export function destName(settings) {
   const t = destsOf(settings).find(d => d.mode === 'transit' && d.primary);
   if (t && t.label) return t.label;
   const ws = Object.entries((settings.paris && settings.paris.hubs) || {}).filter(e => e[1] > 0);
-  return ws.length === 1 ? ws[0][0] : 'Paris';
+  return ws.length === 1 ? hubShort(ws[0][0]) : 'la destination';
 }
 const WORD = { walk: 'à pied', bike: 'à vélo' };
-// "11 min à pied, RER A Gare Ouest, puis Métro 14 à Saint-Lazare": the best door-to-door route, in words.
+// "11 min à pied, RER A Gare Ouest, puis Métro 14 à Exemple-Nord": the best door-to-door route, in words.
 export function routeText(o, mode) {
   if (!o || !o.line) return null;
   return `${isNum(o.access) ? `${Math.round(o.access)} min ` : ''}${WORD[o.access_mode] || WORD[mode] || ''}, ${o.line} ${o.station || 'gare ?'}`
@@ -126,6 +127,7 @@ function destRow(d) {
 function legacyParis(f, env, d) {
   const p = f.r.subs[d.id];
   if (!f.l.paris || !f.l.paris.complete || !p) return unk('hors des gares recensées');
+  if (p.unknown) return unk(null);                        // no journey computed and no hub of the region weighed
   if (!p.best) return cell('aucune gare à portée', null, { note: 'ni à pied, ni à vélo' });
   const m = Math.round(p.best.minutes);
   return cell(`${approxPosition(f.l) ? 'environ ' : ''}${m} min`, m, { strong: true, route: p.best.option && p.best.option.line ? { ...p.best.option, mode: p.best.mode } : null,

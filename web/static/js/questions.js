@@ -47,6 +47,7 @@
 import { DEFAULTS, CRITERIA, subScores, clone, curveAt, outdoorOf, surfaceOf, featuresOf, destDefaults } from './scoring.js';
 import * as custom from './custom.js';
 import { kind as householdKind } from './household.js';
+import { regionHubs } from './journey.js';
 
 // ---- the destinations in the texts ---------------------------------------------------
 const destOf = (c, id) => (c && c.dest ? (typeof c.dest === 'function' ? c.dest(id) : c.dest[id]) : null) || null;
@@ -124,8 +125,11 @@ export function thresholds(crit, settings = DEFAULTS) {
 
 // ---- the two situations of an item, as patches of a blank listing ----------------
 const BASE = { rent: 1500, rent_basis: 'cc', surface: 75, summer: {}, capped: { kind: null }, cap: null, area: {}, paris: null, drive: null };
+// The seed's transit destination at `min` minutes: the same time to every hub the formula knows (older station model)
+// and, on foot, as a computed door-to-door journey (what a formula without region hubs reads, journey.js doorOf).
 const parisAt = (min, mode = 'walk') => s => { const o = { min: { mid: min, lo: min, hi: min } }, way = { offpeak: o, peak: o }, none = { offpeak: null, peak: null };
-  return { paris: { complete: true, stations: [], hubs: Object.fromEntries(Object.keys(s.paris.hubs).map(hub => [hub, { walk: mode === 'walk' ? way : none, bike: mode === 'bike' ? way : none }])) } }; };
+  const hubs = Object.fromEntries(Object.keys((s.paris && s.paris.hubs) || {}).map(hub => [hub, { walk: mode === 'walk' ? way : none, bike: mode === 'bike' ? way : none }]));
+  return { paris: { complete: true, stations: [], hubs, door: mode === 'walk' ? { offpeak: { min }, peak: { min } } : null } }; };
 const AT = { drive: x => () => ({ drive: { mid: x, estimate: true } }), paris: x => parisAt(x), surface: x => () => ({ surface: x }),
   supermarket: x => () => ({ area: { supermarket: { walk_min: x, kind: 'supermarket' } } }), pharmacy: x => () => ({ area: { pharmacy: { walk_min: x } } }) };
 const span = crit => ({ a: s => AT[crit](thresholds(crit, s).bother)(s), b: s => AT[crit](thresholds(crit, s).comfort)(s) });
@@ -267,9 +271,12 @@ export function setCustomCriteria(list) {
   linkRows();
 }
 // Question ids (rows and items) to hide: those of the criteria off or unavailable (registry entries of api/household,
-// field `questions`), and those of a seed destination the household does not score.
-export function hiddenQuestions(criteria, dests = null) {
+// field `questions`), and those of a seed destination the household does not score. `hubs`: the hubs of the region
+// (journey.js regionHubs); without any, the bike to the station is never scored (computed journeys only): its
+// question (paris_walk, the bike factor of the station model) is hidden.
+export function hiddenQuestions(criteria, dests = null, hubs = regionHubs()) {
   const hide = new Set();
+  if (!hubs.length) hide.add('paris_walk');
   for (const c of Array.isArray(criteria) ? criteria : []) if (c && (c.enabled === false || c.available === false)) for (const q of c.questions || []) hide.add(q);
   if (Array.isArray(dests)) {
     const scored = new Set(dests.filter(d => d && d.role === 'score').map(d => d.id));

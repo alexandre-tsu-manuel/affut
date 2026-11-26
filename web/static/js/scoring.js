@@ -10,7 +10,7 @@
 // effective(settings, household): one criterion per destination (docs/ARCHITECTURE.md §6.1), the criteria the household
 // turned off removed and the others renormalised (§9.1). The stored formula is never modified.
 
-import { doorOf, doorFrom, doorOption } from './journey.js';
+import { doorOf, doorFrom, doorOption, regionHubs, doorHub, hubShort } from './journey.js';
 // Hooks: custom criteria (custom.js, §9.3) and rent or buy (deal.js, §10).
 // Neutral while the household has no custom criterion and rents: the notes stay those of before, exactly.
 import * as custom from './custom.js';
@@ -52,14 +52,15 @@ export const DEFAULTS = Object.freeze({
   // transfer), off-peak by default. 1 up to `full` minutes, 0 at `zero`; unknown = neutral-low.
   // With a computed door-to-door journey (l.paris.door, journey.js), the note is ALWAYS the journey on foot, buses and
   // every public transport allowed: the bike time is shown, never scored. `hubs` and `bike_factor`: the older station
-  // model of the region's hubs (§6.2: a fallback for `paris` only, when the journey is missing).
+  // model of the region's hubs (§6.2: a fallback for `paris` only, when the journey is missing). `hubs` is
+  // { <hub name>: weight }: empty here (no region), filled by defaultsFor() from the region preset (region.hubs).
   // `access` is kept for stored formulas and is always 'walk' (mergeSettings and the server reset 'walk_bike').
   // `bus_penalty`: the minutes of a bus-dependent journey are counted with the backend's penalty (false: plain minutes).
   paris: { full: 25, zero: 60, curve: null, period: 'offpeak', bike_factor: 0.75, unknown: 0.3, access: 'walk', bus_penalty: true,
     // `wait`: which door-to-door time is displayed and scored. 'average' = the mean time of a rider who leaves without
     // looking at a timetable (average wait of every line included); 'planned' = the first leg timed with the timetable.
     wait: 'average',
-    hubs: { 'Châtelet-les-Halles': 1, 'La Défense': 0, 'Charles de Gaulle-Étoile': 0, 'Auber/Saint-Lazare': 0, 'Gare du Nord': 0 } },
+    hubs: {} },
   // Coût total = rent + charges + estimated energy, per month. Linear between the two amounts: inside that range
   // one euro is always worth the same share of the note, which makes this criterion the currency of the Questions page.
   // Fallback 1000 to 2000 €; with a budget: COST_FULL and COST_ZERO times its rent_max (defaultsFor).
@@ -148,6 +149,8 @@ export const DEST_WEIGHT = 20;
 export function defaultsFor(hh) {
   const d = clone(DEFAULTS);
   if (!hh || typeof hh !== 'object') return d;
+  // the hubs of the region preset and their default weights (§6.2); none: the formula stays without hub
+  d.paris.hubs = Object.fromEntries(regionHubs(hh.region).map(x => [x.name, x.weight]));
   const t = (hh.thresholds && typeof hh.thresholds === 'object') ? hh.thresholds : {};
   const cut = (key, field, v) => { if (v === undefined) return; d.cuts[key] = v == null ? { ...d.cuts[key], on: false } : { ...d.cuts[key], on: true, [field]: v }; };
   cut('rent', 'max', t.rent_max); cut('surface', 'min', t.surface_min); cut('rooms', 'min', t.rooms_min); cut('ppm', 'min', t.ppm_min);
@@ -182,7 +185,7 @@ export function defaultsFor(hh) {
 // The formula really applied for this household: the stored one merged over defaultsFor(household), then each
 // criterion off (not enabled, or unavailable) taken out: its weight (the others renormalise), its cuts, its share in
 // its parent. `saved` is never modified, so turning a criterion back on gives the formula as it was.
-// Added keys (`_dests`, `_lines`, `_off`) belong to the effective formula only: never store it, store `saved`.
+// Added keys (`_dests`, `_lines`, `_off`, `_doorHub`) belong to the effective formula only: never store it, store `saved`.
 export function effective(saved, hh) {
   if (!hh || typeof hh !== 'object') return mergeSettings(saved);
   const s = mergeSettings(saved, defaultsFor(hh));
@@ -201,6 +204,7 @@ export function effective(saved, hh) {
   const destOff = new Set(crit.filter(c => c && c.kind === 'destination' && c.enabled === false).map(c => c.id));
   s._dests = dests.filter(d => !destOff.has(d.id));
   s._off = off;
+  s._doorHub = doorHub(regionHubs(hh.region));          // the hub the seed's computed journeys stand for (journey.js)
   const label = s._kind === 'buy' ? k => (k === 'cost' ? deal.WORDS.buy.cost : LABEL[k]) : k => LABEL[k];
   s._lines = [...s._dests.filter(d => d.role === 'score').map(d => [d.id, destLineLabel(d)]),
     ...BASE_KEYS.filter(k => !offWeights.has(k)).map(k => [k, label(k)])];
@@ -404,7 +408,7 @@ export function hardCuts(l, s) {
     if (d.mode === 'transit') {
       let m;
       if (d.id === 'paris' && v.legacy) {                // the seed's transit destination: journey, else the hubs model
-        if (!l.paris.complete) continue;
+        if (!l.paris.complete || noTransitData(l, s)) continue;
         m = parisOptions(l, s).map(o => o.minutes);
       } else {
         const dd = v.door ? doorFrom(v.door, s[d.id] || destDefaults('transit')) : null;
@@ -444,7 +448,6 @@ function saleCuts(l, c, cuts) {
 // ---- sub-scores ------------------------------------------------------------
 const fmtMin = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
 
-export const HUB_SHORT = { 'Châtelet-les-Halles': 'Châtelet', 'La Défense': 'La Défense', 'Charles de Gaulle-Étoile': 'Étoile', 'Auber/Saint-Lazare': 'Saint-Lazare', 'Gare du Nord': 'Gare du Nord' };
 // Minutes of one hub option for the chosen period (offpeak | peak | average) and end of the range.
 function hubMinutes(modeData, period, rangeMode) {
   if (!modeData) return null;
@@ -452,12 +455,12 @@ function hubMinutes(modeData, period, rangeMode) {
   if (period === 'average') { const a = one(modeData.offpeak), b = one(modeData.peak); return isNum(a) && isNum(b) ? (a + b) / 2 : null; }
   return one(modeData[period] || null);
 }
-// Door-to-Paris minutes of a listing for an access mode: the average over the destinations, weighted as set.
+// Door-to-hubs minutes of a listing for an access mode: the average over the region's hubs, weighted as set.
 // null when a weighted destination cannot be reached that way.
 export function parisMinutes(l, s, mode) {
   const hubs = l.paris && l.paris.hubs; if (!hubs) return null;
   let sum = 0, wsum = 0;
-  for (const [hub, w] of Object.entries(s.paris.hubs)) {
+  for (const [hub, w] of Object.entries(s.paris.hubs || {})) {
     if (!(w > 0)) continue;
     const m = hubMinutes(hubs[hub] && hubs[hub][mode], s.paris.period, s.range);
     if (!isNum(m)) return null;
@@ -465,10 +468,13 @@ export function parisMinutes(l, s, mode) {
   }
   return wsum > 0 ? sum / wsum : null;
 }
+// The seed's destination has no computed journey and the formula weighs no hub (a region without hubs): unknown,
+// never "no station in reach".
+const noTransitData = (l, s) => !doorOf(l, s) && !Object.values(s.paris.hubs || {}).some(w => w > 0);
 // The option to show: the one of the destination with the largest weight, for a mode.
 export function parisOption(l, s, mode) {
   const hubs = l.paris && l.paris.hubs; if (!hubs) return null;
-  const hub = Object.entries(s.paris.hubs).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]).map(e => e[0])[0];
+  const hub = Object.entries(s.paris.hubs || {}).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]).map(e => e[0])[0];
   const md = hub && hubs[hub] && hubs[hub][mode]; if (!md) return null;
   const opt = md[s.paris.period === 'peak' ? 'peak' : 'offpeak'];
   return opt ? { hub, ...opt } : null;
@@ -519,10 +525,11 @@ function destSub(l, s, d) {
     if (v && v.legacy) {
       // the seed's transit destination: the journey; else the station model of the region's hubs
       if (!l.paris.complete && !doorOf(l, s)) return { sub: s.paris.unknown, raw: 'inconnu (hors des gares recensées)', unknown: true, options: [] };
+      if (noTransitData(l, s)) return { sub: s.paris.unknown, raw: 'inconnu', unknown: true, options: [] };
       const opts = parisOptions(l, s);
       if (!opts.length) return { sub: 0, raw: 'aucune gare à portée', options: [] };
       const best = opts.reduce((a, b) => (b.sub > a.sub ? b : a));
-      const names = d.label || Object.entries(s.paris.hubs).filter(e => e[1] > 0).map(e => HUB_SHORT[e[0]] || e[0]).join(', ');
+      const names = d.label || Object.entries(s.paris.hubs || {}).filter(e => e[1] > 0).map(e => hubShort(e[0])).join(', ') || 'Destination';
       return { sub: best.sub, raw: `${names} en ${best.label}`, options: opts, best };
     }
     const dd = v && v.door ? doorFrom(v.door, p) : null;

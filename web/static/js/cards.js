@@ -4,13 +4,13 @@ import { parisOption, destsOf, bandWords, costOf, rentCCOf, surfaceOf, outdoorOf
 import { S, STATUS_LABELS, stateOf, setStatus, setFav, addNote, deleteNote, isNew, on, profileName, initial, pubsText, priceGap, floorName, photoNotes, fullOf, photoCount, galleryExtra, looseText, enteredOfGroup, canWrite, canDeleteNote, memberClass, scorers, statusChanges } from './store.js';
 import { whenWords } from './contact.js';
 import { historyText, fullStamp } from './statuslog.js';                 // who put the flat in its status, and when
-import { makeRing, makeContrib, openGallery, toast } from './ui.js';
+import { makeRing, makeContrib, openGallery, toast, critColor } from './ui.js';
 import { markBox } from './duoview.js';
 import { incompleteFlat, pictureOf } from './filters.js';
 import { miniMap } from './mapview.js';
 import { doorLine, journeyDetail, transitLabel } from './journeyview.js';        // door-to-door journeys to the main transit destination
 import { destFacts, destTitle, modeWords, journeyLegs } from './dests.js';
-import { journeyRows } from './journey.js';
+import { journeyRows, hubShort } from './journey.js';
 import { dupReportButton, dupSplitButton } from './dupreview.js';      // duplicates review: the two card actions
 import { compareToggle } from './compareview.js';                      // comparison of 2 to 4 flats: the "Comparer" toggle
 import { ratingControl } from './ratingview.js';                       // contact rating out of 5, common to both profiles
@@ -22,8 +22,8 @@ const MODE = { walk: 'à pied', bike: 'à vélo' };
 const approx = l => l.loc_basis === 'commune_centroid' || l.loc_basis === 'city_level';
 const mins = v => (isNum(v) ? `${Math.round(v)} min` : '?');
 
-// Line badges in the Île-de-France signage: RER = letter in a circle, Transilien = letter in a square,
-// tram = "T2" between two rules, métro = number on a disc.
+// Line badges by the name the timetable data gives a line: "RER X" = letter in a circle, "Transilien X" = letter in a
+// square, tram = "T2" between two rules, métro = number on a disc; any other line = its short name.
 export function lineBadge(line) {
   const name = line || '?';
   let m;
@@ -33,18 +33,20 @@ export function lineBadge(line) {
   if ((m = /^(T\d+\w?)$/.exec(name)) || (m = /^Tram(?:way)?\s+(\w+)/.exec(name))) return h('span', { class: 'ln tram', title: `Tram ${m[1]}`, 'aria-label': `Tram ${m[1]}`, text: m[1].startsWith('T') ? m[1] : 'T' + m[1] });
   return h('span', { class: 'ln oth', title: name, 'aria-label': name, text: name.split(' ').pop().slice(0, 3) });
 }
-// The seed's transit destination (stations model): its label, else the one hub weighed, else "Paris".
-const destName = () => { const t = transitLabel(S.settings); if (t) return t; const ws = Object.entries(S.settings.paris.hubs).filter(e => e[1] > 0); return ws.length === 1 ? ws[0][0] : 'Paris'; };
+// The seed's transit destination (stations model): its label, else the short name of the one region hub weighed, else
+// `fallback` (no region name: a region without hubs stays neutral).
+const destName = (fallback = 'Destination') => { const t = transitLabel(S.settings); if (t) return t; const ws = Object.entries(S.settings.paris.hubs || {}).filter(e => e[1] > 0); return ws.length === 1 ? hubShort(ws[0][0]) : fallback; };
 // The seed's transit destination is one of the formula's (an older page, or a household that kept it).
 const hasLegacyTransit = () => destsOf(S.settings).some(d => d.id === 'paris' && d.mode === 'transit');
 
-// "Châtelet en 33 min : 11 min à pied, (A) Gare Ouest, puis (14) à Saint-Lazare"
+// "Gare Centrale en 33 min : 11 min à pied, (A) Gare Ouest, puis (14) à Exemple-Nord"
 export function transitLine(g, short = false) {
   const l = g.l, p = g.result.subs.paris;
-  const door = doorLine(g, lineBadge, short);            // "Châtelet en 34 min porte à porte : 6 min à pied, bus 272, RER A"
+  const door = doorLine(g, lineBadge, short);            // "Gare Centrale en 34 min porte à porte : 6 min à pied, bus 272, RER A"
   if (door) return door;
-  if (!l.paris || !l.paris.complete) return h('div', { class: 'dim', text: 'Accès Paris : inconnu, hors des gares recensées' });
-  if (!p.best) return h('div', {}, 'Accès Paris : ', h('strong', { text: 'aucune gare à portée' }), ' à pied ou à vélo');
+  if (!l.paris || !l.paris.complete) return h('div', { class: 'dim', text: 'Accès en transports : inconnu, hors des gares recensées' });
+  if (!p || p.unknown) return h('div', { class: 'dim', text: 'Accès en transports : inconnu, trajet non calculé' });
+  if (!p.best) return h('div', {}, 'Accès en transports : ', h('strong', { text: 'aucune gare à portée' }), ' à pied ou à vélo');
   const o = p.best.option, total = h('strong', { text: `${destName()} en ${approx(l) ? 'environ ' : ''}${mins(p.best.minutes)}` });
   if (!o || !o.line) return h('div', {}, total, ` ${MODE[p.best.mode]}`);
   return h('div', {}, total, ` : ${mins(o.access)} ${MODE[o.access_mode] || MODE[p.best.mode]}, `, lineBadge(o.line), o.station || 'gare ?',
@@ -155,7 +157,7 @@ function badges(g) {
   if (l.furnished_doubt) add('meublé ?', 'warn', 'Le texte parle de meublé alors que le site annonce une location vide');
   if (l.rent_cc_estimated) add('charges estimées', 'unknown', `Seul le loyer hors charges est annoncé. Charges estimées : ${chargesEstimateText(l) || 'montant inconnu'}`);
   else if (l.rent_basis === 'hc') add('charges ?', 'unknown', 'Seul le loyer hors charges est connu');
-  if (hasLegacyTransit() && (!l.paris || !l.paris.complete)) add(`accès ${destName()} ?`, 'unknown', 'Hors de la zone couverte par les données de gares : note neutre et basse en attendant');
+  if (hasLegacyTransit() && (!l.paris || !l.paris.complete)) add(`accès ${destName('en transports')} ?`, 'unknown', 'Hors de la zone couverte par les données de gares : note neutre et basse en attendant');
   if (approx(l)) add('adresse approximative', 'unknown', 'Seule la commune est connue : distances calculées depuis son centre');
   for (const x of r.likes || []) add(`${x.label} ${x.points > 0 ? '+' : '−'}${fmt1(Math.abs(x.points))}`, x.points > 0 ? 'good' : 'warn', 'Goût réglé dans les Questions : points ajoutés ou retirés à la note');
   for (const c of r.cuts) add(`exclue : ${c}`, c.length > 40 ? 'bad wrap' : 'bad');        // a quoted sentence wraps
@@ -496,9 +498,10 @@ function breakdown(g) {
     for (const line of r.lines) {
       let row = rows.get(line.key);
       if (!row) {
-        const sw = h('i', { class: 'crit-sw' }); sw.style.background = `var(--c-${line.key})`;
+        // every line has its dot: a destination or a household criterion has no --c-<key> of its own (critColor)
+        const colour = critColor(line.key, S.settings), sw = h('i', { class: 'crit-sw' }); sw.style.background = colour;
         row = { raw: h('span', { class: 'raw' }), opts: h('span', { class: 'raw' }), sub: h('span'), fill: h('i'), w: h('td', { class: 'num' }), c: h('td', { class: 'num' }) };
-        row.fill.style.background = `var(--c-${line.key})`;
+        row.fill.style.background = colour;
         row.tr = h('tr', {}, h('td', {}, sw, line.label, row.raw, row.opts, h('span', { class: 'bar' }, row.fill)), h('td', { class: 'num' }, row.sub), row.w, row.c);
         rows.set(line.key, row); tbody.append(row.tr);
       }
@@ -521,25 +524,25 @@ function breakdown(g) {
   table.append(h('tfoot', {}, h('tr', { class: 'total' }, h('td', { text: 'Score sur 100' }), h('td'), h('td'), total)));
   return { el: h('div', {}, h('h3', { text: 'Détail du score' }), h('div', { class: 'tbl-wrap' }, table), cutNote), update };
 }
-// Door-to-Paris breakdown (walk / wait / ride / transfer) for the walking and the bike option, the other
+// Door-to-destination breakdown (walk / wait / ride / transfer) for the walking and the bike option, the other
 // destinations, and the other stations in reach.
 function parisDetail(g) {
   const l = g.l, P = l.paris;
-  if (!P) return h('p', { class: 'dim', text: 'Temps vers Paris non calculés pour cette annonce.' });
+  if (!P) return h('p', { class: 'dim', text: 'Temps en transports non calculés pour cette annonce.' });
   const journeys = journeyDetail(g, lineBadge);          // computed door-to-door journeys: they replace the station tables below
   if (journeys) return journeys;
-  if (!P.complete) return h('p', { class: 'callout', text: "Accès Paris inconnu : cette annonce est hors de la zone couverte par les données de gares. Sa note d'accès est neutre et basse en attendant, ni zéro ni bonne." });
+  if (!P.complete) return h('p', { class: 'callout', text: "Accès en transports inconnu : cette annonce est hors de la zone couverte par les données de gares. Sa note d'accès est neutre et basse en attendant, ni zéro ni bonne." });
   const period = S.settings.paris.period === 'peak' ? 'peak' : 'offpeak';
   const rows = ['walk', 'bike'].map(mode => [mode, parisOption(l, S.settings, mode)]).filter(r => r[1]).map(([mode, o]) => h('tr', {},
     h('td', {}, h('strong', { text: mode === 'walk' ? 'À pied' : 'À vélo' }), h('span', { class: 'raw' }, lineBadge(o.line), o.station || '?')),
     h('td', { class: 'num', text: mins(o.access) }), h('td', { class: 'num', text: mins(o.wait) }), h('td', { class: 'num', text: mins(o.ride) }),
     h('td', {}, o.transfer ? [lineBadge(o.transfer.line), `${mins(o.transfer.minutes)} via ${o.transfer.via || '?'}`] : 'directe'),
     h('td', { class: 'num' }, h('strong', { text: range(o.min) }))));
-  const hub = Object.entries(S.settings.paris.hubs).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]).map(e => e[0])[0];
-  const others = Object.entries(P.hubs).filter(([n]) => n !== hub).map(([n, m]) => { const o = (m.walk && m.walk[period]) || (m.bike && m.bike[period]); return o ? `${n} ${mins(o.min.mid)}${m.walk && m.walk[period] ? '' : ' à vélo'}` : null; }).filter(Boolean);
-  const alt = P.stations.filter(st => !rows.length || true).slice(0, 8);
+  const hub = Object.entries(S.settings.paris.hubs || {}).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]).map(e => e[0])[0];
+  const others = Object.entries(P.hubs || {}).filter(([n]) => n !== hub).map(([n, m]) => { const o = m && ((m.walk && m.walk[period]) || (m.bike && m.bike[period])); return o ? `${hubShort(n)} ${mins(o.min.mid)}${m.walk && m.walk[period] ? '' : ' à vélo'}` : null; }).filter(Boolean);
+  const alt = (P.stations || []).filter(st => !rows.length || true).slice(0, 8);
   return [
-    rows.length ? h('div', { class: 'tbl-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { text: `Vers ${transitLabel(S.settings) || hub || 'Paris'}, ${period === 'peak' ? 'en pointe' : 'hors pointe'}` }), h('th', { class: 'num', text: 'Accès' }), h('th', { class: 'num', text: 'Attente' }), h('th', { class: 'num', text: 'Trajet' }), h('th', { text: 'Correspondance' }), h('th', { class: 'num', text: 'Total' }))), h('tbody', {}, rows)))
+    rows.length ? h('div', { class: 'tbl-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { text: `Vers ${transitLabel(S.settings) || (hub ? hubShort(hub) : 'la destination')}, ${period === 'peak' ? 'en pointe' : 'hors pointe'}` }), h('th', { class: 'num', text: 'Accès' }), h('th', { class: 'num', text: 'Attente' }), h('th', { class: 'num', text: 'Trajet' }), h('th', { text: 'Correspondance' }), h('th', { class: 'num', text: 'Total' }))), h('tbody', {}, rows)))
       : h('p', { class: 'dim', text: 'Aucune gare à portée à pied (25 min) ou à vélo (15 min).' }),
     others.length ? h('p', { class: 'dim', text: `Autres destinations : ${others.join(', ')}.` }) : null,
     alt.length ? [h('h4', { text: 'Gares à portée' }), h('div', { class: 'tbl-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { text: 'Gare' }), h('th', { class: 'num', text: 'À pied' }), h('th', { class: 'num', text: 'À vélo' }), h('th', { class: 'num', text: 'Attente hors pointe' }), h('th', { text: 'Direct vers' }))),
@@ -629,7 +632,7 @@ function saleHistory(g) {
 // "Le quartier": safety in words with its honest limits, what is nearby, shops. Parts not evaluated are left out.
 function areaSection(g) {
   const l = g.l, ar = l.area || {}, sf = ar.safety || {}, lf = ar.life || { items: [] }, kids = [];
-  const comp = c => `${bandWords(c) || 'non classé'}${isNum(c.ratio) ? ` (${fmt1(c.ratio)} fois la moyenne d'Île-de-France)` : ''}.${c.reliable === false ? ' Peu de faits enregistrés, valeur en partie estimée.' : ''}`;
+  const comp = c => `${bandWords(c) || 'non classé'}${isNum(c.ratio) ? ` (${fmt1(c.ratio)} fois la moyenne régionale)` : ''}.${c.reliable === false ? ' Peu de faits enregistrés, valeur en partie estimée.' : ''}`;
   if (sf.violence || sf.property) {
     kids.push(h('h4', { text: `Sécurité : chiffres de ${sf.commune ? 'la commune de ' + sf.commune : 'la commune'}` }), h('dl', { class: 'facts' },
       sf.violence ? [h('dt', { text: 'Violences aux personnes' }), h('dd', { text: comp(sf.violence) })] : null,

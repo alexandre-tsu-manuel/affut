@@ -84,7 +84,7 @@ test('filters and sort read the household destinations; a criterion key survives
   const v = sanitizeView({ sort: { key: 'c:d_club', dir: 'asc' } }); assert.deepEqual(v.sort, { key: 'c:d_club', dir: 'asc' });
   assert.equal(sanitizeView({ sort: { key: 'c:<b>', dir: 'asc' } }).sort.key, 'score');
   assert.equal(named('{trajet voiture}, en pointe', { drive: 'Travail' }), 'Travail en voiture, en pointe');
-  assert.equal(named('{transports}', {}), 'Châtelet');
+  assert.equal(named('{transports}', {}), 'Transports'); assert.equal(named('Temps vers {transports}', {}), 'Temps en transports');      // no region name without a destination label
   setLines(clone(DEFAULTS)); assert.equal(sortDef('c:d_club').key, 'score');                         // turned off: the score
 });
 

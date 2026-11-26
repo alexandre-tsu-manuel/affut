@@ -1,9 +1,15 @@
-// Door-to-door journeys (static/js/journey.js) and their use by the "Accès Paris" criterion (static/js/scoring.js).
+// Door-to-door journeys (static/js/journey.js) and their use by the seed's transit criterion `paris` (static/js/scoring.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { doorOf, viaParts, linesOfVia, doorHeadline, decodePath, journeyFeatures, shownJourney, journeyRows, doorOption, waitInfo } from '../static/js/journey.js';
-import { DEFAULTS, parisOptions, subScores, mergeSettings } from '../static/js/scoring.js';
-import { chateletMinutes } from '../static/js/filters.js';
+import { DEFAULTS as NEUTRAL, defaultsFor, parisOptions, subScores, mergeSettings } from '../static/js/scoring.js';
+import { transitMinutes } from '../static/js/filters.js';
+import { setHousehold } from '../static/js/household.js';
+import { IDF_REGION } from './scoring_corpus.mjs';
+
+// An installation whose region preset has the idf hubs: its door hub is Châtelet-les-Halles (weight 1).
+setHousehold({ region: IDF_REGION });
+const DEFAULTS = defaultsFor({ region: IDF_REGION });
 
 const P = (min, over = {}) => ({ min, via: '6 min à pied, RER A Exemple-Gare', ...over });
 const L = (door, extra = {}) => ({ paris: { complete: true, hubs: {}, stations: [], door, ...extra } });
@@ -33,7 +39,7 @@ test('setting paris.wait: the average-wait time by default, the planned one on r
   const s = S({ full: 20, zero: 60 });
   assert.deepEqual(parisOptions(l, s).map(o => [o.minutes, o.label]), [[42, '42 min porte à porte avec bus']]);
   assert.deepEqual(parisOptions(l, S({ full: 20, zero: 60, wait: 'planned' })).map(o => [o.minutes, o.sub]), [[35, 1 - 18 / 40]]);
-  assert.equal(chateletMinutes(l, S()), 42); assert.equal(chateletMinutes(l, S({ wait: 'planned' })), 35);
+  assert.equal(transitMinutes(l, S()), 42); assert.equal(transitMinutes(l, S({ wait: 'planned' })), 35);
   assert.equal(doorHeadline(l, S({ wait: 'planned' })).minutes, 35);
 });
 test('waits in words: the first boarding and the changes', () => {
@@ -62,7 +68,7 @@ test('scoring: the walk + bus + transit time is the note; the bus penalty lowers
     const st = S({ full: 20, zero: 60, ...over }), l = L({ offpeak: P(40, { bike }), peak: null });
     assert.deepEqual(parisOptions(l, st).map(o => [o.mode, o.minutes]), [['walk', 40]]);
     assert.equal(subScores({ ...l, drive: null }, st).paris.sub, ref);
-    assert.equal(chateletMinutes(l, st), 40);                                    // the filter and the sort too
+    assert.equal(transitMinutes(l, st), 40);                                    // the filter and the sort too
   }
   assert.equal(mergeSettings({ paris: { access: 'walk_bike', wait: 'planned' } }).paris.access, 'walk');      // a stored formula is reset on load
   assert.equal(mergeSettings({ paris: { access: 'walk_bike', wait: 'planned' } }).paris.wait, 'planned');
@@ -78,13 +84,13 @@ test('scoring: without a computed journey, the older station model is used uncha
   const opt = m => ({ min: { lo: m, mid: m, hi: m }, line: 'RER A', station: 'Exemple-Gare' });
   const l = { paris: { complete: true, stations: [], hubs: { 'Châtelet-les-Halles': { walk: { offpeak: opt(40), peak: opt(40) }, bike: { offpeak: opt(28), peak: opt(28) } } } }, drive: null };
   assert.deepEqual(parisOptions(l, S()).map(o => [o.mode, o.minutes]), [['walk', 40], ['bike', 28]]);
-  assert.equal(chateletMinutes(l, S()), 28);
+  assert.equal(transitMinutes(l, S()), 28);
 });
 test('filter and sort value: the walk-based headline when there is one', () => {
-  assert.equal(chateletMinutes(L({ offpeak: P(34, { bike: 20 }), peak: P(38) }), S()), 34);
-  assert.equal(chateletMinutes(L({ offpeak: P(34), peak: P(38) }), S({ period: 'peak' })), 38);
-  assert.equal(chateletMinutes({ paris: { complete: false, hubs: {}, stations: [], door: { offpeak: P(50), peak: null } } }, S()), 50);
-  assert.equal(chateletMinutes({ paris: null }, S()), null);
+  assert.equal(transitMinutes(L({ offpeak: P(34, { bike: 20 }), peak: P(38) }), S()), 34);
+  assert.equal(transitMinutes(L({ offpeak: P(34), peak: P(38) }), S({ period: 'peak' })), 38);
+  assert.equal(transitMinutes({ paris: { complete: false, hubs: {}, stations: [], door: { offpeak: P(50), peak: null } } }, S()), 50);
+  assert.equal(transitMinutes({ paris: null }, S()), null);
 });
 test('headline of a card: the bike only when it is faster, the approximate position carried', () => {
   assert.deepEqual(doorHeadline(L({ approx: true, offpeak: P(34, { bike: 27.2, bus: 1, via: '6 min à pied, bus 12, RER A' }), peak: null }), S()),

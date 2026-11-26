@@ -6,12 +6,11 @@
 // "score de l'autre" and "écart" sort keys and filters only.
 import { CRITERIA, DEFAULTS, destsOf, criteriaOf, costOf, surfaceOf, outdoorOf, parisMinutes, rentCCOf } from './scoring.js';
 import { otherScore, scoreGap } from './duo.js';
-import { doorOf } from './journey.js';
+import { doorOf, doorHub } from './journey.js';
 import * as deal from './deal.js';
 import * as custom from './custom.js';
 
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
-export const MAIN_HUB = 'Châtelet-les-Halles';
 export const DPE_CLASSES = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 export const STATUS_ORDER = ['candidate', 'visite', 'visite_prevue', 'contacte', 'a_contacter', 'nouveau', 'ecarte'];
 export const GROUPS = [['seen', 'Nouveautés', 'date de détection'], ['prix', 'Prix', 'coût total, loyer, prix au m²'], ['logement', 'Logement', 'surface, pièces, DPE, parking, extérieur'],
@@ -36,26 +35,30 @@ export const approxPosition = l => l.loc_basis === 'commune_centroid' || l.loc_b
 // Card picture: the first photo, else the thumbnail quoted by the alert e-mail.
 export const pictureOf = l => (l.photos && l.photos.length ? l.photos[0] : (typeof l.thumbnail_url === 'string' && /^https?:\/\//.test(l.thumbnail_url) ? l.thumbnail_url : null));
 
-// ---- raw values: null = unknown; Infinity (Châtelet only) = known to be out of reach
-// Door-to-Châtelet minutes: the better of walking and cycling to the station, with the period and the end of the
-// range chosen in the scoring settings.
-export function chateletMinutes(l, settings = DEFAULTS) {
-  const door = doorOf(l, { paris: { period: settings.paris.period, wait: settings.paris.wait, hubs: { [MAIN_HUB]: 1 } } });      // computed journey on foot (buses allowed)
+// ---- raw values: null = unknown; Infinity (the seed's transit destination only) = known to be out of reach
+// Door-to-destination minutes of the seed's transit destination `paris`: the computed journey on foot (buses allowed);
+// without one, the better of walking and cycling to the region's door hub (journey.js doorHub: older station model),
+// with the period and the end of the range chosen in the scoring settings. A region without hubs: the journey only.
+export function transitMinutes(l, settings = DEFAULTS) {
+  const door = doorOf(l, { paris: { period: settings.paris.period, wait: settings.paris.wait, hubs: {} } });
   if (door) return door.min;
-  if (!l.paris || !l.paris.complete) return null;
-  const s = { range: settings.range, paris: { period: settings.paris.period, hubs: { [MAIN_HUB]: 1 } } };
+  const hub = settings && '_doorHub' in settings ? settings._doorHub : doorHub();
+  if (!l.paris || !l.paris.complete || hub == null) return null;
+  const s = { range: settings.range, paris: { period: settings.paris.period, hubs: { [hub]: 1 } } };
   const m = ['walk', 'bike'].map(mode => parisMinutes(l, s, mode)).filter(isNum);
   return m.length ? Math.min(...m) : Infinity;
 }
 // Labels that name the other profile carry "{de autre}": "Score de Chloé", "Score d'Anna", "Score de l'autre profil".
 export const deName = n => (n ? (/^[aeiouyhéèêàâîôûœ]/i.test(n) ? `d'${n}` : `de ${n}`) : "de l'autre profil");
 // "{voiture}" / "{transports}": the label of the household's main destination of that mode (names.drive,
-// names.transit), else the words of before; "{trajet voiture}" / "{trajet transports}": the longer form.
+// names.transit), else neutral words ("Voiture", "Transports"; "vers {transports}" becomes "en transports");
+// "{trajet voiture}" / "{trajet transports}": the longer form.
 export const named = (text, names) => {
   const car = names && names.drive, tc = names && names.transit;
   return String(text).replace('{de autre}', deName(names && names.other))
     .replace('{trajet voiture}', car ? `${car} en voiture` : 'Trajet en voiture').replace('{voiture}', car || 'Voiture')
-    .replace('{trajet transports}', tc ? `${tc} en transports` : 'Châtelet en transports').replace('{transports}', tc || 'Châtelet');
+    .replace('{trajet transports}', tc ? `${tc} en transports` : 'Trajet en transports')
+    .replace('vers {transports}', tc ? `vers ${tc}` : 'en transports').replace('{transports}', tc || 'Transports');
 };
 // The main destination of a mode in a formula (scoring.js destsOf: the household's, else the seed's two).
 const primaryOf = (s, mode) => destsOf(s || DEFAULTS).find(d => d.mode === mode && d.primary && d.role !== 'info') || null;
@@ -63,7 +66,7 @@ const primaryOf = (s, mode) => destsOf(s || DEFAULTS).find(d => d.mode === mode 
 // period (the seed's destination: also the stations model). null: unknown, not computed yet, or being recomputed.
 export function destMinutes(l, d, s) {
   if (!d) return null;
-  if (d.id === 'paris' && d.mode === 'transit' && (!l.dest || !l.dest.paris || !l.dest.paris.stale)) return chateletMinutes(l, s || DEFAULTS);
+  if (d.id === 'paris' && d.mode === 'transit' && (!l.dest || !l.dest.paris || !l.dest.paris.stale)) return transitMinutes(l, s || DEFAULTS);
   const v = l.dest && typeof l.dest === 'object' && d.id in l.dest ? l.dest[d.id] : d.primary ? (d.mode === 'drive' ? l.drive : d.mode === 'transit' && l.paris ? { door: l.paris.door } : null) : null;
   if (!v || typeof v !== 'object' || v.stale) return null;
   if (d.mode === 'transit') {

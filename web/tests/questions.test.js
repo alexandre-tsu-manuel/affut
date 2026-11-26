@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS, CRITERIA, clone, score, subScores, hardCuts, mergeSettings, curveAt, effective } from '../static/js/scoring.js';
+import { DEFAULTS as NEUTRAL, defaultsFor, CRITERIA, clone, score, subScores, hardCuts, mergeSettings, curveAt, effective } from '../static/js/scoring.js';
 import * as Q from '../static/js/questions.js';
+import { setHousehold } from '../static/js/household.js';
+import { IDF_REGION } from './scoring_corpus.mjs';
+
+// The situations of the transit questions use the station model of the region's hubs (walk or bike to the station):
+// an installation whose region preset has the idf hubs. Without region hubs: the last test of this file.
+setHousehold({ region: IDF_REGION });
+const DEFAULTS = Object.freeze(defaultsFor({ region: IDF_REGION }));
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
@@ -98,7 +105,7 @@ test("the owner's case: only parking and the drive answered -> the two share the
   near(o.weights.parking + o.weights.drive, 20); near(o.V.drive / o.V.parking, 2 / dDrive); assert.equal(o.weights.cost, 10);
   // one criterion alone: nothing to share, nothing moves, and it is said
   const one = Q.deriveOwn(iv({ p_parking: 100 })); assert.equal(one.single, true); assert.deepEqual(one.weights, DEFAULTS.weights);
-  const none = Q.deriveOwn({}); assert.equal(none.single, true); assert.deepEqual(none.settings, clone(DEFAULTS));
+  const none = Q.deriveOwn({}); assert.equal(none.single, true); assert.deepEqual(none.settings, clone(NEUTRAL)); assert.deepEqual(Q.deriveOwn({}, DEFAULTS).settings, clone(DEFAULTS));
 });
 
 test('uniform answers: the weights follow the difference of note each thing makes; the mass is kept; scaling every answer changes nothing', () => {
@@ -124,7 +131,7 @@ test('the defining property: with the derived formula, weight x difference of no
   const a = iv({ c_drive: 500, p_paris: 400, paris_walk: 200, c_surface: 400, p_parking: 300, parking_opt: 200, parking_near: 100,
     p_outdoor: 300, outdoor_balcony: 200, outdoor_garden: 400, capped: 100, p_supermarket: 300, supermarket_ette: 200, c_pharmacy: 100, p_safety: 400, safety_property: 300,
     tc_drive: 15, tg_drive: 35, tc_surface: 85, tg_surface: 60 });
-  const d = Q.deriveOwn(a), vals = d.own.values, s = clone(d.settings);
+  const d = Q.deriveOwn(a, DEFAULTS), vals = d.own.values, s = clone(d.settings);
   assert.equal(d.answered.length, 9);
   for (const k of d.answered) s.weights[k] = d.V[k];                                 // unrounded
   const ratios = Q.ITEMS.map(i => [i.id, s.weights[i.crit] * Q.situation(i, s).delta / vals[i.id]]);
@@ -137,7 +144,7 @@ test('the defining property: with the derived formula, weight x difference of no
   near(d.settings.parking.optional, 0.5, 1e-4); near(d.settings.parking.nearby, 0.25, 1e-4); near(d.settings.paris.bike_factor, 0.75, 1e-4); near(d.settings.safety.w_violence, 8 / 12, 1e-4);
   // a row alone says nothing about the shape: the notes stay as they are
   const plain = Q.deriveOwn(iv({ p_outdoor: 300, p_parking: 300, p_safety: 300, p_paris: 300 })).settings;
-  for (const k of ['outdoor', 'parking', 'safety', 'paris']) assert.deepEqual(plain[k], DEFAULTS[k], k);
+  for (const k of ['outdoor', 'parking', 'safety', 'paris']) assert.deepEqual(plain[k], NEUTRAL[k], k);
   for (const k of ['layout', 'summer']) assert.equal(d.settings[k], undefined, k);
 });
 
@@ -247,7 +254,7 @@ test('curves: full note at the comfort threshold, zero at the bother one, the lo
   assert.deepEqual(Q.thresholds('drive'), { comfort: 10, bother: 40 }); assert.deepEqual(Q.thresholds('paris'), { comfort: 25, bother: 60 }); assert.deepEqual(Q.thresholds('surface'), { comfort: 80, bother: 40 });
   for (const k of Object.keys(Q.CURVES)) { const t = Q.thresholds(k), c = Q.CURVES[k]; assert.ok(c.comfort.length >= 4 && c.bother.length >= 4, k); assert.ok(t.comfort !== t.bother && !/€/.test(c.comfortQ(C) + c.botherQ(C))); }
   const untouched = Q.deriveOwn(iv({ c_drive: 300, p_parking: 300, sk_cv_drive: 1 })).settings;
-  for (const k of Object.keys(Q.CURVES)) assert.deepEqual(untouched[k], DEFAULTS[k], k);
+  for (const k of Object.keys(Q.CURVES)) assert.deepEqual(untouched[k], NEUTRAL[k], k);
 });
 
 test('scoring: the optional curve is additive; without it, or with a malformed one, the usual parameters give today\'s notes', () => {
@@ -463,7 +470,7 @@ test('price scenarios: realistic prices, a capped gap, moderate contrasts; the c
   // one profile's scenarios only (the other's never enter); nothing answered: no suggestion; and nothing is ever applied by it
   assert.equal(s.each.length, 1); assert.equal(s.each[0].profile, undefined);
   assert.equal(Q.costSuggestion(ans({ rs_parking: 390 })), null); assert.equal(Q.costSuggestion({}), null);
-  assert.deepEqual(Q.deriveOwn(one.p2).settings, clone(DEFAULTS));
+  assert.deepEqual(Q.deriveOwn(one.p2).settings, clone(NEUTRAL));
 });
 
 test('in your own words: what the job may read, and a suggestion accepted = a step on the scale, never more', () => {

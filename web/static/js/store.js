@@ -3,7 +3,7 @@ import { DEFAULTS, mergeSettings, score, clone, effective, defaultsFor } from '.
 import { defaultView, sanitizeView, syncOrder, passes, sortGroups, visitStep, setLines, setKind } from './filters.js';
 import { migrateFormula, migrateAnswers, setDestinations, setCustomCriteria, hiddenQuestions } from './questions.js';
 import { otherResult } from './duo.js';
-import { DOOR_HUB } from './journey.js';
+import { usesHubModel } from './journey.js';
 import { parseDate, isNum, fmt0, euro, sourceName } from './util.js';
 import { parseQuery, matchGroup } from './search.js';
 import { ratingOf as ratingIn } from './contact.js';
@@ -57,7 +57,7 @@ const readContact = c => { S.contactOff = !c || !c.ratings || typeof c.ratings !
 // (a server without api/formula yet: the former shared formula, 'none', for everybody)
 const formulaKey = (id = S.profile) => (!S.formulaOff && id && S.formulas[id] ? id : 'none');
 // The keys effective() adds belong to the effective formula only: a formula given back to be kept loses them.
-const EFFECTIVE_KEYS = ['_dests', '_lines', '_off'];
+const EFFECTIVE_KEYS = ['_dests', '_lines', '_off', '_doorHub'];
 export function storable(f) { const out = clone(f); for (const k of EFFECTIVE_KEYS) delete out[k]; return out; }
 // The effective formula of a stored-shape one, computed once per (object, change): every card reads it many times.
 let formulaRev = 0;
@@ -472,11 +472,11 @@ async function loadRest(rest, shape) {
   }
   S.pending = 'failed'; settled(); emit('more', { failed: true });      // the page says so and offers to try again (a reload of the data)
 }
-// ---- minutes to every hub (older station model): only read by a formula that weighs a destination other than
-// Châtelet alone (the computed journeys go to Châtelet). The lean list leaves them out; they are fetched once, the
-// first time such a formula scores, and put back on the listings.
+// ---- minutes to every hub of the region (older station model): only read by a formula that weighs a hub other than
+// the region's door hub alone (journey.js usesHubModel: the computed journeys stand for that hub). The lean list leaves
+// them out; they are fetched once, the first time such a formula scores, and put back on the listings.
 let hubsLazy = false, hubsData = null, hubsJob = null, hubsRetry = 0;
-const usesHubs = s => { if (!s || !s.paris) return false; const ws = Object.entries(s.paris.hubs || {}).filter(e => e[1] > 0); return !(ws.length === 1 && ws[0][0] === DOOR_HUB); };
+const usesHubs = s => !!(s && s.paris) && usesHubModel(s);
 const needHubs = () => hubsLazy && (usesHubs(S.settings) || usesHubs(otherFormula()));
 function applyHubs(listings) { if (hubsData) for (const l of listings) { const hb = hubsData[l.key]; if (hb && l.paris) l.paris.hubs = hb; } }
 const fetchHubs = () => api(`${LIST}&part=hubs`).then(r => r.hubs || {});

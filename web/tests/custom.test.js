@@ -220,7 +220,7 @@ test('hiddenQuestions: the questions of a custom criterion off or unavailable ar
   assert.equal(hidden.has('c_drive'), false);
   const noSeed = hiddenQuestions(household(list).criteria, []);                // no seed destination scored
   assert.ok(noSeed.has('c_drive') && noSeed.has('c_paris') && noSeed.has('x_vue'));
-  assert.equal(hiddenQuestions(null).size, 0);
+  assert.deepEqual([...hiddenQuestions(null)], ['paris_walk']);                  // a region without hubs: the bike to the station is never scored
   setCustomCriteria([]);
 });
 

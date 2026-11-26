@@ -5,22 +5,27 @@ import { S, profileName, peers, canScore } from './store.js';
 import { criteriaOf, groupsOf, destsOf, destDefaults, driveCurve, falling, rising, curveAt } from './scoring.js';
 import { critColor } from './ui.js';
 import { criteria as hhCriteria, dest as hhDest } from './household.js';
+import { hubWeightInputs } from './journey.js';
 import { glossElement } from './gloss.js';
 import * as deal from './deal.js';
 import * as custom from './custom.js';
 
-const get = path => path.split('.').reduce((o, k) => (o == null ? o : o[k]), S.draft);
-const set = (path, v) => { const ks = path.split('.'); const last = ks.pop(); ks.reduce((o, k) => o[k], S.draft)[last] = v; };
+// `path`: "a.b.c", or an array of keys when a key may hold a dot (a hub name of the region)
+const keysOf = path => (Array.isArray(path) ? path : path.split('.'));
+const get = path => keysOf(path).reduce((o, k) => (o == null ? o : o[k]), S.draft);
+const set = (path, v) => { const ks = keysOf(path).slice(); const last = ks.pop(); ks.reduce((o, k) => (o[k] && typeof o[k] === 'object' ? o[k] : (o[k] = {})), S.draft)[last] = v; };
 
+// the value of the effective formula (a hub weight the stored formula does not carry yet: the region's default)
+const effectiveAt = path => keysOf(path).reduce((o, k) => (o == null ? o : o[k]), S.settings);
 const P = (path, label, min, max, step) => ({ path, label, min, max, step });
 const SPEC = {
   drive: { help: "Note = (plateau / temps) puissance exposant, plafonnée à 100 %. Le temps est une estimation en heure de pointe.",
     params: [P('drive.plateau', 'Plateau, en minutes', 1, 40, 1), P('drive.exponent', 'Exposant', 0.5, 5, 0.1)],
     curve: { x0: 0, x1: 60, unit: 'min', f: s => x => curveAt(s.drive.curve, x) ?? driveCurve(x, s.drive.plateau, s.drive.exponent) } },
-  paris: { help: "Temps de porte à porte vers Paris, toutes lignes confondues : marche ou vélo jusqu'à la gare, attente, trajet, correspondance. 100 % en dessous du premier temps, 0 % au second. L'option à vélo compte avec une décote.",
+  paris: { help: "Temps de porte à porte vers la destination, toutes lignes confondues : marche ou vélo jusqu'à la gare, attente, trajet, correspondance. 100 % en dessous du premier temps, 0 % au second. L'option à vélo compte avec une décote.",
     params: [P('paris.full', '100 % jusqu\'à (min)', 0, 90, 1), P('paris.zero', '0 % à partir de (min)', 10, 120, 1), P('paris.bike_factor', 'Décote du vélo ou de la trottinette', 0, 1, 0.05), P('paris.unknown', 'Note si accès inconnu', 0, 1, 0.05)],
-    advanced: [P('paris.hubs.Châtelet-les-Halles', 'Poids de Châtelet', 0, 5, 0.5), P('paris.hubs.La Défense', 'Poids de La Défense', 0, 5, 0.5), P('paris.hubs.Charles de Gaulle-Étoile', "Poids d'Étoile", 0, 5, 0.5),
-      P('paris.hubs.Auber/Saint-Lazare', 'Poids de Saint-Lazare, Auber', 0, 5, 0.5), P('paris.hubs.Gare du Nord', 'Poids de Gare du Nord', 0, 5, 0.5)],
+    // one weight per hub of the region preset (journey.js hubWeightInputs); none without region hubs
+    get advanced() { const ps = hubWeightInputs().map(x => P(['paris', 'hubs', x.hub], x.label, 0, 5, 0.5)); return ps.length ? ps : null; },
     curve: { x0: 0, x1: 80, unit: 'min', f: s => x => curveAt(s.paris.curve, x) ?? falling(x, s.paris.full, s.paris.zero) } },
   cost: { help: "Coût total par mois : loyer, charges et énergie estimée (le loyer CC seul quand l'énergie est inconnue). 100 % en dessous du premier montant, 0 % au second. Entre les deux, chaque euro pèse autant : c'est la monnaie des Questions.",
     params: [P('cost.full', '100 % jusqu\'à (€)', 0, 3000, 50), P('cost.zero', '0 % à partir de (€)', 500, 4000, 50)],
@@ -33,7 +38,7 @@ const SPEC = {
     params: [P('outdoor.balcony', 'Balcon', 0, 1, 0.05), P('outdoor.terrace', 'Terrasse', 0, 1, 0.05), P('outdoor.garden', 'Jardin', 0, 1, 0.05), P('outdoor.unknown', 'Note si non précisé', 0, 1, 0.05)] },
   capped: { help: 'Logement intermédiaire (LLI) ou mention Pinel dans le texte : 100 %. Loyer sous le plafond légal sans mention : note partielle.',
     params: [P('capped.hint', 'Note si simple indice', 0, 1, 0.05), P('capped.tolerance_pct', 'Tolérance au-dessus du plafond (%)', 0, 20, 1)] },
-  safety: { help: "Chiffres officiels à l'échelle de la commune, rapportés à la moyenne d'Île-de-France (1 = moyenne). Ils ne disent rien d'une rue précise.",
+  safety: { help: "Chiffres officiels à l'échelle de la commune, rapportés à la moyenne de la région (1 = moyenne). Ils ne disent rien d'une rue précise.",
     params: [P('safety.good', '100 % jusqu\'au rapport', 0, 2, 0.1), P('safety.bad', '0 % à partir du rapport', 0.5, 4, 0.1), P('safety.w_violence', 'Part des violences aux personnes', 0, 1, 0.05), P('safety.unknown', 'Note si non évalué', 0, 1, 0.05)],
     curve: { x0: 0, x1: 2, unit: 'x la moyenne', f: s => x => falling(x, s.safety.good, s.safety.bad) } },
   supermarket: { help: 'Un vrai supermarché à pied : 100 % en dessous du premier temps, 0 % au second. Une supérette compte avec une décote.',
@@ -75,7 +80,7 @@ const CUTS_MORE = [
 ];
 
 function numInput(p, onChange) {
-  const input = h('input', { type: 'number', min: p.min, max: p.max, step: p.step, value: get(p.path), id: 'p-' + p.path.replace(/[^\w]+/g, '-'), inputmode: 'decimal' });
+  const input = h('input', { type: 'number', min: p.min, max: p.max, step: p.step, value: get(p.path) ?? effectiveAt(p.path) ?? '', id: 'p-' + keysOf(p.path).join('.').replace(/[^\w]+/g, '-'), inputmode: 'decimal' });
   input.addEventListener('input', () => { const v = parseFloat(input.value); if (Number.isFinite(v)) { set(p.path, v); onChange(); } });
   return h('label', { class: 'param' }, h('span', { text: p.label }), input);
 }

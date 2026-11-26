@@ -7,6 +7,7 @@ globalThis.Element ??= class {};              // util.js extends the DOM at impo
 const { S, inflate, buildGroups, photoCount, fullOf, loadAll, refreshData, rescore, whenWhole, on, counts } = await import('../static/js/store.js');
 const { DEFAULTS, clone, score } = await import('../static/js/scoring.js');
 const { buildTable } = await import('../static/js/compare.js');
+const { IDF_HUBS, IDF_REGION } = await import('./scoring_corpus.mjs');
 
 const SHAPE = { '': ['source', 'source_id', 'title', 'rent', 'rent_basis', 'rent_cc', 'rent_hc', 'surface', 'rooms', 'furnished', 'status', 'first_seen', 'last_seen', 'removed_at', 'dup_group', 'dup', 'photos', 'photo_count',
   'photo_count_merged', 'thumbnail_url', 'detail_complete', 'outdoor', 'layout', 'summer', 'capped', 'cap', 'area', 'drive', 'paris', 'ai', 'code', 'total_cost_month', 'total_cost_complete', 'energy_cost_month'],
@@ -17,7 +18,8 @@ const SHAPE = { '': ['source', 'source_id', 'title', 'rent', 'rent_basis', 'rent
 const lean = (source, id, o = {}) => ({ source, source_id: id, status: 'active', rent: 1500, rent_basis: 'cc', rent_cc: 1500, surface: 70, rooms: 3, first_seen: '2026-11-10T08:00:00Z', last_seen: '2026-11-12T08:00:00Z',
   photos: [], photo_count: 0, summer: {}, capped: { category: 'unknown' }, area: { safety: {} }, code: `c${source}${id}`, total_cost_complete: false, ...o });
 const DOOR = { complete: true, door: { offpeak: { min: 40, via: '10 min à pied, RER A Trappes' }, peak: { min: 42 } } };
-const HUBS = n => Object.fromEntries(Object.keys(DEFAULTS.paris.hubs).map(hub => [hub, { walk: { offpeak: { min: { mid: n, lo: n - 2, hi: n + 2 } }, peak: { min: { mid: n + 1, lo: n - 1, hi: n + 3 } } }, bike: { offpeak: null, peak: null } }]));
+// minutes to every hub of the region (the household below has the hubs of the idf preset, its door hub Châtelet-les-Halles)
+const HUBS = n => Object.fromEntries(IDF_HUBS.map(x => x.name).map(hub => [hub, { walk: { offpeak: { min: { mid: n, lo: n - 2, hi: n + 2 } }, peak: { min: { mid: n + 1, lo: n - 1, hi: n + 3 } } }, bike: { offpeak: null, peak: null } }]));
 
 test('inflate: every key the page reads is back, null when the server left it out, at every depth', () => {
   const d = inflate({ v: 2, shape: SHAPE, listings: [lean('bienici', 'b1', { outdoor: { kind: 'balcon' }, area: { safety: { violence: { ratio: 0.4, band: 1 } }, supermarket: null }, paris: clone(DOOR) })] });
@@ -72,7 +74,7 @@ test('publications of a flat keep the order they had when the list carried 8 pho
 // signed in as Bruno, in a household of two scoring members (docs/ARCHITECTURE.md §4.1)
 const MEMBERS = [{ id: 'm_alice', name: 'Alice', role: 'owner', color: 0, scoring: true, active: true }, { id: 'm_bruno', name: 'Bruno', role: 'member', color: 1, scoring: true, active: true }];
 const ME = { member: MEMBERS[1], via: 'session', capabilities: { write: true, score: true, settings: false, invite: false }, token: null };
-const HOUSEHOLD = () => ({ revision: 1, name: 'Foyer test', members: clone(MEMBERS), destinations: [{ id: 'drive', label: 'Travail', mode: 'drive', role: 'score', position: 0, members: [] },
+const HOUSEHOLD = () => ({ revision: 1, name: 'Foyer test', region: clone(IDF_REGION), members: clone(MEMBERS), destinations: [{ id: 'drive', label: 'Travail', mode: 'drive', role: 'score', position: 0, members: [] },
   { id: 'paris', label: 'Gare', mode: 'transit', role: 'score', position: 1, members: [] }], criteria: [], thresholds: {}, default_weights: {}, setup: { done: true, missing: [] } });
 function server({ first, rest = null, tag = 't1', hubs = null, formulas = null, restStatus = 200, listStatus = 200 }) {
   const calls = [], state = { rest, tag, restStatus, listStatus, first };
@@ -184,7 +186,7 @@ test('a server that does not know the lean list: every listing in the one answer
   assert.ok(S.groups[0].result.subs.paris.best);
 });
 
-test('minutes to the hubs: asked only by a formula that weighs another hub than Châtelet, before it scores', async () => {
+test('minutes to the hubs: asked only by a formula that weighs another hub than the door hub of the region, before it scores', async () => {
   const hubs = { 'bienici:b1': HUBS(30), 'inli:i1': HUBS(50), 'pap:p1': HUBS(20) };
   // 1. every formula is Châtelet-only: never fetched, the computed journey scores
   let srv = server({ first: FIRST(), rest: REST(), hubs });
