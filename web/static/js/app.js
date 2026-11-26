@@ -441,7 +441,7 @@ function setTab(name, push = true) {
 }
 // Route = what the URL says: used on load and on back / forward.
 function applyRoute(first) {
-  // #compte (« Mon compte », the address lot G's pages link to): the account dialog over the current tab
+  // #compte (« Mon compte », the address the settings page and the wizard link to): the account dialog over the current tab
   if (location.hash === ACCOUNT_HASH) { setUrl(tab, null, false); if (first) setTab(tab, false); openAccount(); return; }
   const r = parseHash();
   if (r.tab !== tab || first) setTab(r.tab, false);
@@ -662,7 +662,7 @@ async function main() {
   favCount();                                   // the nav counter is drawn at once, not at the first change
   setPinned(store.get('appart.panelPinned') === '1');
   if (store.get('appart.panelPinned') === '1' && !isPhone() && tab === 'list') setPanel(true);
-  // a household not set up yet (no destination, ...): the wizard (lot G, setupview.js) opens by itself for the owner,
+  // a household not set up yet (no destination, ...): the wizard (setupview.js) opens by itself for the owner,
   // unless it was put off in this tab; then a toast points to « Premiers réglages » in the account menu
   if (!S.loadError && S.household && S.household.setup && S.household.setup.done === false && can('settings')) introDone.then(() => setTimeout(() => maybeOpenSetup(moduleCtx()), 700));
   window.__appart = { S, map, firstRenderMs: Math.round(performance.now() - t0), cards, refresh: autoRefresh, setLens, whenWhole };

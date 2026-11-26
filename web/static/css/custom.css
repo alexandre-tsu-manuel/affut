@@ -1,4 +1,4 @@
-/* The household's criteria (customview.js, docs/ARCHITECTURE-K.md §12.2.7): detail lines, chips of mode info, the
+/* The household's criteria (customview.js, docs/ARCHITECTURE.md §8.2): detail lines, chips of mode info, the
    read-only rows of the criteria written on the server. Linked once by customview.js. Tokens: static/brand/tokens.css. */
 
 /* detail: the answers of a criterion's questions, under its line */

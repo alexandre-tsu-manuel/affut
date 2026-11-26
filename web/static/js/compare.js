@@ -112,7 +112,7 @@ function destRow(d) {
   const label = d.mode === 'transit' ? `${title}, porte à porte` : d.mode === 'drive' ? `${title}${mode}, en heure de pointe` : `${title}${mode}`;
   return R(d.id, 'trajets', label + (d.role === 'info' ? ' (pour information)' : ''), 'low', (f, env) => {
     const x = destFact(f.l, d, env.settings);
-    // said as such, never "non précisé": the time will come (null) or is being recomputed (stale, §6.3)
+    // said as such, never "non précisé": the time will come (null) or is being recomputed (stale, docs/ARCHITECTURE.md §6.2)
     if (x.state === 'missing') return { ...unk('le serveur calcule les trajets des nouvelles destinations'), t: 'pas encore calculé' };
     if (x.state === 'stale') return { ...unk(x.note), t: 'recalcul en cours' };
     if (x.legacy) return legacyParis(f, env, d);

@@ -48,7 +48,7 @@ export const PACK_GLOSSARY = Object.freeze({
     'Pinel': "Dispositif fiscal : le loyer hors charges est plafonné selon la zone et la surface. Le LLI applique les mêmes plafonds.",
   }),
 });
-// Lot H, buy: the terms of a purchase, used only while the household buys; the rent terms (CC, HC, LLI, Pinel) are then
+// Buy: the terms of a purchase, used only while the household buys; the rent terms (CC, HC, LLI, Pinel) are then
 // left out. Definitions mention other terms on purpose (VEFA, apport, viager...), like those above.
 export const BUY_GLOSSARY = Object.freeze({
   'frais de notaire': "Droits et taxes payés à l'achat : environ 7,5 % du prix dans l'ancien, 2,5 % dans le neuf (VEFA). Ils s'ajoutent au prix ; l'apport les couvre souvent.",

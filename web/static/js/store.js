@@ -195,7 +195,7 @@ export async function renameMember(id, name) {
 export function adopt(meR, hh) {
   S.meResp = meR || null; S.household = hh || null; setMe(meR); setHousehold(hh); touchFormula();
   S.me = me() ? me().id : null;
-  // what the household changes in the page (lot H): its destinations and custom criteria in the questions, the
+  // what the household changes in the page: its destinations and custom criteria in the questions, the
   // questions it leaves out, the ranges, chips and sort keys of its kind (rent or buy) in the filters
   setDestinations(destinations()); setCustomCriteria(customCriteria());
   S.hiddenQuestions = hiddenQuestions(S.household ? S.household.criteria : null, S.household ? S.household.destinations : null);
@@ -294,7 +294,7 @@ function mergeMembers(members) {
     }
   }
   // the household's criteria (l.custom): completed key by key from the other publications, unless a criterion says
-  // [merge].publications = "none" (docs/ARCHITECTURE-K.md §12.2.7)
+  // [merge].publications = "none" (docs/ARCHITECTURE.md §9.3)
   custom.fillCustom(l, members, S.household);
   // Merged gallery (server: union of the photos of every publication of the flat, one per distinct picture, best
   // copy kept): the card's photos. The full listing has it whole (`photos_merged`; `photos_sources[i]` = positions in
@@ -395,10 +395,10 @@ function index() {
 // left out (`shape` lists the keys to put back), each listing has its first photos only, the minutes to the hubs of
 // the older station model are not in it (`hubs: 'lazy'`), and the flats no profile sees by default come in a second
 // answer (`rest: {count, tag}`), asked right after the first paint. A server that does not know the lean list answers
-// with every listing in full: nothing below changes anything then. v=3 (§6.3): the listings carry `dest`, the value
+// with every listing in full: nothing below changes anything then. v=3 (docs/ARCHITECTURE.md §6.2): the listings carry `dest`, the value
 // of each destination of the household (null: not computed yet). The server answers the lean list to any v at least
 // its own version, so a server still at version 2 answers this request the same way (without `dest`: the page then
-// reads the aliases l.drive and l.paris, scoring.js destValue). v=4 (lot K): no field of the first household's tastes;
+// reads the aliases l.drive and l.paris, scoring.js destValue). v=4: no field of the first household's tastes;
 // `renovated_or_recent` at the top level of a listing.
 const LIST = 'api/listings?v=4';
 function fill(o, shape, path) {

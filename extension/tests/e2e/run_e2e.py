@@ -404,7 +404,7 @@ def main() -> int:
         site_port, api_port = start_site(tmp), free_port()
         log = tmp / "requests.log"
         log.write_text("")
-        allowed_file = tmp / "autopilot_sites.txt"             # the household's capture.autopilot_sites, as lot A would serve it
+        allowed_file = tmp / "autopilot_sites.txt"             # the household's capture.autopilot_sites, as the server would serve it
         allowed_file.write_text("")
         env = {**os.environ, "APPART_DB": str(tmp / "appart.db"), "APPART_DASHBOARD_DB": str(tmp / "dashboard.db"),
                "APPART_CAPTURES_DIR": str(tmp / "captures"), "APPART_CAPTURE_CONFIG": str(tmp / "capture_config.json"), "E2E_LOG": str(log),

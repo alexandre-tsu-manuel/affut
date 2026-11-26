@@ -1,5 +1,5 @@
-// First-run wizard (lot G): five short steps that write the same settings as the Réglages page, then setup.done.
-// Lot B opens it when api/household says setup.done is false and the member can change the settings:
+// First-run wizard: five short steps that write the same settings as the Réglages page, then setup.done.
+// The page (app.js) opens it when api/household says setup.done is false and the member can change the settings:
 //   const m = await import('./setupview.js');
 //   if (m.shouldOpen(household, me)) m.mount(root, { household, me, reload, close });
 // `close()` (optional) is called when the wizard ends or is put off (« Je réglerai plus tard »): access to the rest of
@@ -20,7 +20,7 @@ export const STEPS = [
 function storage() { try { return window.sessionStorage; } catch { return null; } }
 export function putOff(store = storage()) { try { store && store.setItem(LATER_KEY, '1'); } catch { /* private mode */ } }
 export function isPutOff(store = storage()) { try { return !!(store && store.getItem(LATER_KEY)); } catch { return false; } }
-// Whether lot B should open the wizard: setup not done, a member who may change the settings, not put off in this tab.
+// Whether the page should open the wizard: setup not done, a member who may change the settings, not put off in this tab.
 export function shouldOpen(household, me, store = storage()) {
   const done = !!(household && household.setup && household.setup.done);
   const can = !!(me && me.capabilities && me.capabilities.settings);
@@ -75,7 +75,7 @@ export async function mount(root, { household = null, me = null, reload = null, 
           el('p', { class: 'set-hint' }, 'Les autres membres attendus (conjoint, colocataire…) se rejoignent par une invitation, depuis ', el('a', { href: ACCOUNT_HREF, text: 'Mon compte' }), '.')));
       apply = t => { t.name = name.value.trim(); return t.name ? [] : [{ path: 'name', message: 'Donnez un nom au foyer.' }]; };
     } else if (sid === 'zone') {
-      // a household that buys: no rent fields (lot H); its price and financing are set in Réglages, « Louer ou acheter »
+      // a household that buys: no rent fields; its price and financing are set in Réglages, « Louer ou acheter »
       const buy = !!(ctx.settings.search && ctx.settings.search.kind === 'buy');
       const zone = zoneEditor(ctx, ctx.settings), budget = budgetEditor(ctx, ctx.settings, { withPpm: false, rent: !buy });
       add(card, el('p', { class: 'set-hint', text: 'La zone limite la collecte. Pour un temps de trajet autour d’une destination, ajoutez-la à l’étape suivante puis revenez ici, ou choisissez-la plus tard dans les Réglages.' }),

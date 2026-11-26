@@ -201,7 +201,7 @@ export function createMap(ctx) {
     if (b.single) return `Score ${Math.round(gs[0].result.score)}, ${price} par mois, ${gs[0].l.city || 'ville inconnue'}${b.approx ? ', position approximative' : ''}`;
     return `${b.count} appartements ${b.colocated ? 'au même endroit' : 'proches'}, ${price} par mois${b.approx ? ', position approximative (centre de la commune)' : ''}`;
   }
-  // Lot H, buy: "12 appartements proches, de 300 000 € à 420 000 €" / "Score 72, 349 000 €, ≈ 1 920 € par mois, Ville".
+  // Buy: "12 appartements proches, de 300 000 € à 420 000 €" / "Score 72, 349 000 €, ≈ 1 920 € par mois, Ville".
   function describeSale(b) {
     const gs = b.keys.map(k => byKey.get(k)), hh = { finance: finance() }, mb = gs.map(g => mapBubble(g.l, null, hh)).filter(x => x.kind === 'buy');
     const prices = mb.map(x => x.value).filter(isNum), lo = Math.min(...prices), hi = Math.max(...prices);

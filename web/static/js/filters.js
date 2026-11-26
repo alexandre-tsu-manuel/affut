@@ -272,7 +272,7 @@ const BEHIND = { 'c:cost': ['cost', 'asc'], 'c:surface': ['surface', 'desc'] };
 const behindOf = key => BEHIND[key] || (key.startsWith('c:') && LINES.dests.includes(key.slice(2)) ? [`d:${key.slice(2)}`, 'asc'] : null);
 const SORT = Object.fromEntries(SORTS.map(s => [s.key, s]));
 
-// ---- rent or buy, custom criteria (lot H, docs/ARCHITECTURE-H.md §11.4). setKind(household) puts the household's
+// ---- rent or buy, custom criteria (docs/ARCHITECTURE.md §10.3, §8.2). setKind(household) puts the household's
 // ranges, chips and sort keys in RANGES, FLAGS and SORTS (in place, like setLines): a household that buys gets those of
 // deal.filterDefs / deal.sortDefs in place of the rent ones; each household criterion gets a filter (CUSTOM,
 // view.custom; custom.filterDefs: three states for tri, a range for scale and number, several choices for enum) and a
@@ -420,7 +420,7 @@ export function sanitizeView(raw, ctx = {}) {
   }
   if (raw.dpe && DPE_CLASSES.includes(raw.dpe.worst)) v.dpe = { worst: raw.dpe.worst, unk: raw.dpe.unk !== false };
   const strs = a => (Array.isArray(a) ? [...new Set(a.filter(s => typeof s === 'string' && s))] : []);
-  v.flags = strs(raw.flags).filter(id => FLAG[id]);      // a chip of a removed taste (lot K) is dropped
+  v.flags = strs(raw.flags).filter(id => FLAG[id]);      // a chip of a removed taste is dropped
   v.flagsUnk = raw.flagsUnk !== false;
   // the former "Nouveautés (moins de 48 h)" chip is now the detection-date filter: the last 2 days
   const was48 = Array.isArray(raw.flags) && raw.flags.includes('fresh');

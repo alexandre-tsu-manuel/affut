@@ -1,4 +1,4 @@
-/* Page « Réglages » and first-run wizard (lot G): loaded by settingsview.js / setupview.js themselves.
+/* Page « Réglages » and first-run wizard: loaded by settingsview.js / setupview.js themselves.
    Only the variables of app.css and brand/tokens.css: light and dark themes follow them. */
 .set-page { max-width: 880px; margin: 0 auto; padding: var(--s4) var(--gutter-r, var(--s4)) var(--s6) var(--gutter-l, var(--s4)); display: grid; gap: var(--s4); color: var(--ink); background: var(--surface-2); min-width: 0; }
 .set-header h1 { margin: 0; font-size: var(--t-xl); }

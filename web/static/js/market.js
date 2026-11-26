@@ -79,7 +79,7 @@ const DIMS = {
   city: { label: 'Ville', open: true, others: 'Autres villes', of: o => o.l.city || 'Ville inconnue', noun: ['ville', 'villes'], all: 'toutes les villes', search: 'Chercher une ville' },
   source: { label: 'Site (publications de chaque site)', open: true, bySite: true, others: 'Autres sites', of: o => sourceName(o.site || o.l.source), noun: ['site', 'sites'], all: 'tous les sites' },
 };
-// Lot H, buy: the rent bands mean nothing for sales (every sale falls in the unknown band): that breakdown is not offered.
+// Buy: the rent bands mean nothing for sales (every sale falls in the unknown band): that breakdown is not offered.
 const dimsShown = () => Object.entries(DIMS).filter(([k]) => k !== 'price' || householdKind() !== 'buy');
 const MAX_CURVES = 8, DEFAULT_CURVES = 6, ROWS = 12;
 

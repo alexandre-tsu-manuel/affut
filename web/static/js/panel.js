@@ -43,7 +43,7 @@ const SPEC = {
     params: [P('pharmacy.full', '100 % jusqu\'à (min)', 0, 30, 1), P('pharmacy.zero', '0 % à partir de (min)', 5, 60, 1), P('pharmacy.unknown', 'Note si non évalué', 0, 1, 0.05)],
     curve: { x0: 0, x1: 30, unit: 'min', f: s => x => curveAt(s.pharmacy.curve, x) ?? falling(x, s.pharmacy.full, s.pharmacy.zero) } },
 };
-// A destination of the household (scoring.js destsOf): the settings of its curve, by mode (§6.4). The seed's transit
+// A destination of the household (scoring.js destsOf): the settings of its curve, by mode (docs/ARCHITECTURE.md §6.1). The seed's transit
 // destination `paris` keeps its own (stations model, hubs) in SPEC.paris.
 const P2 = (id, key, label, min, max, step) => P(`${id}.${key}`, label, min, max, step);
 function destSpec(d) {

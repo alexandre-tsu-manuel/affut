@@ -1,4 +1,4 @@
-// The household's destinations on a flat, in words (docs/ARCHITECTURE.md §6.3). Pure: no DOM, no store, so the
+// The household's destinations on a flat, in words (docs/ARCHITECTURE.md §6.2). Pure: no DOM, no store, so the
 // cards, the comparison and the filters say the same thing and the tests read it directly.
 //   l.dest[id]: car and bike {mode, mid, lo, hi, estimate}; transit {mode, door, complete}; null = not computed yet;
 //   {stale: true} = being recomputed (shown as such, neither scored nor cutting: scoring.js destValue).
@@ -24,7 +24,7 @@ export function transitMinutes(v, s, id) {
 }
 
 // One destination on one flat: {id, mode, role, title, state, minutes, text, note, estimate, legacy}.
-// state: 'ok' | 'missing' (pas encore calculé) | 'stale' (recalcul en cours) | 'unknown' (nothing known) | 'legacy'.
+// state: 'ok' | 'missing' (not computed yet) | 'stale' (being recomputed) | 'unknown' (nothing known) | 'legacy'.
 export function destFact(l, d, s) {
   const base = { id: d.id, mode: d.mode, role: d.role || 'score', title: destTitle(d), minutes: null, estimate: false, note: null, legacy: false };
   const v = destValue(l, d);

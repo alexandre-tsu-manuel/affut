@@ -1,4 +1,4 @@
-// The account menu of the header and the "Mon compte" dialog (docs/ARCHITECTURE.md §3, §8.2).
+// The account menu of the header and the "Mon compte" dialog (docs/ARCHITECTURE.md §3, §4.2).
 // Menu: who I am (name, role), "Mon compte", "Réglages" (owner), "Comparer avec" (several other members who score),
 // "Voir avec la formule de" (a viewer), "Se déconnecter".
 // Dialog: my name, my API tokens (created, shown once, revoked); for an owner, the members (name, role, access), the
@@ -92,7 +92,7 @@ function dialog() {
     h('div', { class: 'grab', 'aria-hidden': 'true' }),
     h('button', { class: 'btn sheet-close', id: 'account-close', 'aria-label': 'Fermer', text: 'Fermer', onclick: () => closeSheet(dlg) }),
     h('div', { class: 'sheet-body', id: 'account-body' }));
-  // « Mon compte » links of the settings and the wizard (lot G, ACCOUNT_HREF = #compte): the account in the same dialog
+  // « Mon compte » links of the settings and the wizard (ACCOUNT_HREF = #compte): the account in the same dialog
   dlg.addEventListener('click', e => { const a = e.target.closest && e.target.closest(`a[href="${ACCOUNT_HASH}"]`); if (a) { e.preventDefault(); openAccount(); } });
   document.body.append(dlg);
   return dlg;
@@ -190,7 +190,7 @@ async function invitationsSection(all, redraw) {
   const pending = list.filter(i => i.state === 'pending');
   const role = h('select', { id: 'acct-inv-role', 'aria-label': 'Rôle de la personne invitée' }, h('option', { value: 'member', text: 'Membre' }), h('option', { value: 'viewer', text: 'Lecture seule' }));
   const email = h('input', { type: 'email', id: 'acct-inv-email', maxlength: 254, placeholder: 'adresse e-mail (facultatif)', 'aria-label': 'Adresse e-mail de la personne invitée (facultatif)' });
-  // an active member who never signed in (the second person of a migrated install, §4.4): the invitation can be tied to it
+  // an active member who never signed in (the second person of a migrated install, docs/ARCHITECTURE.md §4.2): the invitation can be tied to it
   const unclaimed = (all || []).filter(m => m.id !== S.me && m.active !== false && m.claimed === false);
   const tie = unclaimed.length ? h('select', { id: 'acct-inv-member', 'aria-label': 'Rattacher à un membre existant' }, h('option', { value: '', text: 'Nouveau membre' }),
     ...unclaimed.map(m => h('option', { value: m.id, text: `Rattacher à ${m.name || m.id}` }))) : null;
@@ -222,7 +222,7 @@ async function invitationsSection(all, redraw) {
     out);
 }
 
-// Every member's tokens (owner, §4.5): who sends listings in whose name, and a way to close one.
+// Every member's tokens (owner, docs/ARCHITECTURE.md §4.2): who sends listings in whose name, and a way to close one.
 async function householdTokensSection(all, redraw) {
   let list = [];
   try { list = (await api('api/household/tokens')).tokens || []; } catch { return section('acct-hh-tokens', 'Jetons du foyer', h('p', { class: 'dim', text: 'La liste des jetons du foyer n\'a pas pu être lue.' })); }
@@ -238,7 +238,7 @@ async function householdTokensSection(all, redraw) {
     live.length ? h('ul', { class: 'acct-list' }, ...live.map(row)) : h('p', { class: 'dim', id: 'acct-hh-tokens-none', text: 'Aucun autre jeton actif dans le foyer.' }));
 }
 
-// ---- the household settings and the first-run wizard (lot G: settingsview.js, setupview.js). Loaded on demand; a page
+// ---- the household settings and the first-run wizard (settingsview.js, setupview.js). Loaded on demand; a page
 // without them says so instead of failing. Only on a click: the page never fetches a module the server may not have.
 export async function openModule(name, ctx) {
   let mod = null;

@@ -1,6 +1,6 @@
-// Page « Réglages » (owner only, docs/ARCHITECTURE.md §4.7, lot G). Lot B mounts it from the menu:
+// Page « Réglages » (owner only, docs/ARCHITECTURE.md §4.3). The page (app.js) mounts it from the menu:
 //   const m = await import('./settingsview.js'); m.mount(root, { household, me, reload });
-// `household` is the answer of api/household, `me` the one of api/me, `reload()` lot B's refresh of both (called after
+// `household` is the answer of api/household, `me` the one of api/me, `reload()` the page's refresh of both (called after
 // every saved change). The page is a table of independent sections, each saved on its own:
 //   { id, title, intro?, render(ctx, body), save?(ctx, body) }
 // `render` draws the section into `body`; `save` (optional: a read-only section has none) writes and resolves to
@@ -12,7 +12,7 @@
 const CSS_ID = 'settings-css';
 export const MAP_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/';
 const MAP_STYLES = { light: 'https://tiles.openfreemap.org/styles/positron', dark: 'https://tiles.openfreemap.org/styles/dark' };
-export const ACCOUNT_HREF = '#compte';                  // lot B's « Mon compte » page
+export const ACCOUNT_HREF = '#compte';                  // the page's « Mon compte » dialog
 export const MAX_DESTINATIONS = 6;
 
 // ------------------------------------------------------------------------------------------------ words
@@ -225,7 +225,7 @@ export async function makeCtx({ household = null, me = null, reload = null, api 
   // A write is done: refresh what the other sections show (they redraw if the person did not start editing them).
   ctx.changed = async (what) => {
     await ctx.loadHousehold();
-    try { if (typeof ctx.reload === 'function') await ctx.reload(); } catch { /* lot B's refresh: never blocks */ }
+    try { if (typeof ctx.reload === 'function') await ctx.reload(); } catch { /* the page's refresh: never blocks */ }
     for (const fn of ctx.listeners) { try { fn(what); } catch { /* one section never breaks another */ } }
   };
   // Settings write: `mutate(settings)` changes a copy and returns client-side errors ([] to send). On a stale revision
@@ -289,7 +289,7 @@ function numberInto(errs, path, text, opts, set) {
   if (r.error) errs.push({ path, message: r.error }); else set(r.value);
 }
 
-// `rent: false` (lot H, a household that buys): the rent fields are not shown and the stored values are left as they are.
+// `rent: false` (a household that buys): the rent fields are not shown and the stored values are left as they are.
 export function budgetEditor(ctx, s, { withPpm = true, rent = true } = {}) {
   const b = s.budget || {};
   const rentIn = numInput(b.rent_max, { name: 'rent_max' }), surf = numInput(b.surface_min, { name: 'surface_min' });
@@ -601,7 +601,7 @@ registerSection({
   id: 'recherche', title: 'Recherche',
   intro: 'La zone, le budget et les seuils servent à la collecte, à l’analyse et à l’affichage des annonces.',
   render(ctx, body) {
-    const s = ctx.settings, buy = !!(s.search && s.search.kind === 'buy');      // lot H: the price is set in « Louer ou acheter »
+    const s = ctx.settings, buy = !!(s.search && s.search.kind === 'buy');      // buy: the price is set in « Louer ou acheter »
     const zone = zoneEditor(ctx, s), budget = budgetEditor(ctx, s, { rent: !buy });
     const depts = ctx.departments();
     const excl = new Set(s.search.exclude_departments || []);
@@ -693,7 +693,7 @@ registerSection({
     const base = ctx.criteria().filter(c => c.kind === 'base');
     add(body, ed.el, base.length ? el('details', { class: 'set-details' }, el('summary', { text: `Critères toujours actifs (${base.length})` }),
       el('p', { class: 'set-hint', text: base.map(c => c.label).join(' · ') })) : null);
-    // custom criteria (lot H, docs/ARCHITECTURE-H.md §11.4): customview.js draws its block here (nothing until H1)
+    // custom criteria (docs/ARCHITECTURE.md §8.3): customview.js draws its block here
     const box = el('div', { class: 'set-custom' });
     add(body, box);
     import('./customview.js').then(m => m.mountSettings(box, ctx)).catch(() => {});
@@ -854,7 +854,7 @@ export async function mount(root, { household = null, me = null, reload = null }
   loadStyle();
   fill(root, el('div', { class: 'set-page' }, el('p', { class: 'dim', text: 'Chargement des réglages…' })));
   const ctx = await makeCtx({ household, me, reload });
-  await import('./dealview.js').catch(() => {});        // lot H: section « Louer ou acheter », registered before « État »
+  await import('./dealview.js').catch(() => {});        // rent or buy: section « Louer ou acheter », registered before « État »
   const [ok] = await Promise.all([ctx.loadSettings(), household ? Promise.resolve(true) : ctx.loadHousehold(), ctx.loadStatus()]);
   if (!ok) { fill(root, el('div', { class: 'set-page' }, el('p', { class: 'set-status bad', text: ctx.error }))); return ctx; }
   if (!ctx.household) await ctx.loadHousehold();

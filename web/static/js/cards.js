@@ -14,8 +14,8 @@ import { journeyRows } from './journey.js';
 import { dupReportButton, dupSplitButton } from './dupreview.js';      // duplicates review: the two card actions
 import { compareToggle } from './compareview.js';                      // comparison of 2 to 4 flats: the "Comparer" toggle
 import { ratingControl } from './ratingview.js';                       // contact rating out of 5, common to both profiles
-import * as deal from './deal.js';                                     // rent or buy (lot H): price block, words
-import * as customview from './customview.js';                         // custom criteria (lot H): chips and detail lines
+import * as deal from './deal.js';                                     // rent or buy: price block, words
+import * as customview from './customview.js';                         // custom criteria: chips and detail lines
 import { members } from './household.js';                               // every member of the household (notes are read by all)
 
 const MODE = { walk: 'à pied', bike: 'à vélo' };
@@ -136,13 +136,13 @@ function badges(g) {
   if (od.kind) add(`${od.kind}${od.m2 != null ? ` ${fmt0(od.m2)} m²` : ''}`, 'good');
   const lay = l.layout || {};
   if (lay.wc_separate === true) add('WC séparés', 'good');
-  // the living room by its area: a fact, no judgement (lot K)
+  // the living room by its area: a fact, no judgement
   if (isNum(lay.living_m2)) add(`séjour de ${fmt0(lay.living_m2)} m²`, '');
   if (l.dpe) add(`DPE ${l.dpe}`, 'ABC'.includes(l.dpe) ? 'good' : 'FG'.includes(l.dpe) ? 'bad' : ''); else add('DPE ?', 'unknown');
   if (l.summer.ac === true) add(l.summer.ac_kind === 'pac_reversible' ? 'PAC réversible' : 'climatisation', 'good');
   if (l.summer.top_floor === true) add('dernier étage', 'warn');
   if (l.summer.through === true) add('traversant', 'good');
-  if (l.renovated_or_recent === 'yes') add('récent ou rénové', '');      // a fact of the sheet (lot K: no longer a note of looks)
+  if (l.renovated_or_recent === 'yes') add('récent ou rénové', '');      // a fact of the sheet (no longer a note of looks)
   const ar = l.area || {}, sv = bandWords((ar.safety || {}).violence);
   if (sv && sv.includes('parmi les plus calmes')) add('commune parmi les plus calmes', 'good', 'Violences aux personnes, chiffres de la commune : voir le détail');
   else if (sv && sv.includes('parmi les plus exposées')) add('commune parmi les plus exposées', 'warn', 'Violences aux personnes, chiffres de la commune : voir le détail');
@@ -460,7 +460,7 @@ export function buildFavCard(g, ctx) {
     rows.surface.replaceChildren(factsText(l)[0], h('small', { text: factsText(l).slice(1).join(', ') }));
     rows.trips.replaceChildren(...destLines(g, true));
     rows.parking.replaceChildren(PARKING[l.parking] || 'inconnu', h('small', { text: `extérieur : ${r.subs.outdoor.raw}` }));
-    // comfort facts only: air conditioning, through flat, shutters, DPE (no note, lot K)
+    // comfort facts only: air conditioning, through flat, shutters, DPE (no note)
     const su = l.summer || {}, cf = [su.ac === true ? (su.ac_kind === 'pac_reversible' ? 'PAC réversible' : 'climatisation') : su.ac === false ? 'sans climatisation' : null,
       su.through === true ? 'traversant' : null, su.shutters === true ? 'volets' : null].filter(Boolean);
     rows.comfort.replaceChildren(l.dpe ? `DPE ${l.dpe}` : 'DPE inconnu', h('small', { text: cf.join(', ') || 'climatisation non précisée' }));
@@ -547,7 +547,7 @@ function parisDetail(g) {
         h('td', { text: st.direct.join(', ') || 'aucun des pôles' }))))))] : null,
   ];
 }
-// The computed journeys to the other transit destinations (detail of a listing: l.dest[id].journeys, §6.3): each
+// The computed journeys to the other transit destinations (detail of a listing: l.dest[id].journeys, docs/ARCHITECTURE.md §6.2): each
 // access mode, its total and its legs; the last walk leads to the destination, named by its current label.
 function destJourneys(g) {
   const all = g.l.dest && typeof g.l.dest === 'object' ? g.l.dest : {}, out = [];

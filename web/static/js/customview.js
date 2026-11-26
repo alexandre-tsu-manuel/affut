@@ -1,5 +1,5 @@
-// The household's criteria, what the page shows (docs/ARCHITECTURE-H.md §11.1.4, §11.1.7; docs/ARCHITECTURE-K.md
-// §12.2.7): chips of a card, block of the detail, block « Vos critères » of the Réglages page. Every text of the
+// The household's criteria, what the page shows (docs/ARCHITECTURE.md §8.2, §8.9, §9.3):
+// chips of a card, block of the detail, block « Vos critères » of the Réglages page. Every text of the
 // household or of a listing (label, phrase, evidence, folder) goes in through textContent / setAttribute: never through
 // markup. Classes: settings.css, app.css and custom.css (linked once by this module). Self-contained (no import of
 // settingsview.js) so that the cards can use chips() and detail() cheaply.
@@ -105,7 +105,7 @@ function showErrors(root, errors, general) {
 }
 
 // ------------------------------------------------------------------------------------------------ wording
-// The rate of §11.1.7: "412 annonces évaluées sur 530, dont 287 avec une réponse"; pending: "évaluation en cours".
+// The evaluation rate of a criterion: "412 annonces évaluées sur 530, dont 287 avec une réponse"; pending: "évaluation en cours".
 export function rateText(cov, batch = 5, cap = 20) {
   if (!cov) return '';
   const n = (x, one, many) => `${x} ${x > 1 ? many : one}`;
@@ -260,8 +260,8 @@ export function mountSettings(root, ctx = {}) {
     ].filter(Boolean));
   }
 
-  // A criterion written on the server (origin disk): read-only, with its folder (docs/ARCHITECTURE-K.md §12.2.7; the
-  // file is the authority, open question 6).
+  // A criterion written on the server (origin disk): read-only, with its folder (docs/ARCHITECTURE.md §8.4; the
+  // file is the authority).
   function diskRow(c) {
     const d = custom.info(c), x = c.custom || {};
     const rate = c.available === false || !(x.coverage && x.coverage.eligible) ? '' : rateText(x.coverage);

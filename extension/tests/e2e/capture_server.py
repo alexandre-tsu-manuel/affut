@@ -1,6 +1,6 @@
-"""End-to-end check only: the dashboard app behind a stand-in for lot A's token check (contract of ARCHITECTURE.md
-§3.7 / §4.6): every request, OPTIONS included (a CORS preflight would fail as in production), must carry
-`Authorization: Bearer <E2E_TOKEN>`; anything else gets 401 (JSON, no basic-auth challenge). The token's member is
+"""End-to-end check only: the dashboard app behind a stand-in for the server's token check (contract of
+docs/ARCHITECTURE.md §3.7 / §4.4): every request, OPTIONS included (a CORS preflight would fail as in production),
+must carry `Authorization: Bearer <E2E_TOKEN>`; anything else gets 401 (JSON, no basic-auth challenge). The token's member is
 passed to the app as its login; `GET api/capture/status` gains `api: 2` and `member`; `GET api/capture/config` is
 served by `capture_config.served()` with the sites listed in the file $E2E_ALLOWED (read at every request) as the
 household's `capture.autopilot_sites`. Logs one JSON line per request to $E2E_LOG. Started by run_e2e.py with a temp
@@ -20,7 +20,7 @@ from dash.app import create_app  # noqa: E402
 inner = create_app()
 EXPECT = "Bearer " + os.environ["E2E_TOKEN"]
 MEMBER = json.loads(os.environ["E2E_MEMBER"])                   # {id, name, color}
-# what the app reads as the login until lot A gives it the token's member
+# what the app reads as the login: the stand-in hands it the token's member this way
 AS_MEMBER = (b"authorization", b"Basic " + base64.b64encode(MEMBER["id"].encode() + b":"))
 
 

@@ -1,5 +1,5 @@
 // Door-to-door journeys to a transit destination of the household (backend feature `door_to_door`, docs/ARCHITECTURE.md
-// §6.3): pure helpers, no DOM and no map (node tests).
+// §6.2): pure helpers, no DOM and no map (node tests).
 //   l.dest[<id>].door = l.paris.door (alias of the main transit destination)
 //                    = { approx?, offpeak: P | null, peak: P | null }   (list and detail payloads)
 //     P = { min, plan?, scored?, bus?, bike?, via? }      (whole minutes)
@@ -13,7 +13,7 @@
 //   l.paris.journeys = the full backend object (detail payload only): legs, paths, bus lines nearby
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 // The hub of the older station model that the seed's journeys go to (Île-de-France preset). Read only for the seed's
-// destination `paris` while a formula weighs the hubs (§6.4); other destinations never look at it.
+// destination `paris` while a formula weighs the hubs (§6.2); other destinations never look at it.
 export const DOOR_HUB = 'Châtelet-les-Halles';
 const RAIL = /^(RER \w|Transilien \w|Métro \w+|T\d+\w?|TER)(?:\s+(.*))?$/;
 
@@ -25,7 +25,7 @@ export function doorOf(l, s) {
   if (ws.length !== 1 || ws[0][0] !== DOOR_HUB) return null;
   return doorFrom(d, s.paris);
 }
-// The journey numbers of a door object (`door` of §6.3) with the settings `p` of its destination (period, wait).
+// The journey numbers of a door object (`door` of §6.2) with the settings `p` of its destination (period, wait).
 export function doorFrom(d, p) {
   if (!d || typeof d !== 'object') return null;
   p = p || {};

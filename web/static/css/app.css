@@ -37,7 +37,7 @@
   --tap: 40px;
   --gutter-l: max(16px, env(safe-area-inset-left, 0px)); --gutter-r: max(16px, env(safe-area-inset-right, 0px));
   --header-h: 64px;
-  /* members (docs/ARCHITECTURE.md §8.2): one colour per member, .m0 .. .m7, with the ink that reads on it */
+  /* members (docs/ARCHITECTURE.md §2.1): one colour per member, .m0 .. .m7, with the ink that reads on it */
   --member-0: var(--brand); --on-member-0: var(--on-brand); --member-1: var(--accent); --on-member-1: var(--on-accent);
   --member-2: #0d7a5c; --on-member-2: #ffffff; --member-3: #b8285f; --on-member-3: #ffffff;
   --member-4: #1d68b0; --on-member-4: #ffffff; --member-5: #7a4a2e; --on-member-5: #ffffff;
