@@ -36,7 +36,7 @@ ppm_min = 9
 [household.margins]
 estimate_min = 5
 [household.criteria]
-enabled = ["parking", "office", "pets", "energy_cost", "rent_cap", "employer_reserved"]
+enabled = ["parking", "energy_cost", "rent_cap", "employer_reserved"]
 [household.default_weights]
 drive = 17
 paris = 18
@@ -62,7 +62,7 @@ def config_text(var_dir: Path, port: int) -> str:
     return (f'schema = 1\n[server]\npublic_url = "http://127.0.0.1:{port}/"\n[paths]\nvar_dir = "{var_dir.as_posix()}"\n'
             '[auth.providers.idp]\npreset = "oidc"\nclient_id = "browser-checks"\nissuer = "https://idp.invalid"\n'
             'label = "Fournisseur de test"\n'
-            # the enrichment service is declared (the criteria that need its fields, such as `pets`, are available, as on
+            # the enrichment service is declared (the criteria that need its fields are available, as on
             # an install that enriches); the web server itself never runs it, so nothing goes out
             '[enrich]\nenabled = true\n' + SEED)
 

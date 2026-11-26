@@ -175,8 +175,8 @@ def deploy_sections(d: deploy_mod.Deploy) -> dict:
         "paths": {k: P(k) for k in ("db", "log_dir", "cache_dir", "lock_file")},
         "collect": {"sources": list(r["sources"]["enabled"])},
         "captures": {"dir": P("captures_dir"), "dashboard_db": P("dashboard_db"), "capture_config": P("capture_config")},
-        "enrich": {k: r["enrich"][k] for k in ("enabled", "backend", "model", "claude_bin", "per_run_cap",
-                                               "timeout_seconds", "max_photos") if k in r["enrich"]}
+        "enrich": {k: r["enrich"][k] for k in ("enabled", "backend", "model", "base_url", "api_key_env",
+                                               "claude_bin", "per_run_cap", "timeout_seconds", "max_photos") if k in r["enrich"]}
                   | {"photo_dir": P("photos_dir")},
         "routing": {"enabled": bool(r["routing"]["enabled"])},
         "journeys": {"enabled": bool(r["journeys"]["enabled"]), "data_dir": str(data_dir / "transit")},
@@ -207,8 +207,7 @@ def household_sections(h: household_mod.Household) -> dict:
     scope["exclude_departments"] = list(h.settings["search"]["exclude_departments"])
     if h.kind == "buy":                      # rent: no key, the scope stays the one of before (lot H §11.2.6)
         scope["kind"] = "buy"                # price_max came with the thresholds of the purchase (§11.2.1)
-    out: dict = {"scope": scope, "enrich": {k: v for k, v in enrich.items() if k != "furnished" and v is not None},
-                 "surface_eff": {"needed_bedrooms": 2 if h.criterion_enabled("office") else 1}}
+    out: dict = {"scope": scope, "enrich": {k: v for k, v in enrich.items() if k != "furnished" and v is not None}}
     anchor = h.zone_anchor()
     if anchor is not None:
         if anchor["id"] in collect["max_minutes"]:

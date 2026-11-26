@@ -7,7 +7,7 @@ const { S, buildGroups, pubsText, priceGap, stateOf } = await import('../static/
 
 const L = (key, o = {}) => ({ key, source: key.split(':')[0], source_id: key.split(':')[1], status: 'active', rent: 1500, photos: [], code: 'c' + key.length,
   first_seen: '2026-11-10T08:00:00Z', last_seen: '2026-11-12T08:00:00Z', removed_at: null, dup_group: null, dup: null,
-  total_cost_month: null, total_cost_complete: false, energy_cost_month: null, summer: {}, aesthetic: {}, capped: {}, ...o });
+  total_cost_month: null, total_cost_complete: false, energy_cost_month: null, summer: {}, capped: {}, ...o });
 const dup = (primary, kind = 'same') => ({ kind, primary, n: 2, basis: 'photos', n_photos: 5, desc_sim: 0.9 });
 const nb = s => s.replace(/[\u00a0\u202f]/g, ' ');        // French number formatting uses narrow no-break spaces
 
@@ -179,17 +179,11 @@ test('merged gallery: photos never compared come last, are counted apart, and ar
   assert.equal(galleryExtra(alone), null);
 });
 
-test('aesthetic of a flat published twice: the basis stays with its own score, the floor with its own parquet answer', () => {
+test('a flat published twice: each sub-object of the card\'s publication keeps its values, its unknown fields filled from the others', () => {
   const gs = buildGroups([
-    L('jinka:photos', { dup_group: 'dup-9', dup: dup(true), aesthetic: { score: 0.8, parquet: 'yes', renovated_or_recent: null } }),      // interior photos, wood-look floor
-    L('seloger:text', { dup_group: 'dup-9', dup: dup(false), aesthetic: { score: 0.5, parquet: null, renovated_or_recent: 'yes', basis: 'regle', floor: 'carrelage' } })]);
-  assert.deepEqual(gs[0].l.aesthetic, { score: 0.8, parquet: 'yes', renovated_or_recent: 'yes' });
-  // the other way round: the card's publication only has the rule estimate, another one a note of interior photos: the note wins
-  const g2 = buildGroups([
-    L('seloger:text', { dup_group: 'dup-8', dup: dup(true), aesthetic: { score: 0.5, parquet: null, renovated_or_recent: null, basis: 'regle' } }),
-    L('jinka:photos', { dup_group: 'dup-8', dup: dup(false), aesthetic: { score: 0.8, parquet: 'no', renovated_or_recent: null, floor: 'carrelage' } }),
-    L('inli:texte', { dup_group: 'dup-8', dup: dup(false), aesthetic: { score: 0.7, parquet: null, renovated_or_recent: null, basis: 'texte' } })]);
-  assert.deepEqual(g2[0].l.aesthetic, { score: 0.8, parquet: 'no', renovated_or_recent: null, floor: 'carrelage' });
+    L('jinka:a', { dup_group: 'dup-9', dup: dup(true), outdoor: { kind: 'balcon', m2: null }, layout: { wc_separate: null, bedroom_count: 2 } }),
+    L('seloger:b', { dup_group: 'dup-9', dup: dup(false), outdoor: { kind: 'terrasse', m2: 8 }, layout: { wc_separate: true, bedroom_count: 3 } })]);
+  assert.deepEqual(gs[0].l.outdoor, { kind: 'balcon', m2: 8 }); assert.deepEqual(gs[0].l.layout, { wc_separate: true, bedroom_count: 2 });
 });
 
 test('photo kinds: the viewer names the plan; the list only knows that the gallery opens on it', async () => {

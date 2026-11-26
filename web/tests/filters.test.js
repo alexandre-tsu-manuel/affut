@@ -1,21 +1,23 @@
 // View filters and sorting (static/js/filters.js): unknown values, every sort key, directions, the list of criteria.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CRITERIA, DEFAULTS, score, hardCuts, costOf, rentCCOf } from '../static/js/scoring.js';
+import { CRITERIA, DEFAULTS, mergeSettings, score, hardCuts, costOf, rentCCOf } from '../static/js/scoring.js';
 import { RANGES, FLAGS, SORTS, VALUES, defaultView, sanitizeView, activeFilters, removeFilter, clearFilters, setBound, lastFilter, passes, filterGroups,
   sortGroups, sortDef, dirWords, sortNote, valueOf, chateletMinutes, incomplete, incompleteFlat, approxPosition, pictureOf, unknownCount, syncOrder,
   GROUPS, SEEN_PRESETS, cleanSeen, seenBounds, seenPasses, seenLabel, setSeen, toggleNews, visitStep, VISIT_GAP_MS, dayKey } from '../static/js/filters.js';
 
 const NOW = new Date('2026-11-12T12:00:00Z');
 const hub = m => ({ walk: { offpeak: { min: { mid: m, lo: m, hi: m } }, peak: { min: { mid: m, lo: m, hi: m } } }, bike: null });
-const L = (o = {}) => ({ rent: 1500, rent_cc: 1500, rent_basis: 'cc', total_cost_month: 1600, total_cost_complete: true, energy_cost_month: 100, surface: 75, surface_eff: 72,
+const L = (o = {}) => ({ rent: 1500, rent_cc: 1500, rent_basis: 'cc', total_cost_month: 1600, total_cost_complete: true, energy_cost_month: 100, surface: 75,
   rooms: 3, bedrooms: 2, dpe: 'C', city: 'Trappes', parking: 'yes', photos: ['p'], lat: 48.9, has_features: true, drive: { mid: 20, lo: 18, hi: 22 },
-  paris: { complete: true, hubs: { 'Châtelet-les-Halles': hub(35) } }, outdoor: { kind: 'balcon', cat_safe: null }, layout: { wc_separate: true, living_fits_sofa: null, office_room: null },
-  summer: {}, aesthetic: {}, capped: { kind: null }, area: {}, ...o });
+  paris: { complete: true, hubs: { 'Châtelet-les-Halles': hub(35) } }, outdoor: { kind: 'balcon' }, layout: { wc_separate: true },
+  summer: {}, capped: { kind: null }, area: {}, ...o });
+// a formula with a budget: rent cut at 2 000 EUR, cost full under 1 100 EUR (the neutral defaults have no rent cut)
+const S = mergeSettings({ cuts: { rent: { on: true, max: 2000 } }, cost: { full: 1100, zero: 2200 } });
 let n = 0;
-const G = (o = {}, g = {}) => { const l = L(o), key = g.key || `s:${++n}`; return { key, l, members: [{ ...l, key, source: g.source || 'bienici' }], status: 'active', firstSeen: new Date('2026-11-01T00:00:00Z'), result: score(l, DEFAULTS), ...g }; };
+const G = (o = {}, g = {}) => { const l = L(o), key = g.key || `s:${++n}`; return { key, l, members: [{ ...l, key, source: g.source || 'bienici' }], status: 'active', firstSeen: new Date('2026-11-01T00:00:00Z'), result: score(l, S), ...g }; };
 const states = new Map();
-const ctx = { settings: DEFAULTS, now: NOW, stateOf: g => states.get(g.key) || { status: 'nouveau', favourite: false } };
+const ctx = { settings: S, now: NOW, stateOf: g => states.get(g.key) || { status: 'nouveau', favourite: false } };
 const view = o => ({ ...defaultView(), showCut: true, ...o });
 const keys = list => list.map(g => g.key);
 
@@ -23,7 +25,7 @@ test('the sort keys follow the criteria of scoring.js, in the same order, with t
   const crit = SORTS.filter(s => s.key.startsWith('c:'));
   assert.deepEqual(crit.map(s => [s.key.slice(2), s.label]), CRITERIA);
   assert.equal(SORTS[0].key, 'score');
-  for (const k of ['cost', 'rent', 'surfEff', 'ppm', 'drive', 'paris', 'dpe', 'firstSeen', 'status']) assert.ok(SORTS.some(s => s.key === k), k);
+  for (const k of ['cost', 'rent', 'surface', 'ppm', 'drive', 'paris', 'dpe', 'firstSeen', 'status']) assert.ok(SORTS.some(s => s.key === k), k);
   assert.equal(new Set(SORTS.map(s => s.key)).size, SORTS.length);
   const g = G();
   for (const [k] of CRITERIA) assert.equal(typeof valueOf('c:' + k, g, ctx) === 'number' || valueOf('c:' + k, g, ctx) === null, true, k);
@@ -31,7 +33,7 @@ test('the sort keys follow the criteria of scoring.js, in the same order, with t
 
 test('default direction per key', () => {
   const dir = Object.fromEntries(SORTS.map(s => [s.key, s.dir]));
-  assert.deepEqual([dir.score, dir.cost, dir.rent, dir.surfEff, dir.ppm, dir.drive, dir.paris, dir.dpe, dir.firstSeen, dir['c:drive']], ['desc', 'asc', 'asc', 'desc', 'asc', 'asc', 'asc', 'asc', 'desc', 'desc']);
+  assert.deepEqual([dir.score, dir.cost, dir.rent, dir.surface, dir.ppm, dir.drive, dir.paris, dir.dpe, dir.firstSeen, dir['c:drive']], ['desc', 'asc', 'asc', 'desc', 'asc', 'asc', 'asc', 'asc', 'desc', 'desc']);
   assert.equal(sortDef('nope').key, 'score');
   assert.equal(dirWords('cost', 'asc'), 'du moins cher au plus cher');
   assert.equal(dirWords('c:parking', 'desc'), 'du meilleur au moins bon');
@@ -41,8 +43,8 @@ test('each raw sort key orders by its value, both directions, unknown always las
   const cases = {
     cost: [{ total_cost_month: 1400 }, { total_cost_month: 1900 }, { total_cost_month: null, rent: null, rent_cc: null }],
     rent: [{ rent_cc: 1200 }, { rent_cc: 1800 }, { rent_cc: null, rent: null }],
-    surfEff: [{ surface_eff: 60 }, { surface_eff: 90 }, { surface_eff: null, surface: null }],
-    ppm: [{ rent_cc: 1000, surface_eff: 100 }, { rent_cc: 2000, surface_eff: 50 }, { surface_eff: null, surface: null }],
+    surface: [{ surface: 60 }, { surface: 90 }, { surface: null }],
+    ppm: [{ rent_cc: 1000, surface: 100 }, { rent_cc: 2000, surface: 50 }, { surface: null }],
     drive: [{ drive: { mid: 10 } }, { drive: { mid: 40 } }, { drive: null }],
     paris: [{ paris: { complete: true, hubs: { 'Châtelet-les-Halles': hub(20) } } }, { paris: { complete: true, hubs: { 'Châtelet-les-Halles': hub(50) } } }, { paris: { complete: false, hubs: {} } }],
     dpe: [{ dpe: 'A' }, { dpe: 'F' }, { dpe: null }],
@@ -86,15 +88,15 @@ test('listings excluded by the hard cuts stay last in the list, not in a shortli
 });
 
 test('ranges: maximum, minimum, both, and values compared as the cards show them', () => {
-  const g = G({ total_cost_month: 1800.4, surface_eff: 69.6, drive: { mid: 25 } });
+  const g = G({ total_cost_month: 1800.4, surface: 69.6, drive: { mid: 25 } });
   assert.ok(passes(g, view({ ranges: { cost: { max: 1800 } } }), ctx));                       // shown as 1 800 €
   assert.ok(!passes(g, view({ ranges: { cost: { max: 1775 } } }), ctx));
-  assert.ok(passes(g, view({ ranges: { surfEff: { min: 70 } } }), ctx));                      // shown as 70 m²
-  assert.ok(!passes(g, view({ ranges: { surfEff: { min: 71 } } }), ctx));
+  assert.ok(passes(g, view({ ranges: { surface: { min: 70 } } }), ctx));                      // shown as 70 m²
+  assert.ok(!passes(g, view({ ranges: { surface: { min: 71 } } }), ctx));
   assert.ok(passes(g, view({ ranges: { drive: { min: 20, max: 30 } } }), ctx));
   assert.ok(!passes(g, view({ ranges: { drive: { min: 26 } } }), ctx));
   assert.ok(!passes(g, view({ ranges: { drive: { max: 24 } } }), ctx));
-  assert.ok(passes(g, view({ ranges: { rooms: { min: 3 }, bedrooms: { min: 2 }, score: { min: 10 }, ppm: { max: 22 }, rent: { max: 1500 }, surface: { min: 75 }, paris: { max: 35 } } }), ctx));
+  assert.ok(passes(g, view({ ranges: { rooms: { min: 3 }, bedrooms: { min: 2 }, score: { min: 10 }, ppm: { max: 22 }, rent: { max: 1500 }, paris: { max: 35 } } }), ctx));
   assert.ok(!passes(g, view({ ranges: { rooms: { min: 4 } } }), ctx));
   assert.ok(!passes(g, view({ ranges: { score: { min: 99 } } }), ctx));
   assert.ok(!passes(g, view({ ranges: { paris: { min: 40 } } }), ctx));
@@ -104,13 +106,13 @@ test('the total cost falls back on the rent charges included', () => {
   const g = G({ total_cost_month: null, energy_cost_month: null, rent: 1450, rent_cc: 1450 });
   assert.equal(VALUES.cost(g, ctx), 1450);
   assert.equal(VALUES.rent(G({ rent_cc: null, rent: 1300, rent_basis: 'hc' }), ctx), null);   // a rent without charges is not a rent CC
-  assert.equal(VALUES.surfEff(G({ surface_eff: null, surface: 66 })), 66);
+  assert.equal(VALUES.surface(G({ surface: 66 })), 66); assert.equal(VALUES.surface(G({ surface: null })), null);
 });
 
 test('unknown values pass a filter unless the user excludes them, for every range and for the DPE', () => {
-  const blank = G({ total_cost_month: null, energy_cost_month: null, rent: null, rent_cc: null, surface: null, surface_eff: null, rooms: null, bedrooms: null, drive: null, dpe: null,
+  const blank = G({ total_cost_month: null, energy_cost_month: null, rent: null, rent_cc: null, surface: null, rooms: null, bedrooms: null, drive: null, dpe: null,
     paris: { complete: false, hubs: {} }, layout: {} });
-  const set = { cost: { max: 1000 }, rent: { max: 800 }, ppm: { max: 12 }, surfEff: { min: 100 }, surface: { min: 100 }, rooms: { min: 5 }, bedrooms: { min: 4 }, drive: { max: 5 }, paris: { max: 15 } };
+  const set = { cost: { max: 1000 }, rent: { max: 800 }, ppm: { max: 12 }, surface: { min: 100 }, rooms: { min: 5 }, bedrooms: { min: 4 }, drive: { max: 5 }, paris: { max: 15 } };
   for (const r of RANGES.filter(x => !x.known && !x.strict)) {
     assert.ok(set[r.id], r.id);
     assert.ok(passes(blank, view({ ranges: { [r.id]: { ...set[r.id] } } }), ctx), `${r.id}: unknown included by default`);
@@ -149,24 +151,18 @@ test('yes / no chips: a "no" is out, a "not stated" stays unless excluded', () =
   assert.ok(passes(G({ parking: null }), v(['parking']), ctx) && !passes(G({ parking: null }), v(['parking'], false), ctx));
   assert.ok(passes(G(), v(['outdoor']), ctx) && !passes(G({ outdoor: { kind: null } }), v(['outdoor']), ctx));
   assert.ok(!passes(G({ outdoor: null, balcony: null, terrace: null }), v(['outdoor'], false), ctx));
-  assert.ok(passes(G({ outdoor: { kind: 'jardin', cat_safe: true } }), v(['catsafe'], false), ctx));
-  assert.ok(!passes(G({ outdoor: { kind: 'balcon', cat_safe: false } }), v(['catsafe']), ctx) && passes(G(), v(['catsafe']), ctx) && !passes(G(), v(['catsafe'], false), ctx));
+  // the separate WC is a fact of the sheet: still a filter
   assert.ok(passes(G(), v(['wc'], false), ctx) && !passes(G({ layout: { wc_separate: false } }), v(['wc']), ctx));
-  // "Grand séjour (≥ N m²)": N is layout.living_full of the formula in force; the former "Canapé de 4 m" chip of a saved view becomes it
-  const big = m2 => G({ layout: { living_m2: m2 } });
-  assert.ok(passes(G(), v(['living']), ctx) && !passes(G(), v(['living'], false), ctx) && !passes(big(29), v(['living']), ctx) && passes(big(30), v(['living'], false), ctx));
-  { const s = JSON.parse(JSON.stringify(DEFAULTS)); s.layout.living_full = 25; assert.ok(passes(big(26), v(['living'], false), { ...ctx, settings: s }));
-    assert.equal(activeFilters(v(['living']), { settings: s })[0].label, 'Grand séjour (≥ 25 m²)'); }
-  assert.equal(activeFilters(v(['living']))[0].label, 'Grand séjour (≥ 30 m²)'); assert.ok(FLAGS.every(f => f.id !== 'sofa'));
-  assert.deepEqual(sanitizeView({ flags: ['sofa', 'wc'] }).flags, ['living', 'wc']); assert.deepEqual(sanitizeView({ flags: ['sofa', 'living'] }).flags, ['living']);
-  assert.ok(passes(G({ bedrooms: 2 }), v(['office'], false), ctx) && !passes(G({ bedrooms: 1 }), v(['office']), ctx));   // deduced from the bedrooms, as in the score
+  // the chips of the first household's tastes are gone; in a saved view they are dropped, the others kept
+  for (const id of ['living', 'office', 'sofa']) assert.ok(FLAGS.every(f => f.id !== id), id);
+  assert.deepEqual(sanitizeView({ flags: ['sofa', 'wc', 'living', 'office', 'parking'] }).flags, ['wc', 'parking']);
   assert.ok(passes(G({ capped: { kind: 'intermediate' } }), v(['capped']), ctx) && !passes(G(), v(['capped']), ctx));
   assert.ok(passes(G(), v(['photos', 'complete']), ctx) && !passes(G({ photos: [] }), v(['photos']), ctx));
   assert.ok(passes(G({ plan: true }), v(['plan']), ctx) && !passes(G(), v(['plan']), ctx) && !passes(G(), v(['plan'], false), ctx));   // "Avec plan": the gallery opens on the floor plan
   const fav = G(); states.set(fav.key, { status: 'nouveau', favourite: true });
   assert.ok(passes(fav, v(['fav']), ctx) && !passes(G(), v(['fav']), ctx));
   states.clear();
-  assert.equal(FLAGS.length, 11);          // "Nouveautés (moins de 48 h)" became the detection-date filter (below)
+  assert.equal(FLAGS.length, 8);          // "Nouveautés (moins de 48 h)" became the detection-date filter (below)
 });
 
 test('a listing known through an alert e-mail: incomplete, its thumbnail as picture', () => {
@@ -205,12 +201,12 @@ test('active filters: labels, order of activation, removal one by one, reset', (
   const nb = s => s.replace(/[  ]/g, ' ');
   assert.deepEqual(activeFilters(v), []);
   assert.equal(lastFilter(v), null);
-  setBound(v, 'surfEff', 'min', 70); setBound(v, 'cost', 'max', 1800); setBound(v, 'drive', 'min', 10); setBound(v, 'drive', 'max', 30); setBound(v, 'rooms', 'min', 3);
+  setBound(v, 'surface', 'min', 70); setBound(v, 'cost', 'max', 1800); setBound(v, 'drive', 'min', 10); setBound(v, 'drive', 'max', 30); setBound(v, 'rooms', 'min', 3);
   v.dpe = { worst: 'D', unk: false }; v.flags.push('parking'); v.cities.push('Trappes'); v.sources.push('jinka'); v.statuses.push('visite'); v.showCut = true; syncOrder(v);
-  assert.deepEqual(activeFilters(v, names).map(f => nb(f.label)), ['Coût total ≤ 1 800 €', 'Surface utile ≥ 70 m²', '3 pièces et plus', 'Voiture 10 à 30 min', 'DPE D ou mieux, connus seulement',
+  assert.deepEqual(activeFilters(v, names).map(f => nb(f.label)), ['Coût total ≤ 1 800 €', 'Surface annoncée ≥ 70 m²', '3 pièces et plus', 'Voiture 10 à 30 min', 'DPE D ou mieux, connus seulement',
     'Parking', 'Trappes', 'Jinka', 'Statut : Visité', 'Exclues par les seuils affichées']);
   assert.deepEqual(activeFilters(v).map(f => f.group), ['prix', 'logement', 'logement', 'trajets', 'logement', 'logement', 'lieu', 'lieu', 'suivi', 'suivi']);
-  assert.deepEqual(v.order.slice(0, 4), ['surfEff', 'cost', 'drive', 'rooms']);
+  assert.deepEqual(v.order.slice(0, 4), ['surface', 'cost', 'drive', 'rooms']);
   v.ranges.cost.unk = false; v.flagsUnk = false;
   assert.equal(nb(activeFilters(v)[0].label), 'Coût total ≤ 1 800 €, connus seulement');
   assert.equal(activeFilters(v).find(f => f.id === 'flag:parking').label, 'Parking, précisé');
@@ -319,22 +315,22 @@ test('a rent stated without charges uses the estimated rent with charges: cuts, 
   assert.deepEqual(rentCCOf(L()), { value: 1500, estimated: false });
   assert.deepEqual(rentCCOf(L({ rent_cc: 1500, rent_cc_estimate: 9999 })), { value: 1500, estimated: false });   // a stated rent with charges always wins
   // hard cut "loyer CC ≤ 2 000 €": 1 900 € without charges passed before; with estimated charges it is over the limit
-  assert.deepEqual(hardCuts(L(hc()), DEFAULTS).cuts, []);
-  assert.deepEqual(hardCuts(L(est), DEFAULTS).cuts, ['loyer estimé 2080 € > 2000 €']);
-  assert.deepEqual(hardCuts(L(hc({ rent: 1700, rent_hc: 1700, rent_cc_estimated: true, rent_cc_estimate: 1880 })), DEFAULTS).cuts, []);
+  assert.deepEqual(hardCuts(L(hc()), S).cuts, []);
+  assert.deepEqual(hardCuts(L(est), S).cuts, ['loyer estimé 2080 € > 2000 €']);
+  assert.deepEqual(hardCuts(L(hc({ rent: 1700, rent_hc: 1700, rent_cc_estimated: true, rent_cc_estimate: 1880 })), S).cuts, []);
   // rent per m² cut (rooms in shared flats): on the estimate too
-  assert.ok(hardCuts(L(hc({ rent: 600, rent_hc: 600, rent_cc_estimated: true, rent_cc_estimate: 650, surface: 75 })), DEFAULTS).cuts.some(c => c.startsWith('8,7 €/m²')));
+  assert.ok(hardCuts(L(hc({ rent: 600, rent_hc: 600, rent_cc_estimated: true, rent_cc_estimate: 650, surface: 75 })), S).cuts.some(c => c.startsWith('8,7 €/m²')));
   // cost: the estimate when the backend gives no total; flagged, never "complete"
   assert.deepEqual([costOf(L(est)).total, costOf(L(est)).rent, costOf(L(est)).complete], [2080, 2080, false]);
   assert.equal(costOf(L(hc())).total, 1900);
   assert.equal(costOf(L({ ...est, total_cost_month: 2210, energy_cost_month: 130 })).total, 2210);                // the backend's total already holds the estimate
   // filters and sort "Loyer CC", price per m²
   const g = G(est, { key: 'est' }), bare = G(hc(), { key: 'bare' }), cheap = G({ rent_cc: 1950 }, { key: 'cheap' });
-  assert.equal(VALUES.rent(g, ctx), 2080); assert.equal(VALUES.rent(bare, ctx), null); assert.equal(VALUES.ppm(g, ctx), 2080 / 72);
+  assert.equal(VALUES.rent(g, ctx), 2080); assert.equal(VALUES.rent(bare, ctx), null); assert.equal(VALUES.ppm(g, ctx), 2080 / 75);
   assert.ok(!passes(g, view({ ranges: { rent: { max: 2000 } } }), ctx) && passes(g, view({ ranges: { rent: { max: 2100 } } }), ctx));
   assert.ok(passes(bare, view({ ranges: { rent: { max: 1000 } } }), ctx) && !passes(bare, view({ ranges: { rent: { max: 1000, unk: false } } }), ctx));
   assert.deepEqual(keys(sortGroups([bare, g, cheap], { key: 'rent', dir: 'asc' }, ctx, { cutLast: false })), ['cheap', 'est', 'bare']);
-  assert.equal(score(L(est), DEFAULTS).subs.cost.raw.includes('charges estimées'), true);
+  assert.equal(score(L(est), S).subs.cost.raw.includes('charges estimées'), true);
 });
 
 // ---- detection date. Every date below is built in LOCAL time, as the page compares them (the tests pass in any zone).

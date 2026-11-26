@@ -1,6 +1,6 @@
 // Entry point: wiring of the views. State lives in store.js, scoring in scoring.js.
 import { h, fmt0, parseDate, sourceName } from './util.js';
-import { S, loadAll, refreshData, rescore, visible, belongs, sorted, counts, withdrawnCount, isDirty, dirtyProfiles, saveSettings, saveView, on, isNew, stateOf, setFav, setStatus, profileName, peer, newFavsBy, otherNewFavs, scorers, canScore, canWrite, resetDraft, reloadHousehold, setLens, fullOf, serverSearch, whenWhole, ackSofaCut, searchQuery, searchSplit, serverHit } from './store.js';
+import { S, loadAll, refreshData, rescore, visible, belongs, sorted, counts, withdrawnCount, isDirty, dirtyProfiles, saveSettings, saveView, on, isNew, stateOf, setFav, setStatus, profileName, peer, newFavsBy, otherNewFavs, scorers, canScore, canWrite, resetDraft, reloadHousehold, setLens, fullOf, serverSearch, whenWhole, searchQuery, searchSplit, serverHit } from './store.js';
 import { describe, namesOneAd } from './search.js';
 import { clone } from './scoring.js';
 import { settle, fate, CONTROLS, isGone, goneWords, openMemory } from './listkeep.js';
@@ -379,7 +379,6 @@ function stateChanged(ev) {
 }
 // Rank deltas are measured against the order before the first move of a burst of slider changes.
 let raf = 0, rankBase = null, rankTimer = 0;
-let livingShown = null;
 function settingsChanged() {
   markDirty();
   if (!rankBase) rankBase = new Map(shown.map((g, i) => [g.key, i]));
@@ -387,7 +386,6 @@ function settingsChanged() {
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(() => {
     rescore(); refresh(true); marketDrawn = false;
-    if (S.settings.layout.living_full !== livingShown) { livingShown = S.settings.layout.living_full; syncFilters(); }      // the "Grand séjour (≥ N m²)" chip
     if (tab !== 'list' || !rankBase) return;
     shown.slice(0, S.limit).forEach((g, i) => {
       const before = rankBase.get(g.key), card = cards.get(g.key);
@@ -650,9 +648,6 @@ async function main() {
 
   // account, URL routing
   bindMenu(); accountUi(); panelTitle(); drawNotice();
-  // a formula that excluded the flats where the 4 m sofa does not fit: that cut no longer exists (22/11/2026), said once
-  const sofaCutNote = () => ackSofaCut().then(told => { if (told) toast(`Le seuil éliminatoire « canapé de 4 m »${myName() ? ` de ${myName()}` : ''} n'existe plus : il a été retiré de ${myName() ? 'sa' : 'la'} formule. L'agencement note maintenant la taille du séjour.`, { ms: 12000 }); }).catch(() => {});
-  sofaCutNote();
   // another lens (a viewer) or another member to compare with, or the household read again: the panel, every card,
   // the map, the market and the counts follow at once
   on('profile', () => {
@@ -660,7 +655,6 @@ async function main() {
     cards.clear(); favCards.clear(); syncFilters(); refresh(false); marketDrawn = false;
     if (tab === 'questions') setTab('questions', false);
     if (tab === 'market') { marketDrawn = true; renderMarket($('market')); }
-    sofaCutNote();
   });
   window.addEventListener('popstate', () => applyRoute(false));
   window.addEventListener('hashchange', () => { if (location.hash === ACCOUNT_HASH) applyRoute(false); });

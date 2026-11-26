@@ -44,7 +44,7 @@
 // those of a member speaking of their own trips. The household's destinations other than the seed's `drive` and
 // `paris` get their own row and item (`c_<id>`, setDestinations()); the questions of a criterion turned off are
 // hidden (hiddenQuestions()).
-import { DEFAULTS, CRITERIA, subScores, clone, curveAt, outdoorOf, surfaceOf, layoutChecks, featuresOf, BEDROOM_FACTOR, destDefaults } from './scoring.js';
+import { DEFAULTS, CRITERIA, subScores, clone, curveAt, outdoorOf, surfaceOf, featuresOf, destDefaults } from './scoring.js';
 import * as custom from './custom.js';
 import { kind as householdKind } from './household.js';
 
@@ -94,11 +94,11 @@ export const CURVES = {
   drive: { unit: 'min', comfortQ: driveQ('drive'),
     botherQ: () => "À partir de combien de minutes c'est franchement pénible ?", comfort: [5, 10, 15, 20, 25], bother: [25, 30, 35, 40, 45], def: s => [s.drive.plateau, 40], note: 'Le matin en heure de pointe. Au-delà du maximum fixé pour la destination, les annonces sont déjà écartées.' },
   paris: { unit: 'min', comfortQ: c => `Jusqu'à combien de minutes pour rejoindre ${placeOf(c, 'paris')} c'est parfait ?`, botherQ: () => 'À partir de combien de minutes c\'est franchement trop loin ?', comfort: [15, 20, 25, 30, 35], bother: [40, 45, 50, 60, 75], def: s => [s.paris.full, s.paris.zero], note: 'De la porte au quai : marche, attente et train compris.' },
-  surface: { unit: 'm²', comfortQ: () => "À partir de quelle surface des m² en plus ne t'apportent presque plus rien ?", botherQ: () => "En dessous de quelle surface c'est vraiment trop petit pour vous ?", comfort: [75, 80, 85, 90, 100, 110], bother: [55, 60, 65, 70], def: s => [s.surface.full, s.surface.zero], note: 'Surface utile du logement.' },
+  surface: { unit: 'm²', comfortQ: () => "À partir de quelle surface des m² en plus ne t'apportent presque plus rien ?", botherQ: () => "En dessous de quelle surface c'est vraiment trop petit pour vous ?", comfort: [50, 60, 70, 80, 90, 100, 110], bother: [30, 40, 50, 60, 70], def: s => [s.surface.full, s.surface.zero], note: 'Surface annoncée du logement.' },
   supermarket: { unit: 'min', comfortQ: () => "Jusqu'à combien de minutes à pied le supermarché est « juste à côté » ?", botherQ: () => "À partir de combien de minutes à pied tu prends la voiture ?", comfort: [3, 5, 8, 10], bother: [12, 15, 20, 30], def: s => [s.supermarket.full, s.supermarket.zero], note: 'Un vrai supermarché, pas une supérette.' },
   // the cost: the second anchor is where it starts to hurt (a quarter of the note lost), so the note reaches zero as far
   // again beyond it: zero = 2 x anchor - comfort
-  cost: { unit: '€', half: true, comfortQ: () => "Jusqu'à quel coût total par mois vous êtes à l'aise ?", botherQ: () => 'À partir de quel coût total tu commences à tiquer ?', comfort: [1100, 1200, 1300, 1400, 1500, 1600], bother: [1500, 1600, 1700, 1800, 1900, 2000],
+  cost: { unit: '€', half: true, comfortQ: () => "Jusqu'à quel coût total par mois vous êtes à l'aise ?", botherQ: () => 'À partir de quel coût total tu commences à tiquer ?', comfort: [600, 800, 1000, 1200, 1400, 1600], bother: [1000, 1200, 1400, 1600, 1800, 2000],
     def: s => [s.cost.full, s.cost.zero], note: 'Loyer, charges et énergie estimée. Le plafond de loyer (charges comprises) reste un seuil à part.' },
   pharmacy: { unit: 'min', comfortQ: () => "Jusqu'à combien de minutes à pied la pharmacie est « juste à côté » ?", botherQ: () => "À partir de combien de minutes à pied c'est trop loin ?", comfort: [3, 5, 8, 10], bother: [12, 15, 20, 30], def: s => [s.pharmacy.full, s.pharmacy.zero], note: null },
 };
@@ -123,17 +123,26 @@ export function thresholds(crit, settings = DEFAULTS) {
 }
 
 // ---- the two situations of an item, as patches of a blank listing ----------------
-const BASE = { rent: 1500, rent_basis: 'cc', surface: 75, summer: {}, capped: { kind: null }, cap: null, aesthetic: {}, area: {}, paris: null, drive: null };
+const BASE = { rent: 1500, rent_basis: 'cc', surface: 75, summer: {}, capped: { kind: null }, cap: null, area: {}, paris: null, drive: null };
 const parisAt = (min, mode = 'walk') => s => { const o = { min: { mid: min, lo: min, hi: min } }, way = { offpeak: o, peak: o }, none = { offpeak: null, peak: null };
   return { paris: { complete: true, stations: [], hubs: Object.fromEntries(Object.keys(s.paris.hubs).map(hub => [hub, { walk: mode === 'walk' ? way : none, bike: mode === 'bike' ? way : none }])) } }; };
-const AT = { drive: x => () => ({ drive: { mid: x, estimate: true } }), paris: x => parisAt(x), surface: x => () => ({ surface_eff: x }),
+const AT = { drive: x => () => ({ drive: { mid: x, estimate: true } }), paris: x => parisAt(x), surface: x => () => ({ surface: x }),
   supermarket: x => () => ({ area: { supermarket: { walk_min: x, kind: 'supermarket' } } }), pharmacy: x => () => ({ area: { pharmacy: { walk_min: x } } }) };
 const span = crit => ({ a: s => AT[crit](thresholds(crit, s).bother)(s), b: s => AT[crit](thresholds(crit, s).comfort)(s) });
 const out = o => ({ outdoor: { kind: null, ...o } });
-const old80 = o => ({ year_built: 1980, aesthetic: { parquet: 'no', renovated_or_recent: 'no', ...o } });
 const avg = o => ({ area: { safety: { violence: { ratio: 1 }, property: { ratio: 1 }, ...o } } });
 const setCut = (key, patch) => ({ active: s => !!(s.cuts[key] && s.cuts[key].on && Object.entries(patch).every(([k, v]) => k === 'on' || s.cuts[key][k] === v)),
   apply: s => { Object.assign(s.cuts[key], patch, { on: true }); } });
+// A hard filter at the member's own limit on a curve criterion: where its note falls to zero in the formula
+// (thresholds(crit, s).bother: what the member answered, else the formula's default, which the household's budget sets
+// for the surface). No number of any one household: `words(v)` says it with the limit, `words(null)` without.
+// must.text: the words without a number; must.textFor(s): with the limit of the formula `s`.
+const cutAtLimit = (key, field, crit, words) => {
+  const limit = s => Math.round(thresholds(crit, s).bother);
+  return { text: words(null), textFor: s => words(limit(s)),
+    active: s => !!(s.cuts[key] && s.cuts[key].on && s.cuts[key][field] === limit(s)),
+    apply: s => { const v = limit(s); s.cuts[key] = { ...(s.cuts[key] || {}), [field]: v, on: true }; } };
+};
 const unit = (crit, t) => `${t.comfort} ${CURVES[crit].unit} plutôt que ${t.bother}`;
 
 // ---- items: "this rather than that" ----------------------------------------------
@@ -150,24 +159,9 @@ export const ITEMS = [
   I('parking', 'p_parking', 'parking', 1, 'Une place de parking incluse', 'la voiture dans la rue, sans place facile', { parking: 'no' }, { parking: 'yes' }),
   I('parking_opt', 'p_parking', 'parking', 0.7, 'Une place de parking en option payante', 'aucune place possible', { parking: 'no' }, { parking: 'optional' }),
   I('parking_near', 'p_parking', 'parking', 0.2, 'Du stationnement facile dans la rue', 'aucune place possible', { parking: 'no' }, { parking: 'nearby' }),
-  I('summer_cool', 'p_summer', 'summer', 0.8, 'La climatisation', "un logement qui chauffe l'été (DPE E, sans climatisation)", { dpe: 'E', summer: {} }, { dpe: 'E', summer: { ac: true } }),
-  I('summer_dpe', 'p_summer', 'summer', 0.45, 'Un logement bien isolé (DPE B), sans climatisation', 'un logement mal isolé (DPE E)', { dpe: 'E', summer: {} }, { dpe: 'B', summer: {} }),
-  I('summer_top', 'p_summer', 'summer', 0.25, 'Ne pas être au dernier étage sous le toit', "le dernier étage, plus chaud l'été", { dpe: 'B', summer: { top_floor: true } }, { dpe: 'B', summer: {} }),
-  I('summer_through', 'p_summer', 'summer', 0.1, 'Un logement traversant', "un logement d'un seul côté, sans courant d'air", { dpe: 'E', summer: {} }, { dpe: 'E', summer: { through: true } }),
   I('outdoor_balcony', 'p_outdoor', 'outdoor', 0.5, 'Un balcon', 'aucun extérieur', out({}), out({ kind: 'balcon' })),
   I('outdoor', 'p_outdoor', 'outdoor', 0.7, "Une terrasse d'environ 10 m²", 'aucun extérieur', out({}), out({ kind: 'terrasse' })),
   I('outdoor_garden', 'p_outdoor', 'outdoor', 0.8, 'Un jardin privatif', 'aucun extérieur', out({}), out({ kind: 'jardin' })),
-  I('outdoor_cats', 'p_outdoor', 'outdoor', 1, 'Un jardin clos en rez-de-chaussée, sûr pour un animal', 'aucun extérieur', out({}), out({ kind: 'jardin', ground_floor: true, enclosed: true, cat_safe: true })),
-  // the bedroom (22/11/2026): only a stated area under the threshold fails it; its f is before BEDROOM_FACTOR (SHAPES.layout)
-  I('layout_bedroom', 'p_bedroom', 'layout', 0.3, 'Une chambre où tient un lit double', 'une chambre vraiment trop petite', s => ({ layout: { main_bedroom_m2: s.layout.bedroom_min - 2 } }), s => ({ layout: { main_bedroom_m2: s.layout.bedroom_min + 3, bedroom_cupboard: true } })),
-  I('layout_cupboard', 'p_bedroom', 'layout', 0.045, 'Un placard dans la chambre', 'une chambre sans rangement', { layout: { main_bedroom_m2: 12, bedroom_cupboard: false } }, { layout: { main_bedroom_m2: 12, bedroom_cupboard: true } }),
-  I('layout_office', 'layout_office', 'layout', 0.4, 'Une vraie pièce bureau', 'le bureau dans un coin du salon', { layout: { office_room: false } }, { layout: { office_room: true } }),
-  // "grand séjour" replaces the 4 m sofa (22/11/2026); the sofa's stored answers are read as its own (migrateAnswers)
-  I('layout_living', 'layout_living', 'layout', 0.3, 'Un grand séjour', 'un petit séjour', s => ({ layout: { living_m2: s.layout.living_zero } }), s => ({ layout: { living_m2: s.layout.living_full } })),
-  I('layout_wc', 'layout_wc', 'layout', 0.2, 'Des WC séparés', 'des WC dans la salle de bain', { layout: { wc_separate: false } }, { layout: { wc_separate: true } }),
-  I('aes_parquet', 'aes_parquet', 'aesthetic', 0.25, 'Du parquet ou du stratifié', 'du carrelage ou du lino', old80({}), old80({ parquet: 'yes' })),
-  I('aes_recent', 'aes_recent', 'aesthetic', 0.25, 'Un logement récent ou rénové', 'un logement des années 1980 jamais refait', old80({}), old80({ renovated_or_recent: 'yes' })),
-  I('aes_old', 'aes_old', 'aesthetic', 0.15, "Un immeuble d'après 1975", "un immeuble d'avant 1975, jamais rénové", { ...old80({}), year_built: 1965 }, old80({})),
   I('capped', 'capped', 'capped', 1, 'Un loyer plafonné', 'un bail classique au même prix', { capped: { kind: null } }, { capped: { kind: 'intermediate' } }),
   I('c_supermarket', 'p_supermarket', 'supermarket', 1, 'Un supermarché à pied', (c, t) => unit('supermarket', t || thresholds('supermarket')), span('supermarket').a, span('supermarket').b, { curve: true }),
   I('supermarket_ette', 'p_supermarket', 'supermarket', 0.5, 'Une supérette à 5 min à pied', 'aucun commerce à moins de 25 min', { area: { supermarket: { walk_min: 60, kind: 'supermarket' } } }, { area: { supermarket: { walk_min: 60, kind: 'supermarket' }, superette: { walk_min: 1 } } }),
@@ -182,21 +176,13 @@ export const ITEMS = [
 const R = (id, group, ref, label, desc, more = {}) => ({ id, group, ref, label: typeof label === 'function' ? label : () => label, desc: typeof desc === 'function' ? desc : () => desc, ...more });
 export const ROWS = [
   R('c_drive', 'Trajets', 'c_drive', driveRow('drive'), (c, t) => `${unit('drive', t.drive)}, le matin en heure de pointe`, { old: ['drive_15_25'],
-    must: { text: 'Exclure les annonces à plus de 30 min de voiture', ...setCut('drive', { max: 30 }) } }),
-  R('p_paris', 'Trajets', 'c_paris', c => `${cap1(placeOf(c, 'paris'))} en transports`, (c, t) => `${unit('paris', t.paris)}, de la porte au quai`, { old: ['paris_30_45'], must: { text: 'Exclure les annonces à plus de 45 min en transports', ...setCut('paris', { max: 45 }) } }),
-  R('c_surface', 'Logement', 'c_surface', 'De la place', (c, t) => `${unit('surface', t.surface)} de surface utile`, { old: ['surface_10'], must: { text: 'Exclure les annonces de moins de 75 m²', ...setCut('surface', { min: 75 }) } }),
+    must: cutAtLimit('drive', 'max', 'drive', v => (v == null ? 'Exclure les annonces trop loin en voiture' : `Exclure les annonces à plus de ${v} min de voiture`)) }),
+  R('p_paris', 'Trajets', 'c_paris', c => `${cap1(placeOf(c, 'paris'))} en transports`, (c, t) => `${unit('paris', t.paris)}, de la porte au quai`, { old: ['paris_30_45'], must: cutAtLimit('paris', 'max', 'paris', v => (v == null ? 'Exclure les annonces trop loin en transports' : `Exclure les annonces à plus de ${v} min en transports`)) }),
+  R('c_surface', 'Logement', 'c_surface', 'De la place', (c, t) => `${unit('surface', t.surface)}`, { old: ['surface_10'], must: cutAtLimit('surface', 'min', 'surface', v => (v == null ? 'Exclure les annonces trop petites' : `Exclure les annonces de moins de ${v} m²`)) }),
   R('p_parking', 'Logement', 'parking', 'Une place de parking', 'Une place incluse dans le loyer, plutôt que la voiture dans la rue', { old: ['parking'], must: { text: 'Exclure les annonces sans parking', ...setCut('parking', {}) } }),
-  R('p_summer', 'Logement', 'summer_cool', "Un logement frais l'été", "La climatisation, plutôt qu'un logement qui chauffe (DPE E, sans climatisation)", { old: ['summer_cool'] }),
   R('p_outdoor', 'Logement', 'outdoor', 'Un extérieur', "Une terrasse d'environ 10 m², plutôt qu'aucun extérieur", { old: ['outdoor'], must: { text: 'Exclure les annonces sans extérieur', ...setCut('outdoor', {}) } }),
-  R('p_bedroom', 'Logement', 'layout_bedroom', 'Une chambre principale confortable', "Un lit double et un placard, plutôt qu'une chambre vraiment trop petite. Presque toujours le cas : ce point pèse peu", { old: ['layout_bedroom'] }),
-  R('layout_office', 'Logement', 'layout_office', 'Une vraie pièce bureau', "Une 2e pièce fermée où travailler toute la journée, plutôt qu'un coin du salon", { old: ['layout_office'], must: { text: 'Exclure les annonces sans pièce pour un bureau', ...setCut('office', {}) } }),
-  R('layout_living', 'Logement', 'layout_living', 'Un grand séjour', "Une pièce de vie spacieuse (cuisine ouverte comprise), plutôt qu'un petit séjour", { old: ['layout_living'] }),
-  R('layout_wc', 'Logement', 'layout_wc', 'Des WC séparés', 'Dans leur propre pièce, plutôt que dans la salle de bain', { old: ['layout_wc'], must: { text: 'Exclure les annonces dont les WC sont dans la salle de bain', ...setCut('wc', {}) } }),
-  R('aes_parquet', 'Logement', 'aes_parquet', 'Du parquet ou du stratifié', 'Plutôt que du carrelage ou du lino', { old: ['aesthetic'] }),
-  R('aes_recent', 'Logement', 'aes_recent', 'Un logement récent ou rénové', "Plutôt qu'un logement des années 1980 jamais refait", { old: ['aesthetic'] }),
-  R('aes_old', 'Logement', 'aes_old', "Pas un vieil immeuble dans son jus", "Un immeuble d'après 1975, plutôt qu'un immeuble plus ancien jamais rénové"),
   R('capped', 'Logement', 'capped', 'Un loyer plafonné', "Bailleur institutionnel, loyer encadré dans la durée, plutôt qu'un bail classique au même prix", { old: ['capped'] }),
-  R('p_supermarket', 'Quartier', 'c_supermarket', 'Un supermarché à pied', (c, t) => `${unit('supermarket', t.supermarket)} à pied (un vrai supermarché)`, { old: ['supermarket_5_15'], must: { text: "Exclure les annonces à plus de 15 min à pied d'un supermarché", ...setCut('supermarket', { max: 15 }) } }),
+  R('p_supermarket', 'Quartier', 'c_supermarket', 'Un supermarché à pied', (c, t) => `${unit('supermarket', t.supermarket)} à pied (un vrai supermarché)`, { old: ['supermarket_5_15'], must: cutAtLimit('supermarket', 'max', 'supermarket', v => (v == null ? "Exclure les annonces trop loin d'un supermarché" : `Exclure les annonces à plus de ${v} min à pied d'un supermarché`)) }),
   R('c_pharmacy', 'Quartier', 'c_pharmacy', 'Une pharmacie à pied', (c, t) => `${unit('pharmacy', t.pharmacy)} à pied`, { old: ['pharmacy_5_15'] }),
   R('p_safety', 'Quartier', 'safety_violence', 'Une commune plus sûre', "Deux fois moins de violences et de vols que la moyenne de la zone, plutôt qu'une commune dans la moyenne", { old: ['safety'] }),
 ];
@@ -236,9 +222,8 @@ export function setDestinations(dests) {
     AT[id] = x => () => ({ dest: { [id]: transit ? { mode, door: { offpeak: { min: x }, peak: { min: x } }, complete: true } : { mode, mid: x, lo: x, hi: x, estimate: false } } });
     MODERATE[id] = [transit ? 30 : 15, transit ? 45 : 30, (v, c) => `${cap1(placeOf(c, id))} en ${v} min ${how}${forWho(c, id)}`];
     const it = I('c_' + id, 'c_' + id, id, 1, c => `Rejoindre vite ${placeOf(c, id)} ${how}${forWho(c, id)}`, (c, t) => unit(id, t || thresholds(id)), span(id).a, span(id).b, { curve: true, dynamic: true, how });
-    const max = transit ? 45 : 30;
     const row = R('c_' + id, 'Trajets', 'c_' + id, mode === 'drive' ? driveRow(id) : c => `${cap1(placeOf(c, id))} ${how}`, (c, t) => unit(id, t[id] || thresholds(id)),
-      { dynamic: true, must: { text: `Exclure les annonces à plus de ${max} min ${how}`, ...setCut(id, { max }) } });
+      { dynamic: true, must: cutAtLimit(id, 'max', id, v => (v == null ? `Exclure les annonces trop loin ${how}` : `Exclure les annonces à plus de ${v} min ${how}`)) });
     ITEMS.splice(at++, 0, it); ROWS.splice(rowAt++, 0, row); ITEM[it.id] = it; ROW[row.id] = row;
     KEYS.push(id); FAMILIES[0][1].push(id);
   }
@@ -265,8 +250,11 @@ export function setCustomCriteria(list) {
   for (const arr of [ITEMS, ROWS]) for (let i = arr.length - 1; i >= 0; i--) if (arr[i].custom) { delete (arr === ITEMS ? ITEM : ROW)[arr[i].id]; arr.splice(i, 1); }
   for (const [, keys] of FAMILIES) for (let i = keys.length - 1; i >= 0; i--) if (keys[i].startsWith('x_')) keys.splice(i, 1);
   for (let i = KEYS.length - 1; i >= 0; i--) if (KEYS[i].startsWith('x_')) KEYS.splice(i, 1);
+  for (let i = FEATURES.length - 1; i >= 0; i--) if (FEATURES[i].custom) { delete FEATURE[FEATURES[i].id]; FEATURES.splice(i, 1); }
   for (const q of custom.questionDefs({ criteria: Array.isArray(list) ? list : [] }) || []) {
     if (!q || typeof q.id !== 'string' || !q.id.startsWith('x_') || ITEM[q.id] || ROW[q.id]) continue;
+    // a criterion of mode "like" is a line of the likes track, not a weighted row (docs/ARCHITECTURE-K.md §12.2.7)
+    if (q.mode === 'like') { if (!FEATURE[q.id]) { const f = { id: q.id, label: String(q.label || q.id), must: null, dynamic: true, custom: true }; FEATURES.push(f); FEATURE[q.id] = f; } continue; }
     const id = q.id, good = q.polarity !== 'bad', label = String(q.label || id);
     const group = GROUP_NAMES.includes(q.group) ? q.group : 'Logement';
     const yes = { custom: { [id]: 1 } }, no = { custom: { [id]: 0 } };
@@ -304,7 +292,6 @@ export const FEATURES = [
   { id: 'top_floor', label: 'Le dernier étage', must: { text: 'Exclure les derniers étages', ...setCut('top_floor', {}) } },
   { id: 'high_floor', label: 'Un étage élevé (4e ou plus)', must: { text: 'Exclure les étages élevés (4e ou plus)', ...setCut('high_floor', {}) } },
   { id: 'cellar', label: 'Une cave', must: null },
-  { id: 'tiles', label: 'Du carrelage dans les pièces de vie', must: null },
 ];
 export const likeText = x => (isNum(x) ? BIPOLAR[clampN(Math.round(x), -4, 4) + 4] : 'pas encore répondu');
 // -4..+4 as a signed value on the importance scale: 1 = "un petit plus" (position 200) ... 4 = "très important" (500);
@@ -313,15 +300,18 @@ export const likeValue = x => (isNum(x) && Math.abs(x) >= 0.5 ? Math.sign(x) * v
 export const likeStored = x => 16 + Math.round(clampN(x, -4, 4) * 4);
 
 // ---- answers stored under a former id ---------------------------------------------
-// The 4 m sofa (row and item layout_sofa, 22/11/2026) became "grand séjour" (layout_living): its importance, its
-// comparisons and its answer on the former page are read as those of layout_living. Applied to the answers of a
-// profile when they are loaded; an answer already given under the new id wins; idempotent (nothing left to rename).
-// aliases (optional) receives {new key: former key} for every key renamed or shadowed, so that the page removes the
-// former key from the server the first time it writes the new one (store.js, setAnswer).
-export const RENAMED = { layout_sofa: 'layout_living' };
-const RENAME_RE = new RegExp(`(^|_)(${Object.keys(RENAMED).join('|')})(?=$|__)`, 'g');
+// {former id: new id} of a row or item renamed: its importance, its comparisons and its answer on the former page are
+// read as those of the new id. Applied to the answers of a profile when they are loaded; an answer already given under
+// the new id wins; idempotent (nothing left to rename). aliases (optional) receives {new key: former key} for every
+// key renamed or shadowed, so that the page removes the former key from the server the first time it writes the new
+// one (store.js, setAnswer). Empty since the removal of the first household's tastes (lot K): the only rename was of a
+// row that no longer exists. The answers of a removed row stay stored and are never read (resolve() knows only ROWS,
+// ITEMS and FEATURES).
+export const RENAMED = {};
+const RENAME_RE = Object.keys(RENAMED).length ? new RegExp(`(^|_)(${Object.keys(RENAMED).join('|')})(?=$|__)`, 'g') : null;
 export function migrateAnswers(ans, aliases = null) {
   if (!ans || typeof ans !== 'object') return ans;
+  if (!RENAME_RE) return { ...ans };
   const out = {};
   for (const [k, v] of Object.entries(ans)) {
     const nk = k.replace(RENAME_RE, (m, pre, id) => pre + RENAMED[id]);
@@ -457,21 +447,8 @@ const SHAPES = {
   paris: (v, n) => { if (v.c_paris > 0) n.paris.bike_factor = r4(c01(1 - v.paris_walk / v.c_paris)); return v.c_paris / Math.max(MIN_DELTA, situation(ITEM.c_paris, n).delta); },
   supermarket: (v, n) => { if (v.c_supermarket > 0) n.supermarket.superette = r4(c01(v.supermarket_ette / v.c_supermarket)); return v.c_supermarket / Math.max(MIN_DELTA, situation(ITEM.c_supermarket, n).delta); },
   parking: (v, n) => { const top = v.parking > 0 ? v.parking : Math.max(v.parking_opt, v.parking_near); if (top > 0) { n.parking.optional = r4(c01(v.parking_opt / top)); n.parking.nearby = r4(c01(v.parking_near / top)); } return top; },
-  outdoor: (v, n) => { const top = Math.max(v.outdoor_balcony, v.outdoor, v.outdoor_garden, v.outdoor_cats);
-    if (top > 0) { n.outdoor.balcony = r4(v.outdoor_balcony / top); n.outdoor.terrace = r4(v.outdoor / top); n.outdoor.garden = r4(v.outdoor_garden / top); n.outdoor.cat_safe = r4(v.outdoor_cats / top); } return top; },
-  // air conditioning is the full note; DPE E keeps its default note; the letters above E are stretched so that B sits
-  // where its value puts it; last floor and through-flat are the same share of the way as their values.
-  summer: (v, n) => { const d = DEFAULTS.summer.dpe, base = d.E, sp = 1 - base, top = Math.max(v.summer_cool, v.summer_dpe, v.summer_top, v.summer_through);
-    if (top > 0) { const f = sp * c01(v.summer_dpe / top) / (d.B - base);
-      for (const l of ['A', 'B', 'C', 'D']) n.summer.dpe[l] = r4(clampN(base + (d[l] - base) * f, base, 1));
-      n.summer.top_floor = -r4(sp * c01(v.summer_top / top)); n.summer.through = r4(sp * c01(v.summer_through / top)); n.summer.max = r4(c01(Math.max(DEFAULTS.summer.max, n.summer.dpe.B + n.summer.through))); }
-    return top / sp; },
-  // the bedroom counts BEDROOM_FACTOR of its value (owner, 22/11/2026: it almost never fails, so it weighs little)
-  layout: (v, n) => { const bed = v.layout_bedroom * BEDROOM_FACTOR, s = bed + v.layout_office + v.layout_living + v.layout_wc;
-    if (s > 0) { n.layout.bedroom = r4(bed / s); n.layout.office = r4(v.layout_office / s); n.layout.living = r4(v.layout_living / s); n.layout.wc = r4(v.layout_wc / s);
-      if (v.layout_bedroom > 0) n.layout.no_cupboard = r4(c01(1 - v.layout_cupboard / v.layout_bedroom)); } return s; },
-  aesthetic: (v, n) => { const s = v.aes_parquet + v.aes_recent;
-    if (s > 0) { n.aesthetic.parquet = r4(0.5 * v.aes_parquet / s); n.aesthetic.recent = r4(0.5 * v.aes_recent / s); n.aesthetic.old = -r4(Math.min(n.aesthetic.base, 0.5 * v.aes_old / s)); } return s / 0.5; },
+  outdoor: (v, n) => { const top = Math.max(v.outdoor_balcony, v.outdoor, v.outdoor_garden);
+    if (top > 0) { n.outdoor.balcony = r4(v.outdoor_balcony / top); n.outdoor.terrace = r4(v.outdoor / top); n.outdoor.garden = r4(v.outdoor_garden / top); } return top; },
   safety: (v, n) => { const s = v.safety_violence + v.safety_property; if (s > 0) n.safety.w_violence = r4(v.safety_violence / s);
     return s / Math.max(MIN_DELTA, situation({ crit: 'safety', a: avg({}), b: avg({ violence: { ratio: 0.5 }, property: { ratio: 0.5 } }) }, n).delta); },
 };
@@ -537,7 +514,7 @@ export function setWeight(weights, key, value) {
   return { ...rest, [key]: v };
 }
 // The four families the weights add up into; "Coût" alone is the price against everything else.
-export const FAMILIES = [['Trajets', ['drive', 'paris']], ['Logement', ['surface', 'layout', 'parking', 'summer', 'outdoor', 'aesthetic', 'capped']], ['Coût', ['cost']], ['Quartier', ['safety', 'supermarket', 'pharmacy']]];
+export const FAMILIES = [['Trajets', ['drive', 'paris']], ['Logement', ['surface', 'parking', 'outdoor', 'capped']], ['Coût', ['cost']], ['Quartier', ['safety', 'supermarket', 'pharmacy']]];
 export function familyShares(weights) { const w = norm100(weights); return Object.fromEntries(FAMILIES.map(([f, ks]) => [f, ks.reduce((a, k) => a + w[k], 0)])); }
 // One family set to `value` points out of 100: its criteria keep their proportions inside it, the other families
 // keep theirs and share the rest. The four always add up to 100.
@@ -613,7 +590,7 @@ export function positionsOfPoints(points, total) { return Object.fromEntries(Obj
 // else it goes to the middle of the interval. Three choices, five on demand. Someone who takes A every time is worth
 // "at least" the last gap (atLeast): the scenarios never offer more than GAP_MAX euros of difference.
 // Both prices always stay in a realistic band: PRICE_MIN .. the rent cut less PRICE_MARGIN (scenarioPrices()).
-export const GAP_MAX = 300, GAP_STEP = 5, CHOICES = 3, CHOICES_MAX = 5, START_MIN = 20, START_MAX = 200, PRICE_MIN = 1100, PRICE_MARGIN = 50;
+export const GAP_MAX = 300, GAP_STEP = 5, CHOICES = 3, CHOICES_MAX = 5, START_MIN = 20, START_MAX = 200, PRICE_MIN = 500, PRICE_MARGIN = 50;
 const round5 = x => Math.round(x / GAP_STEP - 1e-9) * GAP_STEP;
 export const startGap = e => clampN(round5(isNum(e) ? e : 0), START_MIN, START_MAX);
 export function bisect(start, choices = [], max = CHOICES) {
@@ -641,7 +618,7 @@ export function decodeChoices(v) {
 }
 // The two situations of a scenario: moderate and concrete (15 against 30 minutes, not the two ends of the curve).
 // {better, worse, delta}: the two texts and the difference of note between them with the given settings.
-const MODERATE = { drive: [15, 30, (v, c) => `${v} min de voiture${toDest(c, 'drive')}${forWho(c, 'drive')}`], paris: [30, 45, (v, c) => `${cap1(placeOf(c, 'paris'))} en ${v} min`], surface: [80, 70, v => `${v} m² de surface utile`],
+const MODERATE = { drive: [15, 30, (v, c) => `${v} min de voiture${toDest(c, 'drive')}${forWho(c, 'drive')}`], paris: [30, 45, (v, c) => `${cap1(placeOf(c, 'paris'))} en ${v} min`], surface: [80, 70, v => `${v} m² de surface`],
   supermarket: [5, 15, v => `Supermarché à ${v} min à pied`], pharmacy: [5, 15, v => `Pharmacie à ${v} min à pied`] };
 export function scenarioOf(itemId, settings = DEFAULTS, c = null) {
   const it = ITEM[itemId], m = it.curve ? MODERATE[it.crit] : null;
@@ -706,7 +683,7 @@ export function costSuggestion(ans, settings = DEFAULTS) {
 export const PROMPTS = ["Décris l'appartement idéal en deux phrases", "Qu'est-ce qui t'a fait fuir dans un appart visité ?", "Qu'est-ce qu'on a oublié de te demander ?", 'Autre chose à dire ?'];
 // What the job may refer to: ids and labels of the items and of the features, nothing else.
 export const catalog = c => [...ITEMS.map(i => ({ id: i.id, label: i.curve ? `${i.label(c)} (${i.vs(c, thresholds(i.crit))})` : `${i.label(c)} (plutôt que ${i.vs(c, null)})` })), ...FEATURES.map(f => ({ id: f.id, label: f.label }))];
-const FEATURE = Object.fromEntries(FEATURES.map(f => [f.id, f]));
+const FEATURE = Object.fromEntries(FEATURES.map(f => [f.id, f]));      // setCustomCriteria keeps it in step
 // The answer to store for a step on a target: {item} or {row} (importance, `steps` quarters of a mark up or down) or
 // {feature} (`steps` marks toward "j'adore" or "rédhibitoire"). From what the profile said so far (res = resolve()).
 export function nudgeWrite(res, target, steps) {
@@ -744,27 +721,16 @@ export function chipsOf(l, r, c = null) {
     const min = x && !x.unknown ? (x.best && isNum(x.best.minutes) ? x.best.minutes : v && isNum(v.mid) ? v.mid : null) : null;
     if (min != null) add(it.crit, `${cap1(placeOf(c, it.crit))} en ${Math.round(min)} min ${it.how}`, { row: it.row }, x.sub >= 0.5);
   }
-  const sf = surfaceOf(l); if (sf.used != null) add('surface', `${Math.round(sf.used)} m²${sf.eff != null ? ' utiles' : ''}`, { row: 'c_surface' }, sub('surface') >= 0.5);
+  const sf = surfaceOf(l); if (sf.used != null) add('surface', `${Math.round(sf.used)} m²`, { row: 'c_surface' }, sub('surface') >= 0.5);
   if (l.parking === 'yes') add('parking', 'parking inclus', { row: 'p_parking' }, true); else if (l.parking === 'no') add('parking', 'pas de parking', { row: 'p_parking' }, false);
   const od = outdoorOf(l);
-  if (od.known && od.kind) add('outdoor', od.catSafe ? `${od.kind} clos, sûr pour un animal` : od.kind, { item: od.catSafe ? 'outdoor_cats' : { balcon: 'outdoor_balcony', terrasse: 'outdoor', jardin: 'outdoor_garden' }[od.kind] }, true);
+  if (od.known && od.kind) add('outdoor', od.kind, { item: { balcon: 'outdoor_balcony', terrasse: 'outdoor', jardin: 'outdoor_garden' }[od.kind] }, true);
   else if (od.known) add('outdoor', 'aucun extérieur', { row: 'p_outdoor' }, false);
-  if (l.summer && l.summer.ac === true) add('summer', 'climatisation', { item: 'summer_cool' }, true);
-  else if (l.dpe && 'ABCDEFG'.includes(l.dpe)) add('summer', `DPE ${l.dpe}`, { item: 'summer_dpe' }, 'ABC'.includes(l.dpe));
-  const lay = Object.fromEntries(layoutChecks(l, DEFAULTS).map(x => [x.key, x.state]));
-  if (lay.office != null) add('office', lay.office ? 'une pièce pour un bureau' : 'pas de pièce pour un bureau', { row: 'layout_office' }, lay.office);
-  const lv = layoutChecks(l, DEFAULTS).find(x => x.key === 'living');
-  if (lv.m2 != null) add('living', lv.note, { row: 'layout_living' }, lv.value >= 0.5);
-  if (lay.wc != null) add('wc', lay.wc ? 'WC séparés' : 'WC dans la salle de bain', { row: 'layout_wc' }, lay.wc);
-  const a = l.aesthetic || {};
-  if (a.parquet === 'yes') add('parquet', 'parquet ou stratifié', { row: 'aes_parquet' }, true); else if (a.parquet === 'no') add('parquet', 'ni parquet ni stratifié', { row: 'aes_parquet' }, false);
-  if (a.renovated_or_recent === 'yes') add('recent', 'récent ou rénové', { row: 'aes_recent' }, true);
   const ft = featuresOf(l);
   if (ft.ground_floor) add('ground_floor', 'rez-de-chaussée', { feature: 'ground_floor' }, false);
   if (ft.top_floor) add('top_floor', 'dernier étage', { feature: 'top_floor' }, false);
   if (ft.high_floor) add('high_floor', `${l.floor}e étage`, { feature: 'high_floor' }, false);
   if (ft.cellar) add('cellar', 'cave', { feature: 'cellar' }, true);
-  if (ft.tiles) add('tiles', 'carrelage dans les pièces de vie', { feature: 'tiles' }, false);
   const sm = l.area && l.area.supermarket; if (sm && isNum(sm.walk_min)) add('supermarket', `supermarché à ${Math.round(sm.walk_min)} min à pied`, { row: 'p_supermarket' }, sub('supermarket') >= 0.5);
   if (l.capped && l.capped.kind === 'intermediate') add('capped', 'loyer plafonné', { row: 'capped' }, true);
   return out;

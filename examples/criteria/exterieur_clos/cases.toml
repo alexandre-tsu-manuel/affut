@@ -1,0 +1,24 @@
+# The text answer is given by each case; the field answers are computed from the case's listing.
+[[case]]
+name = "jardin clos cité"
+listing = { home = { outdoor = { kind = "jardin", m2 = 40 } } }
+answers = { clos = { known = true, value = true, evidence = "« jardin privatif clos de murs »" } }
+expect = "yes"
+
+[[case]]
+name = "aucun extérieur"
+listing = { home = { outdoor = { kind = "aucun" } } }
+answers = { clos = { known = false, reason = "unknown" } }
+expect = "no"
+
+[[case]]
+name = "ni balcon ni terrasse"
+listing = { fields = { balcony = false, terrace = false } }
+answers = { clos = { known = false, reason = "unknown" } }
+expect = "no"
+
+[[case]]
+name = "terrasse, fermeture non dite"
+listing = { fields = { terrace = true } }
+answers = { clos = { known = false, reason = "unknown" } }
+expect = "unknown"

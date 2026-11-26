@@ -146,6 +146,22 @@ CREATE TABLE IF NOT EXISTS custom_criteria (
     updated_at     TEXT NOT NULL,
     archived_at    TEXT
 );
+
+-- Criteria written on the server, in <criteria_dir>/<slug>/ (docs/ARCHITECTURE-K.md §12.2.8). A read-only copy for
+-- the page, written by `critlocal.sync` only: `def` is the validated criterion.toml as JSON, never the code, and no
+-- row ever names a file that is loaded. `removed_at`: the folder left the disk (the criterion is no longer served).
+CREATE TABLE IF NOT EXISTS local_criteria (
+    id          TEXT PRIMARY KEY,
+    slug        TEXT NOT NULL,
+    version     TEXT,
+    state       TEXT NOT NULL DEFAULT 'active',
+    position    INTEGER NOT NULL DEFAULT 0,
+    def         TEXT NOT NULL DEFAULT '{}',
+    source_hash TEXT,
+    error       TEXT,
+    synced_at   TEXT NOT NULL,
+    removed_at  TEXT
+);
 """
 
 FLAGS = ("backup_v1", "members_v1", "household_v1", "capture_members_v1")

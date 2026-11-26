@@ -1,0 +1,9 @@
+[[case]]
+name = "chambre de 12 m²"
+listing = { home = { main_bedroom_m2 = 12 } }
+expect = 12
+
+[[case]]
+name = "surface non écrite"
+listing = { home = { bedroom_count = 2 } }
+expect = "unknown"

@@ -1,0 +1,18 @@
+# A photos answer is never computed by `criteria check`: each case gives it.
+[[case]]
+name = "parquet visible"
+listing = { photos = ["photo", "photo"] }
+answers = { sol = { known = true, value = "parquet", evidence = "photo 1 : parquet dans le séjour" } }
+expect = "parquet"
+
+[[case]]
+name = "carrelage visible"
+listing = { photos = ["photo"] }
+answers = { sol = { known = true, value = "carrelage", evidence = "photo 1 : carrelage" } }
+expect = "carrelage"
+
+[[case]]
+name = "sol invisible"
+listing = { photos = ["photo"] }
+answers = { sol = { known = false, reason = "unknown" } }
+expect = "unknown"

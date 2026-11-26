@@ -1,6 +1,6 @@
 """The single entry point for model calls (enrich, duel-reasons, answer-notes, photo kinds).
 
-Two backends, chosen by `[enrich] backend` of affut.toml (§5.2):
+Three backends, chosen by `[enrich] backend` of affut.toml (§5.2):
   - "cli": the Claude Code CLI in headless mode (`claude -p`), on the subscription: the subprocess, its flags and
     the parsing of its output are those the callers used before (one view-only tool `Read` confined to a working
     directory, or no tool at all; no settings, no MCP server, no session). ANTHROPIC_API_KEY is removed from its
@@ -9,10 +9,14 @@ Two backends, chosen by `[enrich] backend` of affut.toml (§5.2):
     urllib. The answer is constrained by structured outputs (`output_config.format` json_schema); the pictures go in
     the request itself (base64 image blocks) instead of being opened with a tool. Imported lazily, never called by
     the tests (a fake `transport` is injected).
+  - "openai" (synonym "openai_compatible"): any OpenAI-compatible chat completions endpoint (`[enrich] base_url`,
+    api.openai.com by default; a local Ollama / vLLM / LM Studio server works too), plain urllib. The key is read
+    from the variable named by `[enrich] api_key_env` (OPENAI_API_KEY by default); a local server may need none.
+    The answer is always validated here against the caller's schema, whatever the server enforced.
 
 `[enrich] enabled = false` (the default of a fresh install): no command calls the model; each caller checks
 `enabled(cfg)` and returns cleanly with `DISABLED` as its "stopped" reason, before starting any subprocess.
-`backend = "api"` without `model` is a configuration error (LLMConfigError, a deploy.ConfigError).
+`backend = "api"` or `"openai"` without `model` is a configuration error (LLMConfigError, a deploy.ConfigError).
 The API key is never logged nor put in an error message.
 """
 from __future__ import annotations
@@ -35,6 +39,8 @@ DISABLED = "enrich désactivé"
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"
 API_MAX_TOKENS = 16000
+OPENAI_BASE_URL = "https://api.openai.com/v1"
+OPENAI_KEY_ENV = "OPENAI_API_KEY"
 DEFAULT_TIMEOUTS = {"enrich": 300.0, "duel_reasons": 180.0, "answer_notes": 180.0}
 
 # what a usage limit, a login or a key problem looks like in an error text: the run stops, nothing is stored
@@ -62,7 +68,7 @@ class Result:
     structured: object = None
     text: str = ""
     model_resolved: str | None = None
-    reads_ok: int = 0                   # cli: Read calls that succeeded; api: pictures attached to the request
+    reads_ok: int = 0                   # cli: Read calls that succeeded; api, openai: pictures attached
     duration_s: float = 0.0
     error: str | None = None
     tools_used: list = field(default_factory=list)
@@ -71,11 +77,13 @@ class Result:
 @dataclass(frozen=True)
 class Settings:
     enabled: bool
-    backend: str                        # cli | api
+    backend: str                        # cli | api | openai
     model: str | None
     claude_bin: str
     timeout: float
     section: str = "enrich"
+    base_url: str = OPENAI_BASE_URL     # openai only
+    api_key_env: str = OPENAI_KEY_ENV   # openai only: the NAME of the variable holding the key
 
 
 # ---- configuration ---------------------------------------------------------------------------------------------------
@@ -102,6 +110,12 @@ def enrich_conf(cfg) -> dict:
         conf.setdefault("backend", base.get("backend", "cli"))
         if not conf.get("model") and base.get("model"):
             conf["model"] = base["model"]
+    if conf.get("backend") in ("openai", "openai_compatible") and not ("base_url" in conf and "api_key_env" in conf):
+        d = _deploy(cfg)        # a Config built without config.py's layer 4: take them from the deploy
+        base = ((d.raw.get("enrich") if d is not None else None) or {})
+        for k in ("base_url", "api_key_env"):
+            if k not in conf and base.get(k):
+                conf[k] = base[k]
     return conf
 
 
@@ -111,22 +125,27 @@ def enabled(cfg) -> bool:
 
 def settings(cfg, section: str = "enrich") -> Settings:
     """The call settings of one caller (`section`: enrich | duel_reasons | answer_notes). With the cli backend the
-    section's own `model` and `timeout_seconds` apply ("sonnet" by default); with the api backend every caller uses
-    the `[enrich] model` (a full model id, mandatory)."""
+    section's own `model` and `timeout_seconds` apply ("sonnet" by default); with the api and openai backends every
+    caller uses the `[enrich] model` (a full model id, mandatory). "openai_compatible" is read as "openai"."""
     e = enrich_conf(cfg)
     backend = e.get("backend") or "cli"
-    if backend not in ("cli", "api"):
-        raise LLMConfigError([{"path": "enrich.backend", "message": f"« cli » ou « api », pas {backend!r}"}])
+    if backend == "openai_compatible":
+        backend = "openai"
+    if backend not in ("cli", "api", "openai"):
+        raise LLMConfigError([{"path": "enrich.backend",
+                               "message": f"« cli », « api » ou « openai », pas {backend!r}"}])
     sec = e if section == "enrich" else (cfg.raw.get(section) or {})
-    if backend == "api":
+    if backend in ("api", "openai"):
         model = e.get("model")
         if not model:
             raise LLMConfigError([{"path": "enrich.model",
-                                   "message": "obligatoire avec backend = \"api\" (identifiant complet du modèle)"}])
+                                   "message": f"obligatoire avec backend = \"{backend}\" (identifiant complet du modèle)"}])
     else:
         model = sec.get("model") or "sonnet"
     timeout = float(sec.get("timeout_seconds", DEFAULT_TIMEOUTS.get(section, 300.0)))
-    return Settings(bool(e.get("enabled", False)), backend, model, e.get("claude_bin") or "claude", timeout, section)
+    base_url = str(e.get("base_url") or OPENAI_BASE_URL).rstrip("/")
+    return Settings(bool(e.get("enabled", False)), backend, model, e.get("claude_bin") or "claude", timeout, section,
+                    base_url, e.get("api_key_env") or OPENAI_KEY_ENV)
 
 
 # ---- cli backend -----------------------------------------------------------------------------------------------------
@@ -392,15 +411,133 @@ def _call_api(st: Settings, system, prompt, schema, images, transport) -> Result
     return res
 
 
+# ---- openai backend --------------------------------------------------------------------------------------------------
+def openai_request_body(st: Settings, system: str, prompt: str, schema: dict, images=()) -> tuple[dict, int]:
+    """(chat completions request body, number of pictures attached). Pictures as data URLs after the text."""
+    blocks = [b for b in (_image_block(x) for x in images) if b is not None]
+    parts = [{"type": "text", "text": prompt}] + [
+        {"type": "image_url", "image_url": {"url": f"data:{b['source']['media_type']};base64,{b['source']['data']}"}}
+        for b in blocks]
+    body = {"model": st.model, "max_tokens": API_MAX_TOKENS,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": parts}],
+            "response_format": {"type": "json_schema",
+                                "json_schema": {"name": "answer", "schema": api_schema(schema), "strict": False}}}
+    return body, len(blocks)
+
+
+def _openai_message(body) -> str:
+    if isinstance(body, dict):
+        return _api_message(body) or str(body.get("message") or body.get("detail") or "")[:300]
+    return ""
+
+
+def openai_transport(url: str, headers: dict, body: dict, timeout: float) -> dict:
+    """POST `body` as JSON to `url` with urllib; ApiError on an HTTP or network error, TimeoutError on a timeout."""
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
+                                 headers={**headers, "content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:      # noqa: S310 - URL from the operator's config
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            raw = e.read().decode("utf-8", "replace")
+        except OSError:
+            raw = ""
+        try:
+            msg = _openai_message(json.loads(raw))
+        except ValueError:
+            msg = raw[:300]
+        raise ApiError(e.code, msg or f"HTTP {e.code}") from None
+    except TimeoutError:
+        raise
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, TimeoutError):
+            raise TimeoutError("timeout") from None
+        raise ApiError(None, type(e.reason).__name__ if e.reason else "URLError") from None
+    except ValueError:
+        raise ApiError(None, "answer is not JSON") from None
+
+
+def validate(doc, schema: dict) -> str | None:
+    """First error of `doc` against the caller's full schema, None when valid (jsonschema, else the built-in subset)."""
+    try:
+        import jsonschema
+    except ImportError:
+        from .deploy import schema_errors
+        errs = schema_errors(doc, schema, use_jsonschema=False)
+        return f"{errs[0]['path']}: {errs[0]['message']}" if errs else None
+    errs = sorted(jsonschema.Draft202012Validator(schema).iter_errors(doc), key=lambda e: [str(x) for x in e.path])
+    if not errs:
+        return None
+    where = "/".join(str(x) for x in errs[0].path)
+    return f"{where}: {errs[0].message}" if where else errs[0].message
+
+
+def _call_openai(st: Settings, system, prompt, schema, images, transport) -> Result:
+    key = os.environ.get(st.api_key_env) or None
+    if key is None and st.base_url == OPENAI_BASE_URL:
+        raise LLMStop(f"{st.api_key_env} absent (backend openai)")
+    url = f"{st.base_url}/chat/completions"
+    headers = {"authorization": f"Bearer {key}"} if key else {}      # a local server may need no key
+    body, n_images = openai_request_body(st, system, prompt, schema, images)
+    send = transport or openai_transport
+    t0 = time.monotonic()
+    try:
+        try:
+            resp = send(url, headers, body, st.timeout)
+        except ApiError as e:
+            low = str(e).lower()
+            if e.status != 400 or not ("response_format" in low or "json_schema" in low):
+                raise
+            log.info("openai backend: the server refused response_format json_schema, retrying with json_object")
+            body = dict(body, response_format={"type": "json_object"})
+            resp = send(url, headers, body, st.timeout)
+    except TimeoutError:
+        return Result(error="timeout", duration_s=round(time.monotonic() - t0, 1))
+    except ApiError as e:
+        msg = str(e).replace(key, "***") if key else str(e)
+        if e.status in (401, 403, 429) or _stop_in(msg):
+            raise LLMStop(f"{e.status or ''} {msg[:300]}".strip()) from None
+        return Result(error=f"API error {e.status or ''}: {msg[:200]}".replace("  ", " "),
+                      duration_s=round(time.monotonic() - t0, 1))
+    resp = resp if isinstance(resp, dict) else {}
+    res = Result(duration_s=round(time.monotonic() - t0, 1), model_resolved=resp.get("model"), reads_ok=n_images)
+    choices = resp.get("choices") or []
+    choice = choices[0] if choices and isinstance(choices[0], dict) else {}
+    msg = choice.get("message") if isinstance(choice.get("message"), dict) else {}
+    res.text = str(msg.get("content") or "")
+    if msg.get("refusal"):
+        res.error = "API: refusal"
+        return res
+    if choice.get("finish_reason") == "length":
+        res.error = "API: answer cut (max_tokens)"
+        return res
+    try:
+        structured = json.loads(res.text)
+    except ValueError:
+        res.error = "API: answer is not JSON"
+        return res
+    problem = validate(structured, schema)                            # the original schema, not the stripped one
+    if problem:
+        res.error = f"schema: {problem}"[:300]
+        return res
+    res.structured = structured
+    return res
+
+
 # ---- the entry point -------------------------------------------------------------------------------------------------
 def call(cfg, *, system: str, prompt: str, schema: dict, section: str = "enrich", workdir=None, images=(),
          read_tool: bool = False, stream: bool | None = None, run=None, transport=None) -> Result:
     """One model call. `images`: picture files of the request (cli: listed in the prompt and opened with Read inside
-    `workdir`; api: attached to the request). `run`: stand-in for subprocess.run, `transport`: for the HTTP call
+    `workdir`; api, openai: attached to the request). `run`: stand-in for subprocess.run, `transport`: for the HTTP call
     (tests). Raises LLMStop (disabled, usage limit, login, key) and LLMConfigError."""
     st = settings(cfg, section)
     if not st.enabled:
         raise LLMStop(DISABLED)
     if st.backend == "api":
         return _call_api(st, system, prompt, schema, images if read_tool else (), transport)
+    if st.backend == "openai":
+        return _call_openai(st, system, prompt, schema, images if read_tool else (), transport)
     return _call_cli(st, system, prompt, schema, workdir, read_tool, read_tool if stream is None else stream, run)

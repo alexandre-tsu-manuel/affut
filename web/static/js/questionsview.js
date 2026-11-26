@@ -543,11 +543,8 @@ export function renderQuestions(root, ctx) {
     for (const k of d.shaped) {
       if (k in CURVES && n[k].curve) { const t = thresholds(k, n), u = CURVES[k].unit === '€' ? '€' : CURVES[k].unit, mid = (t.comfort + t.bother) / 2, cv = n[k].curve, at = cv.find(p => p[0] === mid);
         out.push(`${CRIT_LABEL[k]} : note pleine jusqu'à ${t.comfort} ${u}, nulle à ${t.bother} ${u}${at ? `, ${pc(at[1])} à mi-chemin (${fmt1(mid)} ${u})` : ''}.`); }
-      if (k === 'outdoor') out.push(`Extérieur : balcon ${pc(n.outdoor.balcony)}, terrasse ${pc(n.outdoor.terrace)}, jardin ${pc(n.outdoor.garden)}, jardin sûr pour les chats ${pc(n.outdoor.cat_safe)} de la note.`);
+      if (k === 'outdoor') out.push(`Extérieur : balcon ${pc(n.outdoor.balcony)}, terrasse ${pc(n.outdoor.terrace)}, jardin ${pc(n.outdoor.garden)} de la note.`);
       if (k === 'parking') out.push(`Parking : place incluse 100 %, place en option ${pc(n.parking.optional)}, stationnement facile dans la rue ${pc(n.parking.nearby)}.`);
-      if (k === 'layout') out.push(`Agencement : chambre ${pc(n.layout.bedroom)}, bureau ${pc(n.layout.office)}, grand séjour ${pc(n.layout.living)}, WC séparés ${pc(n.layout.wc)} de la note.`);
-      if (k === 'aesthetic') out.push(`Esthétique (quand il n'y a ni note tirée des photos ni estimation) : parquet ou stratifié +${Math.round(n.aesthetic.parquet * 100)} points, récent ou rénové +${Math.round(n.aesthetic.recent * 100)}, immeuble ancien ${Math.round(n.aesthetic.old * 100)}.`);
-      if (k === 'summer') out.push(`Confort d'été : climatisation 100 % ; sans climatisation, DPE B ${pc(n.summer.dpe.B)}, DPE E ${pc(n.summer.dpe.E)} ; dernier étage ${Math.round(n.summer.top_floor * 100)} points, traversant +${Math.round(n.summer.through * 100)}.`);
       if (k === 'safety') out.push(`Sécurité : les violences comptent pour ${pc(n.safety.w_violence)}, les vols pour ${pc(1 - n.safety.w_violence)}.`);
       if (k === 'paris' && !n.paris.curve) out.push('Accès Paris : le temps compté est celui à pied, bus et transports compris ; le vélo est affiché, jamais noté.');
     }
@@ -678,7 +675,7 @@ export function renderQuestions(root, ctx) {
     // 3e. hard filters suggested by "indispensable": shown, never applied alone
     const sug = mustSuggestions(mine(), S.draft);
     if (sug.length) kids.push(h('h3', { text: 'Filtres proposés' }), h('p', { class: 'dim', text: `« Indispensable » pèse lourd dans ton score, sans rien exclure. Pour écarter vraiment les annonces, active le filtre : il ne vaut que pour toi${o ? `, ${profileName(o)} continue de les voir` : ''}.` }),
-      h('div', { class: 'qs-sug', id: 'q-sug' }, sug.map(x => h('div', { class: 'callout qs-todo' }, h('span', { text: `${x.q.must.text} (indispensable pour toi).` }),
+      h('div', { class: 'qs-sug', id: 'q-sug' }, sug.map(x => h('div', { class: 'callout qs-todo' }, h('span', { text: `${x.q.must.textFor ? x.q.must.textFor(S.draft) : x.q.must.text} (indispensable pour toi).` }),
         x.active ? h('span', { class: 'badge good', text: 'filtre actif' })
           : h('button', { class: 'btn small', type: 'button', 'data-must': x.q.id, text: 'Activer ce filtre', onclick: () => save(applyMust(x.q, S.draft), {}, 'Filtre activé pour toi. Il se règle dans « Réglages du score », Seuils éliminatoires.') })))));
 

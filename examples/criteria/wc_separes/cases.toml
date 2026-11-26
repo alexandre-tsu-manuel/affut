@@ -1,0 +1,15 @@
+# A field question is computed from the case's listing: home fields go in `listing.home`.
+[[case]]
+name = "WC séparés"
+listing = { home = { wc_separate = true } }
+expect = "yes"
+
+[[case]]
+name = "WC dans la salle de bains"
+listing = { home = { wc_separate = false } }
+expect = "no"
+
+[[case]]
+name = "non renseigné"
+listing = { home = {} }
+expect = "unknown"

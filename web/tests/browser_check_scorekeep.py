@@ -85,7 +85,7 @@ def run(browser, base):
     # 6. an explicit sort: the card moves, its breakdown stays open while it is shown (a card shown in both orders)
     keys = lambda: page.evaluate("[...document.querySelectorAll('#cards > .card')].map(c => c.dataset.key)")
     by_score, k2, how = keys(), None, None
-    for sk in ("scoreOther", "paris", "drive", "cost", "surfEff", "dpe", "firstSeen"):
+    for sk in ("scoreOther", "paris", "drive", "cost", "surface", "dpe", "firstSeen"):
         pick(page, "#sort-key", sk); page.wait_for_timeout(500)
         both = [k for k in keys() if k in by_score and k != key]
         pick(page, "#sort-key", "score"); page.wait_for_timeout(500)

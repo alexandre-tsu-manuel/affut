@@ -66,6 +66,14 @@ services:
     network_mode: "service:web"
     depends_on:
       - web
+    volumes:
+      - ./affut.toml:/srv/affut/affut.toml:ro
+      - affut-var:/srv/affut/var
+      - affut-data:/srv/affut/data
+      - affut-routing:/srv/affut/routing/data
+      # criteria written on the server (docs/ARCHITECTURE-K.md §12.2.9): mounted read only, in this service only:
+      # the web server never sees their code. `mkdir -p deploy/criteria` first (ignored by git).
+      - ./criteria:/srv/affut/criteria:ro
     environment:
       AFFUT_CONFIG: /srv/affut/affut.toml
       # command=interval items (s, m, h, d); see deploy/scheduler.py

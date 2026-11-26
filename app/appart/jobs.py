@@ -214,13 +214,29 @@ def _handle(cfg, kind: str, payload: dict) -> str:
     raise ValueError(f"unknown job kind {kind!r}")
 
 
+def _sync_local(cfg) -> dict | None:
+    """critlocal.sync (docs/ARCHITECTURE-K.md §12.2.6): the folders of criteria_dir read, checked and recorded in
+    local_criteria; no module is imported (only a static check). Never fails the run: None and a warning."""
+    if cfg is None:
+        return None
+    try:
+        from . import critlocal
+        return critlocal.sync(cfg)
+    except Exception as e:  # noqa: BLE001 - a bad folder or a refused criteria_dir must not stop the other jobs
+        log.warning("criteria sync failed: %s: %s", type(e).__name__, str(e)[:200])
+        return None
+
+
 def run(cfg, once: bool = False, kinds=KINDS, conn=None, handler=None) -> dict:
     """Run the pending jobs in order ({"done", "failed", "reset"}); `once`: one job at most. `kinds`: the kinds this
     run may take (the start of `collect` leaves region-build to cron). A failure is stored, never raised."""
+    synced = _sync_local(cfg)                  # criterion folders first: their criteria-eval jobs run below
     own = conn is None
     conn = conn or connect(dash_path(cfg))
     handler = handler or _handle
     out = {"done": 0, "failed": 0, "reset": reset_stuck(conn)}
+    if synced and any(synced[k] for k in ("new", "changed", "removed", "errors")):
+        out["synced"] = synced                 # only when the folders changed: the usual result stays the same
     try:
         while True:
             job = _next(conn, kinds)

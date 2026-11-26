@@ -403,19 +403,6 @@ E = { heating = 0.70, hot_water = 0.19 }
 F = { heating = 0.75, hot_water = 0.16 }
 G = { heating = 0.80, hot_water = 0.13 }
 
-[surface_eff]
-# Effective surface = stated surface corrected as the owners value it (appart/features/home.py).
-extra_wc_m2 = 1.5                     # each WC beyond the first is lost space
-entrance_factor = 0.5                 # an entrance hall counts half
-entrance_default_m2 = 3.0             # entrance present, size unknown
-needed_bedrooms = 2                   # 1 bedroom + 1 office; bedrooms beyond that are degraded surface
-extra_bedroom_factor = 0.5
-extra_bedroom_default_m2 = 10.0
-cellar_factor = 0.3                   # a cellar is extra surface, degraded
-cellar_default_m2 = 4.0
-loggia_factor = 0.4                   # added when outside the stated surface, else (1 - factor) is removed
-loggia_default_m2 = 0.0               # loggia of unknown size: no adjustment (set an area to count one)
-
 [recheck]
 # Cross-site re-check (appart/recheck.py): when a publication of a flat goes missing / is removed, the other
 # publications of the same flat are asked again. A listing is withdrawn only when it is withdrawn everywhere.

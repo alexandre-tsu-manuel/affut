@@ -1,21 +1,21 @@
-// The lean list (api/listings?v=3, v=2 answers still read, dash/adapter.py): nulls put back, first photos only (the others fetched at the first
+// The lean list (api/listings?v=4, v=2 answers still read, dash/adapter.py): nulls put back, first photos only (the others fetched at the first
 // use of a carousel), the second part of the listings merged in after the first paint, the minutes to the hubs on demand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.Element ??= class {};              // util.js extends the DOM at import; nothing here renders
 const { S, inflate, buildGroups, photoCount, fullOf, loadAll, refreshData, rescore, whenWhole, on, counts } = await import('../static/js/store.js');
-const { DEFAULTS, clone, score, layoutChecks } = await import('../static/js/scoring.js');
+const { DEFAULTS, clone, score } = await import('../static/js/scoring.js');
 const { buildTable } = await import('../static/js/compare.js');
 
 const SHAPE = { '': ['source', 'source_id', 'title', 'rent', 'rent_basis', 'rent_cc', 'rent_hc', 'surface', 'rooms', 'furnished', 'status', 'first_seen', 'last_seen', 'removed_at', 'dup_group', 'dup', 'photos', 'photo_count',
-  'photo_count_merged', 'thumbnail_url', 'detail_complete', 'outdoor', 'layout', 'summer', 'aesthetic', 'capped', 'cap', 'area', 'drive', 'paris', 'ai', 'code', 'total_cost_month', 'total_cost_complete', 'energy_cost_month'],
-  outdoor: ['kind', 'm2', 'cat_safe'], layout: ['living_m2', 'living_fits_sofa', 'living_reason', 'wc_separate'], summer: ['ac', 'ac_kind', 'top_floor', 'through', 'shutters'],
-  aesthetic: ['score', 'parquet', 'renovated_or_recent'], capped: ['kind', 'label', 'category'], area: ['safety', 'supermarket', 'pharmacy'], 'area.safety': ['violence', 'property'],
+  'photo_count_merged', 'thumbnail_url', 'detail_complete', 'outdoor', 'layout', 'summer', 'capped', 'cap', 'area', 'drive', 'paris', 'ai', 'code', 'total_cost_month', 'total_cost_complete', 'energy_cost_month'],
+  outdoor: ['kind', 'm2'], layout: ['living_m2', 'wc_separate'], summer: ['ac', 'ac_kind', 'top_floor', 'through', 'shutters'],
+  capped: ['kind', 'label', 'category'], area: ['safety', 'supermarket', 'pharmacy'], 'area.safety': ['violence', 'property'],
   'area.safety.violence': ['ratio', 'band', 'label', 'reliable'], drive: ['mid', 'lo', 'hi', 'estimate'], ai: ['summary'], dup: ['kind', 'primary', 'n'] };
 // one lean listing: what the server sends (no null, no `key`)
 const lean = (source, id, o = {}) => ({ source, source_id: id, status: 'active', rent: 1500, rent_basis: 'cc', rent_cc: 1500, surface: 70, rooms: 3, first_seen: '2026-11-10T08:00:00Z', last_seen: '2026-11-12T08:00:00Z',
-  photos: [], photo_count: 0, summer: {}, aesthetic: { score: 0.5 }, capped: { category: 'unknown' }, area: { safety: {} }, code: `c${source}${id}`, total_cost_complete: false, ...o });
+  photos: [], photo_count: 0, summer: {}, capped: { category: 'unknown' }, area: { safety: {} }, code: `c${source}${id}`, total_cost_complete: false, ...o });
 const DOOR = { complete: true, door: { offpeak: { min: 40, via: '10 min à pied, RER A Trappes' }, peak: { min: 42 } } };
 const HUBS = n => Object.fromEntries(Object.keys(DEFAULTS.paris.hubs).map(hub => [hub, { walk: { offpeak: { min: { mid: n, lo: n - 2, hi: n + 2 } }, peak: { min: { mid: n + 1, lo: n - 1, hi: n + 3 } } }, bike: { offpeak: null, peak: null } }]));
 
@@ -25,7 +25,7 @@ test('inflate: every key the page reads is back, null when the server left it ou
   assert.equal(l.key, 'bienici:b1');
   for (const k of SHAPE['']) assert.ok(k in l, k);
   assert.equal(l.title, null); assert.equal(l.detail_complete, null); assert.equal(l.dup_group, null); assert.equal(l.furnished, null); assert.equal(l.cap, null); assert.equal(l.layout, null);
-  assert.deepEqual(l.outdoor, { kind: 'balcon', m2: null, cat_safe: null });                                    // "looked at, nothing more known" stays an object
+  assert.deepEqual(l.outdoor, { kind: 'balcon', m2: null });                                    // "looked at, nothing more known" stays an object
   assert.deepEqual(l.summer, { ac: null, ac_kind: null, top_floor: null, through: null, shutters: null });
   assert.deepEqual(l.area, { safety: { violence: { ratio: 0.4, band: 1, label: null, reliable: null }, property: null }, supermarket: null, pharmacy: null });
   assert.deepEqual(l.paris.hubs, {}); assert.deepEqual(l.paris.stations, []); assert.equal(l.paris.door.offpeak.min, 40);      // the journey object is sent as it is
@@ -79,10 +79,10 @@ function server({ first, rest = null, tag = 't1', hubs = null, formulas = null, 
   const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
   globalThis.fetch = async (path, opts) => {
     calls.push(`${(opts && opts.method) || 'GET'} ${path}`);
-    if (path === 'api/listings?v=3') return json(state.listStatus, { db: { present: true, error: null }, sources: [], generated_at: '2026-11-17T10:00:00Z', count: state.first.length + (state.rest || []).length, v: 2, shape: SHAPE,
+    if (path === 'api/listings?v=4') return json(state.listStatus, { db: { present: true, error: null }, sources: [], generated_at: '2026-11-17T10:00:00Z', count: state.first.length + (state.rest || []).length, v: 2, shape: SHAPE,
       rest: state.rest ? { count: state.rest.length, tag: state.tag } : null, hubs: hubs ? 'lazy' : null, listings: clone(state.first) });
-    if (path.startsWith('api/listings?v=3&part=rest')) return path.endsWith(`tag=${state.tag}`) && state.restStatus === 200 ? json(200, { v: 2, part: 'rest', tag: state.tag, listings: clone(state.rest) }) : json(state.restStatus === 200 ? 409 : state.restStatus, { stale: true });
-    if (path === 'api/listings?v=3&part=hubs') return json(200, { v: 2, part: 'hubs', hubs });
+    if (path.startsWith('api/listings?v=4&part=rest')) return path.endsWith(`tag=${state.tag}`) && state.restStatus === 200 ? json(200, { v: 2, part: 'rest', tag: state.tag, listings: clone(state.rest) }) : json(state.restStatus === 200 ? 409 : state.restStatus, { stale: true });
+    if (path === 'api/listings?v=4&part=hubs') return json(200, { v: 2, part: 'hubs', hubs });
     if (path === 'api/settings') return json(200, { settings: null });
     if (path === 'api/state') return json(200, { states: {} });
     if (path === 'api/me') return json(200, ME);
@@ -95,7 +95,7 @@ function server({ first, rest = null, tag = 't1', hubs = null, formulas = null, 
 }
 const FIRST = () => [lean('bienici', 'b1', { paris: clone(DOOR) }), lean('inli', 'i1', { rent: 1400, rent_cc: 1400, paris: clone(DOOR) })];
 const REST = () => [lean('pap', 'p1', { status: 'removed', removed_at: '2026-11-15T08:00:00Z', paris: clone(DOOR) }), lean('seloger', 's1', { furnished: true, paris: clone(DOOR) }),
-  lean('seloger', 's2', { rent: 3000, rent_cc: 3000, dup_group: 'dup-9', paris: clone(DOOR) }), lean('pap', 'p2', { rent: 3100, rent_cc: 3100, dup_group: 'dup-9', paris: clone(DOOR) })];
+  lean('seloger', 's2', { rent: 3000, rent_cc: 3000, furnished: true, dup_group: 'dup-9', paris: clone(DOOR) }), lean('pap', 'p2', { rent: 3100, rent_cc: 3100, furnished: true, dup_group: 'dup-9', paris: clone(DOOR) })];
 
 test('second part: merged in after the first paint; counts, codes and groups then see every listing, the first groups are untouched', async () => {
   const srv = server({ first: FIRST(), rest: REST() });
@@ -115,7 +115,7 @@ test('second part: merged in after the first paint; counts, codes and groups the
   assert.equal(S.byCode.get('cpapp1').key, 'pap:p1'); assert.equal(S.byKey.get('seloger:s2'), dup);
   assert.deepEqual(counts(), { total: 5, cut: 2, removed: 1, discarded: 0, fresh: 0 });
   assert.equal(S.byKey.get('pap:p1').l.furnished, null);                                                          // inflated with the shape of the first part
-  assert.deepEqual(srv.calls.filter(c => c.includes('api/listings')), ['GET api/listings?v=3', 'GET api/listings?v=3&part=rest&tag=t1']);
+  assert.deepEqual(srv.calls.filter(c => c.includes('api/listings')), ['GET api/listings?v=4', 'GET api/listings?v=4&part=rest&tag=t1']);
   await whenWhole();                                // nothing pending: resolves at once
 });
 
@@ -125,7 +125,7 @@ test('a reload of the data reads both parts before swapping anything', async () 
   srv.state.first = [...FIRST(), lean('bienici', 'b7', { paris: clone(DOOR) })]; srv.state.tag = 't2'; srv.calls.length = 0;
   const r = await refreshData();
   assert.equal(S.listings.length, 7); assert.equal(S.pending, null); assert.deepEqual(r.added, ['bienici:b7']); assert.deepEqual(r.removed, []);
-  assert.deepEqual(srv.calls.filter(c => c.includes('api/listings')), ['GET api/listings?v=3', 'GET api/listings?v=3&part=rest&tag=t2']);
+  assert.deepEqual(srv.calls.filter(c => c.includes('api/listings')), ['GET api/listings?v=4', 'GET api/listings?v=4&part=rest&tag=t2']);
 });
 
 test('second part gone stale (the listings changed between the two answers): the page reloads everything, nothing is half there', async () => {
@@ -215,17 +215,14 @@ test('minutes to the hubs: asked only by a formula that weighs another hub than 
   assert.equal(Math.round(S.byKey.get('inli:i1').result.subs.paris.best.minutes), 52);
 });
 
-test('the living room is scored and compared from the list: its area travels in it, the reason of the former 4 m sofa is not read', () => {
-  const [slim] = inflate({ shape: SHAPE, listings: [lean('inli', 'i1', { layout: { living_m2: 29, living_fits_sofa: true, wc_separate: true }, paris: clone(DOOR) })] }).listings;      // as the lean list sends it
-  const full = { ...slim, layout: { ...slim.layout, living_reason: 'mur de 4,6 m sans ouverture' } };
-  const r = score(slim, DEFAULTS), liv = r.subs.layout.checks.find(c => c.key === 'living');
-  assert.equal(liv.note, 'séjour de 29 m²'); assert.equal(liv.state, 'partial'); assert.equal(r.subs.layout.checks.some(c => c.key === 'sofa'), false);
-  assert.equal(layoutChecks(full, DEFAULTS).find(c => c.key === 'living').note, 'séjour de 29 m²');
+test('the living room is compared from the list as a fact: its area travels in it, no note of the score reads it', () => {
+  const [slim] = inflate({ shape: SHAPE, listings: [lean('inli', 'i1', { layout: { living_m2: 29, wc_separate: true }, paris: clone(DOOR) })] }).listings;      // as the lean list sends it
+  const r = score(slim, DEFAULTS);
+  assert.equal(r.subs.layout, undefined); assert.equal(slim.layout.living_m2, 29);
   const env = { settings: DEFAULTS, now: new Date('2026-11-17T10:00:00Z') };
   const rows = fl => buildTable(fl, env).flatMap(g => g.rows);
   const flat = (l, whole) => ({ code: 'c1', l, r, o: null, full: whole, failed: false, g: { l, members: [l], result: r, status: 'active' }, base: { l: slim, members: [slim], result: r, status: 'active' } });
-  const other = flat({ ...slim, layout: { living_fits_sofa: false, living_reason: 'salon de 9 m²' } }, false);
+  const other = flat({ ...slim, layout: { wc_separate: false } }, false);
   const t = rows([flat(slim, false), other]);
-  assert.equal(t.some(x => x.id === 'lay_sofa'), false);
   const cells = t.find(x => x.id === 'lay_living').cells; assert.equal(cells[0].t, '29 m²'); assert.equal(cells[0].v, 29); assert.equal(cells[1].unknown, true);
 });

@@ -1,0 +1,27 @@
+# A judgement on the photos (a score 0..1), then a `consolidate` step that spreads the scores across the
+# listings evaluated, so that the best-kept interior of the stock gets 1 and the least-kept gets 0.
+schema = 1
+label = "Intérieur soigné"
+description = "Un intérieur propre et entretenu sur les photos, comparé aux autres annonces."
+group = "Logement"
+answer = "scale"
+polarity = "good"
+mode = "weight"
+weight = 3
+state = "off"
+
+[params]                # set your own
+spread = true           # false: keep the raw scores of the photos analyzer
+min_listings = 5        # spread only when at least this many listings have a known score
+
+[[ask]]
+id = "soin"
+analyzer = "photos"
+question = "L'intérieur visible sur les photos est propre, entretenu, sans travaux à prévoir."
+guidance = "Regarder murs, sols, menuiseries, salle de bains. Photos sans intérieur visible : inconnu."
+answer = "scale"
+select = "photos"
+max_photos = 4
+
+[value]
+module = "evaluate.py"

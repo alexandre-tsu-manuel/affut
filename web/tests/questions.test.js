@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS, CRITERIA, clone, score, subScores, hardCuts, mergeSettings, curveAt, BEDROOM_FACTOR, effective } from '../static/js/scoring.js';
+import { DEFAULTS, CRITERIA, clone, score, subScores, hardCuts, mergeSettings, curveAt, effective } from '../static/js/scoring.js';
 import * as Q from '../static/js/questions.js';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -12,10 +12,10 @@ const DESTS = { drive: { id: 'drive', label: 'Exemple-Ville', mode: 'drive', rol
   paris: { id: 'paris', label: 'le centre', mode: 'transit', role: 'score', mine: true, who: 'Alice' } };
 const C = { me: 'alice', dest: id => DESTS[id] || null };
 const C_ME = { me: 'bruno', dest: { ...DESTS, drive: { ...DESTS.drive, mine: true } } };
-const BASE = { rent: 1500, rent_basis: 'cc', surface: 75, summer: {}, capped: { kind: null }, cap: null, aesthetic: {}, area: {}, paris: null, drive: null };
+const BASE = { rent: 1500, rent_basis: 'cc', surface: 75, summer: {}, capped: { kind: null }, cap: null, area: {}, paris: null, drive: null };
 
 test('the pool: rows and items, stable ids the server accepts, every criterion but the cost covered, no amount of money asked', () => {
-  assert.equal(Q.ROWS.length, 17); assert.equal(Q.ITEMS.length, 29);
+  assert.equal(Q.ROWS.length, 9); assert.equal(Q.ITEMS.length, 16);
   assert.equal(new Set(Q.ITEM_IDS).size, Q.ITEMS.length); assert.equal(new Set(Q.ROWS.map(r => r.id)).size, Q.ROWS.length);
   for (const id of [...Q.ITEM_IDS, ...Q.ROWS.map(r => r.id)]) assert.match('iv_' + id, /^[a-z0-9_]{1,40}$/);
   for (const a of Q.ITEM_IDS) for (const b of Q.ITEM_IDS) assert.match(Q.pairKey(a, b), /^[a-z0-9_]{1,40}$/);
@@ -33,13 +33,12 @@ test('the pool: rows and items, stable ids the server accepts, every criterion b
   assert.equal(Q.CURVES.drive.comfortQ(C), "Jusqu'à combien de minutes de voiture vers Exemple-Ville ça ne dérange pas du tout Bruno ?");
   assert.equal(Q.rowOf('c_drive').desc(C, t), '10 min plutôt que 40, le matin en heure de pointe');        // two named situations, never "X de plus"
   // each item compares two situations that the scoring really tells apart
-  // (the cupboard is a small bonus on a bedroom that weighs little, 22/11/2026: under MIN_DELTA at the defaults, on purpose)
-  for (const i of Q.ITEMS) { const s = Q.situation(i); assert.ok((s.delta >= Q.MIN_DELTA || i.id === 'layout_cupboard') && s.b > s.a, `${i.id} ${s.delta}`); }
-  near(Q.situation(Q.itemOf('layout_cupboard')).delta, DEFAULTS.layout.bedroom * (1 - DEFAULTS.layout.no_cupboard));
+  for (const i of Q.ITEMS) { const s = Q.situation(i); assert.ok(s.delta >= Q.MIN_DELTA && s.b > s.a, `${i.id} ${s.delta}`); }
   // the default shares `f` are the differences of note of the default settings (up to the criterion's own scale)
-  // (the bedroom items count BEDROOM_FACTOR of their value in the layout: their f is before it)
-  const fOf = i => i.f * (i.row === 'p_bedroom' ? BEDROOM_FACTOR : 1);
-  for (const k of ['outdoor', 'parking', 'layout']) { const its = Q.ITEMS.filter(i => i.crit === k), r = its.map(i => Q.situation(i).delta / fOf(i)); for (const x of r) near(x, r[0], 1e-9); }
+  for (const k of ['outdoor', 'parking']) { const its = Q.ITEMS.filter(i => i.crit === k), r = its.map(i => Q.situation(i).delta / i.f); for (const x of r) near(x, r[0], 1e-9); }
+  // the rows of the first household's tastes are gone (docs/ARCHITECTURE-K.md §12.1 C): no row, no item, no crit outside the page's lines
+  for (const id of ['p_bedroom', 'layout_office', 'layout_living', 'layout_wc', 'layout_cupboard', 'p_summer', 'summer_dpe', 'outdoor_cats']) assert.ok(!Q.rowOf(id) && !Q.itemOf(id), id);
+  for (const i of Q.ITEMS) assert.ok(CRITERIA.some(c => c[0] === i.crit), i.id);
 });
 
 test('the scale: 7 marks, one mark up = twice the value, any position in between; the former euro answers land on a mark', () => {
@@ -55,13 +54,15 @@ test('the scale: 7 marks, one mark up = twice the value, any position in between
 });
 
 test('what a profile said: a row gives its importance to its items in the default proportions, an item rated alone keeps its own', () => {
-  const r = Q.resolve(iv({ p_outdoor: 300, outdoor_cats: 500, layout_wc: 0, c_drive: 425 }));
+  const r = Q.resolve(iv({ p_outdoor: 300, outdoor_garden: 500, capped: 0, c_drive: 425 }));
   assert.equal(r.items.outdoor.value, 4); assert.equal(r.items.outdoor.src, 'row');
-  near(r.items.outdoor_balcony.value, 4 * 0.5 / 0.7); assert.equal(r.items.outdoor_cats.value, 16); assert.equal(r.items.outdoor_cats.src, 'own');
-  assert.equal(r.items.layout_wc.value, 0); assert.equal(r.items.layout_wc.src, 'own'); near(r.items.c_drive.value, 2 ** 3.25);
+  near(r.items.outdoor_balcony.value, 4 * 0.5 / 0.7); assert.equal(r.items.outdoor_garden.value, 16); assert.equal(r.items.outdoor_garden.src, 'own');
+  assert.equal(r.items.capped.value, 0); assert.equal(r.items.capped.src, 'own'); near(r.items.c_drive.value, 2 ** 3.25);
   assert.equal(r.items.parking, undefined); assert.equal(r.any, true); assert.equal(Q.resolve({}).any, false); assert.equal(Q.resolve(null).any, false);
-  assert.deepEqual(Q.resolve(iv({ layout_wc: 600, p_parking: 580, c_drive: 500 })).must, ['p_parking', 'layout_wc']);
-  assert.equal(Q.rowOf('layout_living').must, undefined);                                     // "grand séjour" has no cut (the 4 m sofa had one)
+  assert.deepEqual(Q.resolve(iv({ p_safety: 600, p_parking: 580, c_drive: 500 })).must, ['p_parking', 'p_safety']);
+  // a saved answer of a removed row is ignored, never an error
+  const gone = Q.resolve(iv({ layout_wc: 600, p_summer: 300, outdoor_cats: 500, p_parking: 300 }));
+  assert.deepEqual(Object.keys(gone.rows), ['p_parking']); assert.deepEqual(gone.must, []); assert.equal(gone.items.outdoor_cats, undefined);
   // garbage is ignored
   assert.deepEqual(Q.resolve(ans({ iv_c_drive: 'x', iv_p_parking: 9999, iv_nothing: 300, pr_c_drive__parking: 9 })).items, {});
   assert.equal(Q.rowState(iv({ c_drive: 300 }), 'c_drive'), 'refine'); assert.equal(Q.rowState(iv({ c_drive: 300, sk_cv_drive: 1 }), 'c_drive'), 'skipped');
@@ -70,11 +71,11 @@ test('what a profile said: a row gives its importance to its items in the defaul
 });
 
 test('answers of the former page (euros) are taken over as the nearest importance, flagged until confirmed, never dropped', () => {
-  const old = ans({ parking: 50, drive_15_25: 150, safety: 'must', capped: 'skip', outdoor_cats: 200, aesthetic: 25, layout_wc: 0 });
+  const old = ans({ parking: 50, drive_15_25: 150, safety: 'must', capped: 'skip', outdoor_garden: 200, outdoor_cats: 200, layout_wc: 0 });
   const r = Q.resolve(old);
   assert.deepEqual(r.rows.p_parking, { pos: 300, src: 'old' }); assert.deepEqual(r.rows.c_drive, { pos: 400, src: 'old' }); assert.equal(r.rows.p_safety.pos, 600);
-  assert.equal(r.rows.capped, undefined); assert.equal(r.rows.aes_parquet.pos, 200); assert.equal(r.rows.aes_recent.pos, 200); assert.equal(r.rows.layout_wc.pos, 0);
-  assert.equal(r.items.outdoor_cats.value, 16); assert.equal(r.items.outdoor_cats.src, 'old'); assert.equal(r.items.parking.src, 'old'); assert.equal(r.items.parking_opt.src, 'old');
+  assert.equal(r.rows.capped, undefined); assert.equal(r.rows.layout_wc, undefined); assert.equal(r.items.outdoor_cats, undefined);       // the removed rows: ignored
+  assert.equal(r.items.outdoor_garden.value, 16); assert.equal(r.items.outdoor_garden.src, 'old'); assert.equal(r.items.parking.src, 'old'); assert.equal(r.items.parking_opt.src, 'old');
   assert.equal(Q.rowState(old, 'p_parking'), 'old'); assert.deepEqual(r.must, ['p_safety']);
   // they count in the formula as they are
   const d = Q.deriveOwn(old); assert.ok(d.answered.includes('parking') && d.answered.includes('drive') && !d.single);
@@ -87,14 +88,14 @@ test("the owner's case: only parking and the drive answered -> the two share the
   assert.deepEqual(d.answered.sort(), ['drive', 'parking']); assert.equal(d.single, false);
   near(d.weights.parking + d.weights.drive, DEFAULTS.weights.parking + DEFAULTS.weights.drive);
   for (const [k] of CRITERIA) if (k !== 'parking' && k !== 'drive') assert.equal(d.weights[k], DEFAULTS.weights[k], k);
-  assert.equal(d.weights.cost, 17); near(sum(d.weights), 100);
+  assert.equal(d.weights.cost, 10); near(sum(d.weights), 100);
   // in value: the drive (10 min rather than 40) is two marks above the parking space = 4 times; per full note the
   // difference of note each makes is accounted for
   const dDrive = Q.situation(Q.itemOf('c_drive')).delta;
   near(d.V.drive / d.V.parking, 4 / dDrive); near(d.weights.drive / d.weights.parking, 4 / dDrive, 0.35);        // weights in steps of 0.5
   // "50 EUR for parking" on the former page no longer crashes it: with the drive at 150 EUR it keeps a share of the same mass
   const o = Q.deriveOwn(ans({ parking: 50, drive_15_25: 150 }));
-  near(o.weights.parking + o.weights.drive, 23); near(o.V.drive / o.V.parking, 2 / dDrive); assert.equal(o.weights.cost, 17);
+  near(o.weights.parking + o.weights.drive, 20); near(o.V.drive / o.V.parking, 2 / dDrive); assert.equal(o.weights.cost, 10);
   // one criterion alone: nothing to share, nothing moves, and it is said
   const one = Q.deriveOwn(iv({ p_parking: 100 })); assert.equal(one.single, true); assert.deepEqual(one.weights, DEFAULTS.weights);
   const none = Q.deriveOwn({}); assert.equal(none.single, true); assert.deepEqual(none.settings, clone(DEFAULTS));
@@ -103,61 +104,59 @@ test("the owner's case: only parking and the drive answered -> the two share the
 test('uniform answers: the weights follow the difference of note each thing makes; the mass is kept; scaling every answer changes nothing', () => {
   const all = p => iv(Object.fromEntries(Q.ROWS.map(r => [r.id, p])));
   const d = Q.deriveOwn(all(300));
-  near(sum(d.weights), 100); assert.equal(d.weights.cost, 17); near(d.mass, 83); assert.equal(d.answered.length, 12);
-  near(sum(Object.fromEntries(d.answered.map(k => [k, d.weights[k]]))), 83);
+  near(sum(d.weights), 100); assert.equal(d.weights.cost, 10); near(d.mass, 90); assert.equal(d.answered.length, 9);
+  near(sum(Object.fromEntries(d.answered.map(k => [k, d.weights[k]]))), 90);
   // same importance everywhere: V = value / difference of note of the row's example
-  near(d.V.capped / d.V.parking, 1); near(d.V.drive / d.V.parking, 1 / Q.situation(Q.itemOf('c_drive')).delta); near(d.V.layout / d.V.parking, 3 + BEDROOM_FACTOR);                 // four layout rows add up, the bedroom at BEDROOM_FACTOR
+  near(d.V.capped / d.V.parking, 1); near(d.V.drive / d.V.parking, 1 / Q.situation(Q.itemOf('c_drive')).delta);
   for (const v of Object.values(d.weights)) near(v * 2, Math.round(v * 2));
   // (c) every answer one mark, or a quarter of a mark, higher: same formula
   assert.deepEqual(Q.deriveOwn(all(400)).weights, d.weights); assert.deepEqual(Q.deriveOwn(all(325)).settings, d.settings);
-  const mixed = { c_drive: 500, p_paris: 300, p_parking: 200, p_outdoor: 300, outdoor_cats: 400, layout_office: 400, p_safety: 250 };
+  const mixed = { c_drive: 500, p_paris: 300, p_parking: 200, p_outdoor: 300, outdoor_garden: 400, c_surface: 400, p_safety: 250 };
   const up = Object.fromEntries(Object.entries(mixed).map(([k, v]) => [k, v + 100]));
   assert.deepEqual(Q.deriveOwn(iv(up)).settings, Q.deriveOwn(iv(mixed)).settings);
   // "égal" everywhere but one: the others drop to 0 and the one takes the mass
-  const z = Q.deriveOwn(iv({ p_parking: 0, capped: 0, layout_wc: 300 })); assert.equal(z.weights.parking, 0); assert.equal(z.weights.capped, 0); assert.equal(z.weights.layout, 14);
+  const z = Q.deriveOwn(iv({ p_parking: 0, capped: 0, p_outdoor: 300 })); assert.equal(z.weights.parking, 0); assert.equal(z.weights.capped, 0); assert.equal(z.weights.outdoor, 30);
   // applying the formula then deriving again changes nothing more
   const again = Q.deriveOwn(iv(mixed), Q.deriveOwn(iv(mixed)).settings); assert.deepEqual(again.settings, Q.deriveOwn(iv(mixed)).settings);
 });
 
 test('the defining property: with the derived formula, weight x difference of note is proportional to what each thing is worth', () => {
-  const a = iv({ c_drive: 500, p_paris: 400, paris_walk: 200, c_surface: 400, p_parking: 300, parking_opt: 200, parking_near: 100, p_summer: 300, summer_dpe: 200, summer_through: 100,
-    p_outdoor: 300, outdoor_balcony: 200, outdoor_garden: 400, outdoor_cats: 500, p_bedroom: 300, layout_cupboard: 100, layout_office: 500, layout_living: 400, layout_wc: 200,
-    aes_parquet: 200, aes_recent: 300, aes_old: 100, capped: 100, p_supermarket: 300, supermarket_ette: 200, c_pharmacy: 100, p_safety: 400, safety_property: 300,
+  const a = iv({ c_drive: 500, p_paris: 400, paris_walk: 200, c_surface: 400, p_parking: 300, parking_opt: 200, parking_near: 100,
+    p_outdoor: 300, outdoor_balcony: 200, outdoor_garden: 400, capped: 100, p_supermarket: 300, supermarket_ette: 200, c_pharmacy: 100, p_safety: 400, safety_property: 300,
     tc_drive: 15, tg_drive: 35, tc_surface: 85, tg_surface: 60 });
   const d = Q.deriveOwn(a), vals = d.own.values, s = clone(d.settings);
-  assert.equal(d.answered.length, 12);
+  assert.equal(d.answered.length, 9);
   for (const k of d.answered) s.weights[k] = d.V[k];                                 // unrounded
-  const ratios = Q.ITEMS.filter(i => i.id !== 'summer_top').map(i => [i.id, s.weights[i.crit] * Q.situation(i, s).delta / vals[i.id]]);
-  for (const [id, r] of ratios) near(r, ratios[0][1] * (Q.itemOf(id).row === 'p_bedroom' ? BEDROOM_FACTOR : 1), 2e-3 * ratios[0][1] + 1e-9, id);      // the bedroom: on purpose, a third
+  const ratios = Q.ITEMS.map(i => [i.id, s.weights[i.crit] * Q.situation(i, s).delta / vals[i.id]]);
+  for (const [id, r] of ratios) near(r, ratios[0][1], 2e-3 * ratios[0][1] + 1e-9, id);
   // so a listing with the thing rated higher wins against one with the thing rated lower, everything else equal
   const at = patch => score({ ...BASE, ...(typeof patch === 'function' ? patch(d.settings) : patch) }, d.settings).score;
-  assert.ok(at(Q.itemOf('outdoor_cats').b) - at(Q.itemOf('outdoor_cats').a) > at(Q.itemOf('outdoor_balcony').b) - at(Q.itemOf('outdoor_balcony').a));
-  // the shapes the answers imply: levels of the exterior, shares of the layout, parking levels, the walk to the station
-  assert.equal(d.settings.outdoor.cat_safe, 1); near(d.settings.outdoor.balcony, 2 / 16, 1e-4); near(d.settings.outdoor.terrace, 4 / 16, 1e-4);
-  near(d.settings.layout.office + d.settings.layout.bedroom + d.settings.layout.living + d.settings.layout.wc, 1, 1e-3); near(d.settings.layout.office, 16 / (26 + 4 * BEDROOM_FACTOR), 1e-4);
+  assert.ok(at(Q.itemOf('outdoor_garden').b) - at(Q.itemOf('outdoor_garden').a) > at(Q.itemOf('outdoor_balcony').b) - at(Q.itemOf('outdoor_balcony').a));
+  // the shapes the answers imply: levels of the exterior, parking levels, the walk to the station
+  assert.equal(d.settings.outdoor.garden, 1); near(d.settings.outdoor.balcony, 2 / 8, 1e-4); near(d.settings.outdoor.terrace, 4 / 8, 1e-4);
   near(d.settings.parking.optional, 0.5, 1e-4); near(d.settings.parking.nearby, 0.25, 1e-4); near(d.settings.paris.bike_factor, 0.75, 1e-4); near(d.settings.safety.w_violence, 8 / 12, 1e-4);
-  near(d.settings.aesthetic.parquet + d.settings.aesthetic.recent, 0.5, 1e-3); assert.ok(d.settings.aesthetic.old < 0);
   // a row alone says nothing about the shape: the notes stay as they are
-  const plain = Q.deriveOwn(iv({ p_outdoor: 300, p_parking: 300, p_summer: 300, p_safety: 300, p_paris: 300 })).settings;
-  for (const k of ['outdoor', 'parking', 'summer', 'safety', 'paris']) assert.deepEqual(plain[k], DEFAULTS[k], k);
+  const plain = Q.deriveOwn(iv({ p_outdoor: 300, p_parking: 300, p_safety: 300, p_paris: 300 })).settings;
+  for (const k of ['outdoor', 'parking', 'safety', 'paris']) assert.deepEqual(plain[k], DEFAULTS[k], k);
+  for (const k of ['layout', 'summer']) assert.equal(d.settings[k], undefined, k);
 });
 
 test('comparisons: fitted with the importances; consistent ones give the order, contradictory ones are flagged and degrade gently', () => {
-  const base = { p_parking: 300, layout_office: 300, capped: 300 };
+  const base = { p_parking: 300, p_outdoor: 300, capped: 300 };
   const same = Q.fit(Q.resolve(iv(base))); assert.equal(same.values.parking, 4); assert.deepEqual(same.contradictions, []); assert.equal(same.pairs, 0);
-  // office > parking > capped
-  const f = Q.fit(Q.resolve(iv({ ...base, [Q.pairKey('layout_office', 'parking')]: 5, [Q.pairKey('parking', 'capped')]: 1 })));
-  assert.ok(f.values.layout_office > f.values.parking && f.values.parking > f.values.capped, JSON.stringify(f.values)); assert.deepEqual(f.contradictions, []);
-  assert.ok(f.values.layout_office / f.values.parking > 1.5 && f.values.layout_office / f.values.parking < 3);       // pulled toward "3 times", held by the equal marks
+  // outdoor > parking > capped (the items in the order of the pool: parking, outdoor, capped)
+  const f = Q.fit(Q.resolve(iv({ ...base, [Q.pairKey('outdoor', 'parking')]: 5, [Q.pairKey('parking', 'capped')]: 1 })));
+  assert.ok(f.values.outdoor > f.values.parking && f.values.parking > f.values.capped, JSON.stringify(f.values)); assert.deepEqual(f.contradictions, []);
+  assert.ok(f.values.outdoor / f.values.parking > 1.5 && f.values.outdoor / f.values.parking < 3);       // pulled toward "3 times", held by the equal marks
   // "a little" moves less than "much"; "same" pulls two different marks together
-  const little = Q.fit(Q.resolve(iv({ ...base, [Q.pairKey('layout_office', 'parking')]: 4 })));
-  assert.ok(little.values.layout_office / little.values.parking < f.values.layout_office / f.values.parking && little.values.layout_office > little.values.parking);
-  const eq = Q.fit(Q.resolve(iv({ p_parking: 300, layout_office: 500, [Q.pairKey('parking', 'layout_office')]: 3 }))); assert.ok(eq.values.layout_office / eq.values.parking < 4 && eq.values.layout_office > eq.values.parking);
+  const little = Q.fit(Q.resolve(iv({ ...base, [Q.pairKey('outdoor', 'parking')]: 4 })));
+  assert.ok(little.values.outdoor / little.values.parking < f.values.outdoor / f.values.parking && little.values.outdoor > little.values.parking);
+  const eq = Q.fit(Q.resolve(iv({ p_parking: 300, p_outdoor: 500, [Q.pairKey('parking', 'outdoor')]: 3 }))); assert.ok(eq.values.outdoor / eq.values.parking < 4 && eq.values.outdoor > eq.values.parking);
   // a cycle: A > B > C > A, all "much"
-  const cyc = Q.fit(Q.resolve(iv({ ...base, [Q.pairKey('parking', 'layout_office')]: 1, [Q.pairKey('layout_office', 'capped')]: 1, [Q.pairKey('parking', 'capped')]: 5 })));
-  assert.equal(cyc.contradictions.length, 3); for (const v of [cyc.values.parking, cyc.values.layout_office, cyc.values.capped]) near(v, 4, 1e-6);
+  const cyc = Q.fit(Q.resolve(iv({ ...base, [Q.pairKey('parking', 'outdoor')]: 1, [Q.pairKey('outdoor', 'capped')]: 1, [Q.pairKey('parking', 'capped')]: 5 })));
+  assert.equal(cyc.contradictions.length, 3); for (const v of [cyc.values.parking, cyc.values.outdoor, cyc.values.capped]) near(v, 4, 1e-6);
   // a comparison with something rated "égal", or not rated, is left out
-  const z = Q.fit(Q.resolve(iv({ p_parking: 0, capped: 300, [Q.pairKey('parking', 'capped')]: 1, [Q.pairKey('capped', 'layout_wc')]: 1 }))); assert.equal(z.values.parking, 0); assert.equal(z.values.capped, 4);
+  const z = Q.fit(Q.resolve(iv({ p_parking: 0, capped: 300, [Q.pairKey('parking', 'capped')]: 1, [Q.pairKey('capped', 'c_supermarket')]: 1 }))); assert.equal(z.values.parking, 0); assert.equal(z.values.capped, 4);
   // a comparison inside a criterion reshapes its note
   const d = Q.deriveOwn(iv({ p_outdoor: 300, p_parking: 300, [Q.pairKey('outdoor_balcony', 'outdoor_garden')]: 5 }));
   assert.ok(d.shaped.includes('outdoor')); assert.ok(d.settings.outdoor.balcony / d.settings.outdoor.garden < 0.5 / 0.8);
@@ -165,14 +164,14 @@ test('comparisons: fitted with the importances; consistent ones give the order, 
 });
 
 test('one profile, one formula: only the proportions of ITS answers count; nothing of another profile ever enters', () => {
-  const low = { c_drive: 300, p_parking: 200, layout_office: 100 }, high = Object.fromEntries(Object.entries(low).map(([k, v]) => [k, v + 300]));
+  const low = { c_drive: 300, p_parking: 200, c_surface: 100 }, high = Object.fromEntries(Object.entries(low).map(([k, v]) => [k, v + 300]));
   // rating everything three marks higher with the same proportions gives the same formula
   assert.deepEqual(Q.deriveOwn(iv(high)).settings, Q.deriveOwn(iv(low)).settings);
   const c = Q.valuesOf(iv(low)); near(c.values.parking / c.values.c_drive, 0.5); near(sum(c.values), 1); assert.equal(c.any, true); assert.equal(Q.valuesOf({}).any, false); assert.equal(Q.valuesOf(null).any, false);
   // opposite views give opposite formulas, each from its own answers: no middle ground is ever computed
   const A = iv({ c_drive: 500, p_parking: 100 }), B = iv({ c_drive: 100, p_parking: 500 });
   const wa = Q.deriveOwn(A).weights, wb = Q.deriveOwn(B).weights;
-  assert.ok(wa.drive > wa.parking && wb.parking > wb.drive); near(wa.parking + wa.drive, 23); near(wb.parking + wb.drive, 23); near(wa.drive, wb.parking);
+  assert.ok(wa.drive > wa.parking && wb.parking > wb.drive); near(wa.parking + wa.drive, 20); near(wb.parking + wb.drive, 20); near(wa.drive, wb.parking, 1);
   // the blending entry points are gone
   for (const name of ['combine', 'deriveShared', 'disagreements']) assert.equal(Q[name], undefined, name);
   // thresholds: the profile's own, as given (no mean with anybody's)
@@ -183,7 +182,7 @@ test('one profile, one formula: only the proportions of ITS answers count; nothi
 
 test('leaving the shared formula: each profile starts from a copy, then gets ITS answers alone; no answers, no change', () => {
   // the shared formula as it was: weights and a curve nobody would get alone
-  const shared = clone(DEFAULTS); shared.weights.parking = 9; shared.weights.drive = 14; shared.drive.curve = Q.curvePoints(15, 35); shared.cuts.office.on = true; shared.likes.cellar = 2;
+  const shared = clone(DEFAULTS); shared.weights.parking = 9; shared.weights.drive = 14; shared.drive.curve = Q.curvePoints(15, 35); shared.cuts.parking.on = true; shared.likes.cellar = 2;
   const bruno = iv({ c_drive: 500, p_parking: 100, tc_drive: 10, tg_drive: 30 }), alice = iv({ c_drive: 100, p_parking: 500 });
   const mc = Q.migrateFormula(shared, bruno), mt = Q.migrateFormula(shared, alice), none = Q.migrateFormula(shared, {});
   // no answers: the copy, untouched (same object content), nothing to announce
@@ -205,22 +204,23 @@ test('leaving the shared formula: each profile starts from a copy, then gets ITS
 });
 
 test('a weight set by hand is left out of the sharing; setting one weight or one family keeps the total at 100', () => {
-  const a = { p2: iv({ c_drive: 500, p_parking: 300, layout_office: 400 }) };
+  const a = { p2: iv({ c_drive: 500, p_parking: 300, c_surface: 400 }) };
   const free = Q.deriveOwn(a.p2), held = Q.deriveOwn({ ...a.p2, mw_parking: { value: 1, at: 'b' } });
   assert.deepEqual(Q.manualMarks({ ...a.p2, mw_parking: { value: 1, at: 'b' } }), ['parking']);
-  assert.equal(held.weights.parking, 6); assert.ok(!held.answered.includes('parking')); near(held.weights.drive + held.weights.layout, 23); near(free.weights.drive + free.weights.layout + free.weights.parking, 29);
-  near(held.weights.drive / held.weights.layout, free.V.drive / free.V.layout, 0.2);
+  assert.equal(held.weights.parking, 10); assert.ok(!held.answered.includes('parking')); near(held.weights.drive + held.weights.surface, 20); near(free.weights.drive + free.weights.surface + free.weights.parking, 30);
+  near(held.weights.drive / held.weights.surface, free.V.drive / free.V.surface, 0.2);
   // the marks are the profile's own; "skip" removes one
   assert.deepEqual(Q.manualMarks({ mw_parking: { value: 'skip', at: 'c' } }), []); assert.deepEqual(Q.manualMarks(null), []);
   assert.deepEqual(Q.manualMarks({ mw_drive: { value: 1, at: 'a' }, mw_parking: { value: 1, at: 'b' } }), ['drive', 'parking']);
-  const w = Q.setWeight(DEFAULTS.weights, 'parking', 10); assert.equal(w.parking, 10); near(sum(w), 100); near(w.drive / w.paris, 17 / 18, 0.05); assert.ok(w.cost < 17);
+  const W = { ...DEFAULTS.weights, drive: 17, paris: 18, safety: 7 };
+  const w = Q.setWeight(W, 'parking', 20); assert.equal(w.parking, 20); near(sum(w), 100); near(w.drive / w.paris, 17 / 18, 0.05); assert.ok(w.cost < 10);
   near(sum(Q.setWeight({ ...DEFAULTS.weights, cost: 34 }, 'drive', 0)), 100); assert.equal(Q.setWeight(DEFAULTS.weights, 'cost', 100).drive, 0);
   // families: the cost against everything else; inside a family the proportions stay
-  assert.deepEqual(Q.familyShares(DEFAULTS.weights), { Trajets: 35, Logement: 35, 'Coût': 17, Quartier: 13 });
-  const f = Q.shareFamilies(DEFAULTS.weights, 'Coût', 40); assert.equal(f.cost, 40); near(sum(f), 100); near(f.drive / f.paris, 17 / 18, 0.06); near(f.safety / f.drive, 7 / 17, 0.06);
-  const fs = Q.familyShares(f); near(fs.Trajets / fs.Logement, 1, 0.05); near(sum(fs), 100);
+  assert.deepEqual(Q.familyShares(DEFAULTS.weights), { Trajets: 20, Logement: 40, 'Coût': 10, Quartier: 30 });
+  const f = Q.shareFamilies(W, 'Coût', 40); assert.equal(f.cost, 40); near(sum(f), 100); near(f.drive / f.paris, 17 / 18, 0.06); near(f.safety / f.drive, 7 / 17, 0.06);
+  const fs = Q.familyShares(f), f0 = Q.familyShares(W); near(fs.Trajets / fs.Logement, f0.Trajets / f0.Logement, 0.05); near(sum(fs), 100);
   const g = Q.shareFamilies(DEFAULTS.weights, 'Quartier', 0); assert.equal(g.safety + g.supermarket + g.pharmacy, 0); near(sum(g), 100); near(g.cost / g.drive, 1, 0.05);
-  near(sum(Q.shareFamilies(g, 'Quartier', 20)), 100); near(Q.familyShares(Q.shareFamilies(g, 'Quartier', 20)).Quartier, 20);
+  near(sum(Q.shareFamilies(g, 'Quartier', 20)), 100); near(Q.familyShares(Q.shareFamilies(g, 'Quartier', 20)).Quartier, 20, 0.51);      // weights in steps of 0.5
 });
 
 test('curves: full note at the comfort threshold, zero at the bother one, the loss growing faster and faster in between', () => {
@@ -241,10 +241,10 @@ test('curves: full note at the comfort threshold, zero at the bother one, the lo
   const d = Q.deriveOwn(iv({ tc_drive: 15, tg_drive: 35, tc_surface: 85, tg_surface: 60, cp_surface_1: 20, cp_surface_2: 50, cp_surface_3: 80 }));
   assert.deepEqual(d.settings.drive.curve, [[15, 1], [20, 0.9375], [25, 0.75], [30, 0.4375], [35, 0]]); assert.deepEqual(d.settings.surface.curve.map(x => x[1]), [0, 0.2, 0.5, 0.8, 1]);
   assert.deepEqual(d.weights, DEFAULTS.weights);                     // a curve alone moves no weight
-  assert.equal(subScores({ ...BASE, drive: { mid: 25 } }, d.settings).drive.sub, 0.75); assert.equal(subScores({ ...BASE, surface_eff: 72.5 }, d.settings).surface.sub, 0.5);
+  assert.equal(subScores({ ...BASE, drive: { mid: 25 } }, d.settings).drive.sub, 0.75); assert.equal(subScores({ ...BASE, surface: 72.5 }, d.settings).surface.sub, 0.5);
   assert.deepEqual(Q.thresholds('drive', d.settings), { comfort: 15, bother: 35 }); assert.deepEqual(Q.thresholds('surface', d.settings), { comfort: 85, bother: 60 });
   // before any answer the thresholds shown are those of the settings, and nothing changes
-  assert.deepEqual(Q.thresholds('drive'), { comfort: 10, bother: 40 }); assert.deepEqual(Q.thresholds('paris'), { comfort: 25, bother: 60 }); assert.deepEqual(Q.thresholds('surface'), { comfort: 80, bother: 62 });
+  assert.deepEqual(Q.thresholds('drive'), { comfort: 10, bother: 40 }); assert.deepEqual(Q.thresholds('paris'), { comfort: 25, bother: 60 }); assert.deepEqual(Q.thresholds('surface'), { comfort: 80, bother: 40 });
   for (const k of Object.keys(Q.CURVES)) { const t = Q.thresholds(k), c = Q.CURVES[k]; assert.ok(c.comfort.length >= 4 && c.bother.length >= 4, k); assert.ok(t.comfort !== t.bother && !/€/.test(c.comfortQ(C) + c.botherQ(C))); }
   const untouched = Q.deriveOwn(iv({ c_drive: 300, p_parking: 300, sk_cv_drive: 1 })).settings;
   for (const k of Object.keys(Q.CURVES)) assert.deepEqual(untouched[k], DEFAULTS[k], k);
@@ -252,9 +252,9 @@ test('curves: full note at the comfort threshold, zero at the bother one, the lo
 
 test('scoring: the optional curve is additive; without it, or with a malformed one, the usual parameters give today\'s notes', () => {
   for (const k of Object.keys(Q.CURVES)) assert.equal(DEFAULTS[k].curve, null, k);
-  const l = { ...BASE, drive: { mid: 22 }, surface_eff: 71, area: { supermarket: { walk_min: 9, kind: 'supermarket' }, pharmacy: { walk_min: 12 } }, ...Q.itemOf('c_paris').a(DEFAULTS) };
+  const l = { ...BASE, drive: { mid: 22 }, surface: 60, area: { supermarket: { walk_min: 9, kind: 'supermarket' }, pharmacy: { walk_min: 12 } }, ...Q.itemOf('c_paris').a(DEFAULTS) };
   const today = subScores(l, DEFAULTS);
-  near(today.drive.sub, (10 / 22) ** 2); near(today.surface.sub, 9 / 18); near(today.supermarket.sub, 11 / 15); near(today.pharmacy.sub, 8 / 15); near(today.paris.sub, 0);
+  near(today.drive.sub, (10 / 22) ** 2); near(today.surface.sub, 20 / 40); near(today.supermarket.sub, 11 / 15); near(today.pharmacy.sub, 8 / 15); near(today.paris.sub, 0);
   for (const bad of [[], [[10, 1]], [[10, 1], [10, 0]], [[20, 1], [10, 0]], [[10, 2], [20, 0]], [[10, 'a'], [20, 0]], 'x', { 0: 1 }]) {
     const s = clone(DEFAULTS); for (const k of Object.keys(Q.CURVES)) s[k].curve = bad;
     assert.equal(curveAt(bad, 15), null); assert.equal(score(l, s).score, score(l, DEFAULTS).score);
@@ -271,7 +271,7 @@ test('scoring: the optional curve is additive; without it, or with a malformed o
 });
 
 test('what to ask next: the most useful first, never a pair already answered, types varied, passed questions kept for later', () => {
-  const a = { c_drive: 500, p_paris: 400, p_parking: 300, p_outdoor: 300, layout_office: 300, layout_living: 300, capped: 100, c_pharmacy: 0 };
+  const a = { c_drive: 500, p_paris: 400, p_parking: 300, p_outdoor: 300, p_safety: 300, capped: 100, c_pharmacy: 0 };
   const q = Q.nextQuestions(iv(a));
   assert.equal(q.length, 8); assert.equal(new Set(q.map(x => x.key)).size, 8);
   assert.deepEqual(q[0], { type: 'curve', crit: 'drive', key: 'sk_cv_drive', score: 1.5 });
@@ -288,7 +288,7 @@ test('what to ask next: the most useful first, never a pair already answered, ty
   assert.deepEqual(Q.nextQuestions(iv(done), { skipped: true }).map(x => x.key).sort(), ['sk_cv_paris', q.filter(x => x.type === 'pair')[1].key].sort());
   assert.deepEqual(Q.resolve(iv(done)).skipped.sort(), ['sk_cv_paris', q.filter(x => x.type === 'pair')[1].key].sort());
   // what the listings differ on comes first; a row's own questions; nothing to ask before anything is rated
-  const sp = Q.nextQuestions(iv({ p_parking: 300, capped: 300, layout_office: 300, layout_wc: 300 }), { spread: { parking: 3, capped: 3, layout: 0.1 }, n: 1 });
+  const sp = Q.nextQuestions(iv({ p_parking: 300, capped: 300, c_surface: 300, c_pharmacy: 300 }), { spread: { parking: 3, capped: 3, surface: 0.1, pharmacy: 0.1 }, n: 1 });
   assert.deepEqual([sp[0].a, sp[0].b], ['parking', 'capped']);
   assert.ok(Q.nextQuestions(iv(a), { row: 'p_outdoor', n: 4 }).every(x => x.type === 'pair' && [x.a, x.b].some(id => Q.itemOf(id).row === 'p_outdoor')));
   assert.deepEqual(Q.nextQuestions({}), []);
@@ -309,22 +309,22 @@ test('the frieze: a position is a value; chips that would overlap go to another 
 });
 
 test('"indispensable" proposes a hard filter, never applies it; plain words; the euro read-out is information only', () => {
-  const by = { p1: iv({ p_parking: 600, p_safety: 600, c_drive: 400 }), p2: iv({ p_parking: 300, c_drive: 600, layout_wc: 600 }) };
-  assert.deepEqual(Q.mustSuggestions(by.p2, DEFAULTS).map(x => [x.q.id, x.active]), [['c_drive', false], ['layout_wc', false]]);          // his own "indispensable" rows only
+  const by = { p1: iv({ p_parking: 600, p_safety: 600, c_drive: 400 }), p2: iv({ p_parking: 300, c_drive: 600, c_surface: 600 }) };
+  assert.deepEqual(Q.mustSuggestions(by.p2, DEFAULTS).map(x => [x.q.id, x.active]), [['c_drive', false], ['c_surface', false]]);          // his own "indispensable" rows only
   assert.deepEqual(Q.mustSuggestions(by.p1, DEFAULTS).map(x => [x.q.id, x.active]), [['p_parking', false]]);   // hers; safety has no filter
   const s1 = Q.applyMust(Q.rowOf('p_parking'), DEFAULTS); assert.equal(s1.cuts.parking.on, true); assert.equal(DEFAULTS.cuts.parking.on, false);
-  assert.equal(hardCuts({ parking: 'no', summer: {}, capped: {}, aesthetic: {} }, s1).cuts.length, 1);
-  const s2 = Q.applyMust(Q.rowOf('c_drive'), s1); assert.equal(s2.cuts.drive.max, 30); assert.deepEqual(Q.mustSuggestions(by.p2, s2).map(x => x.active), [true, false]); assert.deepEqual(Q.mustSuggestions(by.p1, s2).map(x => x.active), [true]);
+  assert.equal(hardCuts({ parking: 'no', summer: {}, capped: {} }, s1).cuts.length, 1);
+  const s2 = Q.applyMust(Q.rowOf('c_drive'), s1); assert.equal(s2.cuts.drive.max, 40); assert.deepEqual(Q.mustSuggestions(by.p2, s2).map(x => x.active), [true, false]); assert.deepEqual(Q.mustSuggestions(by.p1, s2).map(x => x.active), [true]);
   for (const r of Q.ROWS.filter(x => x.must)) { const s = Q.applyMust(r, DEFAULTS); assert.ok(r.must.active(s) && !r.must.active(DEFAULTS) && r.must.text.startsWith('Exclure'), r.id); }
   assert.deepEqual(Q.mustSuggestions(iv({ p_parking: 500 })), []);
-  const say = Q.sayings(Q.resolve(iv({ c_drive: 500, layout_office: 500, p_parking: 300, capped: 0, p_outdoor: 300, outdoor_cats: 500, outdoor_balcony: 200 })), C);
-  assert.deepEqual(say.map(s => s.text), ['Très important pour toi : le trajet en voiture de Bruno vers Exemple-Ville, une vraie pièce bureau.', 'Ça compte pour toi : une place de parking, un extérieur.', "Ça m'est égal : un loyer plafonné.",
-    "Un jardin clos en rez-de-chaussée, sûr pour un animal compte environ 8 fois plus qu'un balcon."]);
-  assert.deepEqual(say[0].rows, ['c_drive', 'layout_office']); assert.equal(say[3].detail, true); assert.ok(!say.some(s => /€/.test(s.text)));
+  const say = Q.sayings(Q.resolve(iv({ c_drive: 500, c_surface: 500, p_parking: 300, capped: 0, p_outdoor: 300, outdoor_garden: 500, outdoor_balcony: 200 })), C);
+  assert.deepEqual(say.map(s => s.text), ['Très important pour toi : le trajet en voiture de Bruno vers Exemple-Ville, de la place.', 'Ça compte pour toi : une place de parking, un extérieur.', "Ça m'est égal : un loyer plafonné.",
+    "Un jardin privatif compte environ 8 fois plus qu'un balcon."]);
+  assert.deepEqual(say[0].rows, ['c_drive', 'c_surface']); assert.equal(say[3].detail, true); assert.ok(!say.some(s => /€/.test(s.text)));
   assert.deepEqual(Q.sayings(Q.resolve({}), C), []);
-  // with the default weights a parking space "is worth" (6 / 17) x 1 100 EUR: a reading of the formula, never an input
-  near(Q.euroEquivalent('parking'), 6 / 17 * 1100); near(Q.euroEquivalent('outdoor_balcony'), 3 / 17 * 0.5 * 1100);
-  const s = clone(DEFAULTS); s.weights = Q.shareFamilies(s.weights, 'Coût', 40); assert.ok(Q.euroEquivalent('parking', s) < 150);     // the lever is the weight of the cost
+  // with the default weights a parking space "is worth" (10 / 10) x 1 000 EUR: a reading of the formula, never an input
+  near(Q.euroEquivalent('parking'), 10 / 10 * 1000); near(Q.euroEquivalent('outdoor_balcony'), 10 / 10 * 0.5 * 1000);
+  const s = clone(DEFAULTS); s.weights = Q.shareFamilies(s.weights, 'Coût', 40); assert.ok(Q.euroEquivalent('parking', s) < Q.euroEquivalent('parking') / 4);     // the lever is the weight of the cost
   s.weights.cost = 0; assert.equal(Q.euroEquivalent('parking', s), null);
 });
 
@@ -341,17 +341,14 @@ test('rounding to a total and top-10 changes', () => {
 import { featuresOf, LIKES } from '../static/js/scoring.js';
 
 test('scoring: a disliked feature takes points off a listing that has it, a liked one adds some, neutral or unknown changes nothing', () => {
-  assert.deepEqual(DEFAULTS.likes, { ground_floor: 0, top_floor: 0, high_floor: 0, cellar: 0, tiles: 0 }); assert.equal(DEFAULTS.cost.curve, null);
+  assert.deepEqual(DEFAULTS.likes, { ground_floor: 0, top_floor: 0, high_floor: 0, cellar: 0 }); assert.equal(DEFAULTS.cost.curve, null);
   const l = { ...BASE, parking: 'yes', floor: 0, cellar: true, summer: { top_floor: false } };
-  assert.deepEqual(featuresOf(l), { tiles: null, ground_floor: true, top_floor: false, high_floor: false, cellar: true });
+  assert.deepEqual(featuresOf(l), { ground_floor: true, top_floor: false, high_floor: false, cellar: true });
   assert.deepEqual(featuresOf({ ...l, floor: 0, outdoor: { kind: 'jardin' } }).ground_floor, false);              // a ground floor with a garden is another thing
-  assert.deepEqual(featuresOf(BASE), { tiles: null, ground_floor: null, top_floor: null, high_floor: null, cellar: null });
-  // tiles in the living areas: from the floor of the sheet; a wood-look floor is not tiles; unknown stays unknown
-  assert.equal(featuresOf({ ...BASE, aesthetic: { floor: 'carrelage', parquet: 'no' } }).tiles, true); assert.equal(featuresOf({ ...BASE, aesthetic: { floor: 'stratifie', parquet: 'yes' } }).tiles, false);
-  assert.equal(featuresOf({ ...BASE, aesthetic: { parquet: 'yes' } }).tiles, false); assert.equal(featuresOf({ ...BASE, aesthetic: { parquet: 'no' } }).tiles, null);
-  { const st = clone(DEFAULTS); st.likes.tiles = -5; const tl = { ...l, aesthetic: { floor: 'carrelage', parquet: 'no' } };
-    near(score(tl, st).score, score(tl, DEFAULTS).score - 5); near(score({ ...l, aesthetic: { floor: 'parquet', parquet: 'yes' } }, st).score, score({ ...l, aesthetic: { floor: 'parquet', parquet: 'yes' } }, DEFAULTS).score);
-    assert.deepEqual(score(tl, st).likes.map(x => x.label), ['carrelage dans les pièces de vie']); } assert.equal(featuresOf({ ...BASE, floor: 5 }).high_floor, true);
+  assert.deepEqual(featuresOf(BASE), { ground_floor: null, top_floor: null, high_floor: null, cellar: null });
+  assert.equal(featuresOf({ ...BASE, floor: 5 }).high_floor, true);
+  // a like of an older formula (the floor material) is not read
+  { const st = mergeSettings({ likes: { tiles: -5, cellar: 0 } }); assert.equal(st.likes.tiles, undefined); assert.equal(score(l, st).score, score(l, DEFAULTS).score); }
   const base = score(l, DEFAULTS); assert.equal(base.score, base.base); assert.deepEqual(base.likes, []);       // all zeros: today's note
   const s = clone(DEFAULTS); s.likes.ground_floor = -6; s.likes.cellar = 2; s.likes.top_floor = -10;
   const r = score(l, s); near(r.score, base.score - 4); near(r.base, base.score); assert.deepEqual(r.likes.map(x => [x.key, x.points]), [['ground_floor', -6], ['cellar', 2]]);
@@ -366,7 +363,7 @@ test('scoring: a disliked feature takes points off a listing that has it, a like
   const old = mergeSettings({ version: 4, weights: DEFAULTS.weights, cuts: { rent: { on: true, max: 1900 } } }); assert.deepEqual(old.likes, DEFAULTS.likes); assert.equal(old.cuts.top_floor.on, false);
   assert.equal(mergeSettings(JSON.parse(JSON.stringify(s))).likes.cellar, 2);
   // the cost follows its curve when it has one
-  const k = clone(DEFAULTS); k.cost.curve = [[1400, 1], [1700, 0.75], [2000, 0]]; near(subScores({ ...BASE, rent: 1700 }, k).cost.sub, 0.75); near(subScores({ ...BASE, rent: 1700 }, DEFAULTS).cost.sub, 500 / 1100);
+  const k = clone(DEFAULTS); k.cost.curve = [[1400, 1], [1700, 0.75], [2000, 0]]; near(subScores({ ...BASE, rent: 1700 }, k).cost.sub, 0.75); near(subScores({ ...BASE, rent: 1700 }, DEFAULTS).cost.sub, 300 / 1000);
 });
 
 test('likes and dislikes: -4..+4 on the importance scale, turned into points at the exchange rate of the criteria', () => {
@@ -404,7 +401,7 @@ test('the cost curve: two anchors (comfortable, starts to hurt), never a straigh
   const sub = x => subScores({ ...BASE, rent: x }, d.settings).cost.sub;
   assert.equal(sub(1300), 1); assert.equal(sub(1700), 0.75); assert.equal(sub(2100), 0);
   const steps = [1400, 1600, 1800].map(x => sub(x) - sub(x + 200)); assert.ok(steps[0] < steps[1] && steps[1] < steps[2], String(steps));    // equal steps of euros, growing losses
-  near(Q.euroSlope(d.settings), 1 / 600); near(Q.euroSlope(DEFAULTS), 1 / 1100); assert.deepEqual(Q.thresholds('cost'), { comfort: 1100, bother: 2200 });
+  near(Q.euroSlope(d.settings), 1 / 600); near(Q.euroSlope(DEFAULTS), 1 / 1000); assert.deepEqual(Q.thresholds('cost'), { comfort: 1000, bother: 2000 });
   assert.ok(Q.CURVES.cost.half && /à l'aise/.test(Q.CURVES.cost.comfortQ()) && /tiquer/.test(Q.CURVES.cost.botherQ()));
   // asked once, after what matters most; a typed value is stored like a picked one
   const q = Q.nextQuestions(iv({ c_drive: 500, p_parking: 300 })); assert.ok(q.some(x => x.crit === 'cost') && q[0].crit === 'drive');
@@ -413,11 +410,11 @@ test('the cost curve: two anchors (comfortable, starts to hurt), never a straigh
 });
 
 test('100 points inside a row: another view of the same values, always 100, the row keeping its total', () => {
-  const r = Q.resolve(iv({ p_outdoor: 300, outdoor_cats: 500 })), ids = Q.itemsOf('p_outdoor').map(i => i.id), vals = Object.fromEntries(ids.map(id => [id, r.items[id].value]));
-  const pts = Q.pointsOf(vals); assert.equal(sum(pts), 100); assert.deepEqual(pts, { outdoor_balcony: 10, outdoor: 15, outdoor_garden: 17, outdoor_cats: 58 });
-  const p2 = Q.setPoint(pts, 'outdoor_balcony', 30); assert.equal(sum(p2), 100); assert.equal(p2.outdoor_balcony, 30); near(p2.outdoor_cats / p2.outdoor, 58 / 15, 0.35);
+  const r = Q.resolve(iv({ p_outdoor: 300, outdoor_garden: 500 })), ids = Q.itemsOf('p_outdoor').map(i => i.id), vals = Object.fromEntries(ids.map(id => [id, r.items[id].value]));
+  const pts = Q.pointsOf(vals); assert.equal(sum(pts), 100); assert.deepEqual(pts, { outdoor_balcony: 13, outdoor: 17, outdoor_garden: 70 });
+  const p2 = Q.setPoint(pts, 'outdoor_balcony', 30); assert.equal(sum(p2), 100); assert.equal(p2.outdoor_balcony, 30); near(p2.outdoor_garden / p2.outdoor, pts.outdoor_garden / pts.outdoor, 0.35);
   const total = sum(vals), pos = Q.positionsOfPoints(p2, total); near(sum(Object.fromEntries(Object.entries(pos).map(([k, v]) => [k, Q.valueOf(v)]))), total, 0.2);
-  assert.ok(pos.outdoor_balcony > r.items.outdoor_balcony.pos && pos.outdoor_cats < 500);
+  assert.ok(pos.outdoor_balcony > r.items.outdoor_balcony.pos && pos.outdoor_garden < 500);
   // stored as positions, they read back as the same points: list, frieze and points agree
   const back = Q.resolve(iv(pos)); assert.deepEqual(Q.pointsOf(Object.fromEntries(ids.map(id => [id, back.items[id].value]))), p2);
   assert.equal(sum(Q.setPoint({ a: 0, b: 0, c: 100 }, 'c', 40)), 100); assert.deepEqual(Q.setPoint({ a: 0, b: 0, c: 100 }, 'c', 40), { a: 30, b: 30, c: 40 });
@@ -439,27 +436,30 @@ test('price scenarios: realistic prices, a capped gap, moderate contrasts; the c
   const top = Q.bisect(200, ['A', 'A', 'A']); assert.deepEqual([top.lo, top.atLeast, top.euros, top.done], [275, true, 275, true]);
   const top5 = Q.bisect(200, ['A', 'A', 'A', 'A', 'A'], 5); assert.ok(top5.atLeast && top5.lo <= 295 && top5.lo >= 285); assert.equal(Q.bisect(100, ['A', 'B']).atLeast, false); assert.equal(Q.bisect(100, ['E']).atLeast, false);
   for (const ch of [[], ['A'], ['A', 'A'], ['A', 'A', 'A', 'A'], ['B'], ['B', 'B', 'B', 'B'], ['A', 'B', 'A', 'B']]) { const g = Q.bisect(200, ch, 5).gap; assert.ok(g === null || (g >= 5 && g <= 300), `${ch} ${g}`); }
-  // both prices in a realistic band whatever the gap and the median: never under 1 100, never above the rent cut less 50
-  for (const base of [900, 1250, 1500, 1605, 1900, 2400, undefined]) for (const gap of [5, 50, 200, 300, 900]) {
-    const p = Q.scenarioPrices(base, gap); assert.ok(p.b >= 1100 && p.a <= 1950 && p.a - p.b === Math.min(gap, 300) && p.b % 5 === 0, `${base} ${gap} ${JSON.stringify(p)}`);
+  // both prices in a realistic band whatever the gap and the median: never under PRICE_MIN, never above the rent cut less 50
+  const wide = clone(DEFAULTS); wide.cuts.rent = { on: true, max: 2000 };
+  for (const base of [400, 900, 1250, 1500, 1605, 1900, 2400, undefined]) for (const gap of [5, 50, 200, 300, 900]) {
+    const p = Q.scenarioPrices(base, gap, wide); assert.ok(p.b >= Q.PRICE_MIN && p.a <= 1950 && p.a - p.b === Math.min(gap, 300) && p.b % 5 === 0, `${base} ${gap} ${JSON.stringify(p)}`);
+    const n = Q.scenarioPrices(base, gap); assert.ok(n.b >= Q.PRICE_MIN && n.a <= DEFAULTS.cuts.rent.max - 50 && n.a - n.b === Math.min(gap, 300), `${base} ${gap} ${JSON.stringify(n)}`);
   }
-  assert.deepEqual(Q.scenarioPrices(1600, 200), { a: 1700, b: 1500 }); assert.deepEqual(Q.scenarioPrices(1600, 60), { a: 1630, b: 1570 });     // centred on the median
+  assert.equal(Q.PRICE_MIN, 500);
+  assert.deepEqual(Q.scenarioPrices(1600, 200, wide), { a: 1700, b: 1500 }); assert.deepEqual(Q.scenarioPrices(1600, 60, wide), { a: 1630, b: 1570 });     // centred on the median
   const tight = clone(DEFAULTS); tight.cuts.rent.max = 1800; assert.equal(Q.scenarioPrices(1900, 300, tight).a, 1750);
   // moderate, concrete contrasts: 15 against 30 minutes, not the two ends of the curve
   const sc = Q.scenarioOf('c_drive', DEFAULTS, C); assert.deepEqual([sc.better, sc.worse], ['15 min de voiture vers Exemple-Ville pour Bruno', '30 min de voiture vers Exemple-Ville pour Bruno']); near(sc.delta, (10 / 15) ** 2 - (10 / 30) ** 2);
-  assert.equal(Q.scenarioOf('c_paris').better, 'La destination en 30 min'); assert.equal(Q.scenarioOf('c_paris', DEFAULTS, C).better, 'Le centre en 30 min'); assert.equal(Q.scenarioOf('c_surface').worse, '70 m² de surface utile'); near(Q.scenarioOf('c_paris').delta, 15 / 35);
+  assert.equal(Q.scenarioOf('c_paris').better, 'La destination en 30 min'); assert.equal(Q.scenarioOf('c_paris', DEFAULTS, C).better, 'Le centre en 30 min'); assert.equal(Q.scenarioOf('c_surface').worse, '70 m² de surface'); near(Q.scenarioOf('c_paris').delta, 15 / 35);
   assert.deepEqual(Q.scenarioOf('parking'), { better: 'Une place de parking incluse', worse: 'La voiture dans la rue, sans place facile', delta: 1 });
   for (const ch of [['A'], ['B', 'A', 'E'], ['A', 'A', 'B', 'B', 'A']]) assert.deepEqual(Q.decodeChoices(Q.encodeChoices(ch)), ch);
   assert.deepEqual(Q.decodeChoices(0), []); assert.deepEqual(Q.decodeChoices('x'), []); assert.ok(Q.encodeChoices(['E', 'E', 'E', 'E', 'E']) <= 10000);
   assert.equal(new Set(Q.priceItems().map(id => Q.itemOf(id).crit)).size, 4); assert.equal(Q.priceItems(DEFAULTS, 2).length, 2);
-  assert.equal(Q.basePrice([1500, 1620, 1710]), 1600); assert.equal(Q.basePrice([]), 1500); assert.equal(Q.basePrice([900]), 1000);
+  assert.equal(Q.basePrice([1500, 1620, 1710], wide), 1600); assert.equal(Q.basePrice([]), 1500); assert.equal(Q.basePrice([900]), 1000);
   assert.equal(Q.basePrice([2400]), DEFAULTS.cuts.rent.max); assert.equal(Q.basePrice([2400], tight), 1800);       // under the formula's rent cut
-  // parking worth about 10 EUR to someone, with the default weights: share 6/83, full note, 1 100 EUR for the whole cost note
+  // parking worth about 10 EUR to someone, with the default weights: share 10/90, full note, 1 000 EUR for the whole cost note
   const one = { p2: ans({ rs_parking: 390, rc_parking: Q.encodeChoices(['B', 'B', 'B']) }) }, s = Q.costSuggestion(one.p2);
-  const x = Q.bisect(390, ['B', 'B', 'B']).euros, ratio = (6 / 83) * 1 / (x / 1100); near(s.each[0].pct, 100 * ratio / (1 + ratio), 1e-9); assert.equal(s.n, 1); near(s.pct, Math.round(s.each[0].pct * 2) / 2);
-  assert.ok(s.pct > 17 && s.atMost === false);                                           // he would pay far less than the weights imply: the cost should weigh more
+  const x = Q.bisect(390, ['B', 'B', 'B']).euros, ratio = (10 / 90) * 1 / (x / 1000); near(s.each[0].pct, 100 * ratio / (1 + ratio), 1e-9); assert.equal(s.n, 1); near(s.pct, Math.round(s.each[0].pct * 2) / 2);
+  assert.ok(s.pct > DEFAULTS.weights.cost && s.atMost === false);                                           // he would pay far less than the weights imply: the cost should weigh more
   // A every time: worth at least 275, so the cost weighs AT MOST what 275 gives, and the suggestion says so
-  const high = Q.costSuggestion(ans({ rs_parking: 200, rc_parking: Q.encodeChoices(['A', 'A', 'A']) })); assert.equal(high.each[0].euros, 275); assert.equal(high.atMost, true); assert.ok(high.pct > 17 && high.pct < s.pct);
+  const high = Q.costSuggestion(ans({ rs_parking: 200, rc_parking: Q.encodeChoices(['A', 'A', 'A']) })); assert.equal(high.each[0].euros, 275); assert.equal(high.atMost, true); assert.ok(high.pct > DEFAULTS.weights.cost && high.pct < s.pct);
   // one profile's scenarios only (the other's never enter); nothing answered: no suggestion; and nothing is ever applied by it
   assert.equal(s.each.length, 1); assert.equal(s.each[0].profile, undefined);
   assert.equal(Q.costSuggestion(ans({ rs_parking: 390 })), null); assert.equal(Q.costSuggestion({}), null);
@@ -471,9 +471,9 @@ test('in your own words: what the job may read, and a suggestion accepted = a st
   const cat = Q.catalog(C); assert.equal(cat.length, Q.ITEMS.length + Q.FEATURES.length); assert.deepEqual(Object.keys(cat[0]).sort(), ['id', 'label']);
   assert.equal(cat.find(x => x.id === 'parking').label, 'Une place de parking incluse (plutôt que la voiture dans la rue, sans place facile)'); assert.equal(cat.find(x => x.id === 'c_drive').label, 'Un trajet en voiture court vers Exemple-Ville pour Bruno (10 min plutôt que 40)');
   for (const x of cat) assert.ok(x.id.length <= 40 && x.label.length <= 120 && !/[<>€]|undefined|null/.test(x.label), x.id);
-  const res = Q.resolve(iv({ p_parking: 300, p_outdoor: 300, outdoor_cats: 500, bp_cellar: Q.likeStored(1) }));
+  const res = Q.resolve(iv({ p_parking: 300, p_outdoor: 300, outdoor_garden: 500, bp_cellar: Q.likeStored(1) }));
   // an item that is its row's example moves with its row; another item of the row is rated alone; nothing rated yet starts from the middle
-  assert.deepEqual(Q.nudgeWrite(res, { item: 'parking' }, 2), { key: 'iv_p_parking', value: 350 }); assert.deepEqual(Q.nudgeWrite(res, { item: 'outdoor_cats' }, -1), { key: 'iv_outdoor_cats', value: 475 });
+  assert.deepEqual(Q.nudgeWrite(res, { item: 'parking' }, 2), { key: 'iv_p_parking', value: 350 }); assert.deepEqual(Q.nudgeWrite(res, { item: 'outdoor_garden' }, -1), { key: 'iv_outdoor_garden', value: 475 });
   assert.deepEqual(Q.nudgeWrite(res, { item: 'outdoor_balcony' }, 1), { key: 'iv_outdoor_balcony', value: Q.resolve(iv({ p_outdoor: 300 })).items.outdoor_balcony.pos + 25 });
   assert.deepEqual(Q.nudgeWrite(res, { row: 'c_drive' }, -2), { key: 'iv_c_drive', value: 250 }); assert.equal(Q.nudgeWrite(Q.resolve(iv({ c_drive: 590 })), { row: 'c_drive' }, 3).value, 600); assert.equal(Q.nudgeWrite(Q.resolve(iv({ c_drive: 10 })), { row: 'c_drive' }, -3).value, 0);
   assert.deepEqual(Q.nudgeWrite(res, { feature: 'cellar' }, -1), { key: 'bp_cellar', value: Q.likeStored(0) }); assert.deepEqual(Q.nudgeWrite(res, { feature: 'top_floor' }, -9), { key: 'bp_top_floor', value: 0 });
@@ -489,13 +489,13 @@ test('in your own words: what the job may read, and a suggestion accepted = a st
 });
 
 test('reaction to a real listing: how tempting first; only large gaps with tapped chips suggest small steps, capped; never without a tap', () => {
-  const l = { rent: 1500, rent_basis: 'cc', surface: 68, floor: 0, parking: 'no', dpe: 'D', cellar: true, summer: {}, capped: {}, aesthetic: { parquet: 'yes' }, area: { supermarket: { walk_min: 4, kind: 'supermarket' } },
+  const l = { rent: 1500, rent_basis: 'cc', surface: 68, floor: 0, parking: 'no', dpe: 'D', cellar: true, summer: {}, capped: {}, area: { supermarket: { walk_min: 4, kind: 'supermarket' } },
     drive: { mid: 12 }, paris: null, layout: { wc_separate: false }, outdoor: { kind: null } };
   const chips = Q.chipsOf(l, score(l, DEFAULTS));
-  assert.deepEqual(chips.map(c => [c.text, c.good, c.target]), [['12 min de voiture', true, { row: 'c_drive' }], ['68 m²', false, { row: 'c_surface' }], ['pas de parking', false, { row: 'p_parking' }],
-    ['aucun extérieur', false, { row: 'p_outdoor' }], ['DPE D', false, { item: 'summer_dpe' }], ['WC dans la salle de bain', false, { row: 'layout_wc' }], ['parquet ou stratifié', true, { row: 'aes_parquet' }],
-    ['rez-de-chaussée', false, { feature: 'ground_floor' }], ['cave', true, { feature: 'cellar' }], ['supermarché à 4 min à pied', true, { row: 'p_supermarket' }]]);
-  assert.deepEqual(Q.chipsOf({ rent: 1500, summer: {}, capped: {}, aesthetic: {}, area: {} }, score({ rent: 1500, summer: {}, capped: {}, aesthetic: {}, area: {} }, DEFAULTS)), []);        // unknown things make no chip
+  // facts only: the DPE and the WC are shown on the card, they are no chip of a row any more
+  assert.deepEqual(chips.map(c => [c.text, c.good, c.target]), [['12 min de voiture', true, { row: 'c_drive' }], ['68 m²', true, { row: 'c_surface' }], ['pas de parking', false, { row: 'p_parking' }],
+    ['aucun extérieur', false, { row: 'p_outdoor' }], ['rez-de-chaussée', false, { feature: 'ground_floor' }], ['cave', true, { feature: 'cellar' }], ['supermarché à 4 min à pied', true, { row: 'p_supermarket' }]]);
+  assert.deepEqual(Q.chipsOf({ rent: 1500, summer: {}, capped: {}, area: {} }, score({ rent: 1500, summer: {}, capped: {}, area: {} }, DEFAULTS)), []);        // unknown things make no chip
   // the overall answer and the chip cycle
   assert.deepEqual(Q.APPEAL, ['Pas du tout', 'Bof', 'Pourquoi pas', 'Ça me plaît', 'Je veux la visiter']); assert.equal(Q.appealText(0), 'Pas du tout'); assert.equal(Q.appealText(0.6), 'Pourquoi pas'); assert.equal(Q.appealText(0.9), 'Je veux la visiter'); assert.equal(Q.appealText(null), 'pas encore répondu');
   assert.deepEqual([null, 'pro', 'con'].map(Q.chipCycle), ['pro', 'con', null]);
@@ -515,7 +515,7 @@ test('reaction to a real listing: how tempting first; only large gaps with tappe
   // proportional to the gap, capped per reaction; more chips than steps: the first tapped only
   assert.deepEqual(Q.reactionNudges({ appeal: 0.75, score: 55, pros: ['drive'], cons: [] }, chips).map(x => x.steps), [2]);
   assert.deepEqual(Q.reactionNudges({ appeal: 1, score: 10, pros: ['drive'], cons: [] }, chips).map(x => x.steps), [4]); assert.equal(Q.STEPS_PER_REACTION, 4);
-  assert.deepEqual(Q.reactionNudges({ appeal: 0.75, score: 55, pros: ['drive', 'parquet', 'cellar', 'supermarket'], cons: [] }, chips).map(x => x.chip), ['drive', 'parquet']);
+  assert.deepEqual(Q.reactionNudges({ appeal: 0.75, score: 55, pros: ['drive', 'surface', 'cellar', 'supermarket'], cons: [] }, chips).map(x => x.chip), ['drive', 'surface']);
   // no blind adjustment: a small gap, no tap, or taps only on the side that does not explain the gap
   assert.deepEqual(Q.reactionNudges({ appeal: 0.65, score: 55, pros: ['drive'], cons: [] }, chips), []); assert.deepEqual(Q.reactionNudges({ appeal: 0.05, score: 90, pros: [], cons: [] }, chips), []);
   assert.deepEqual(Q.reactionNudges({ appeal: 0.95, score: 40, pros: [], cons: ['parking'] }, chips), []); assert.deepEqual(Q.reactionNudges({ appeal: 0.95, score: 40, pros: ['made_up'], cons: [] }, chips), []);
@@ -524,13 +524,13 @@ test('reaction to a real listing: how tempting first; only large gaps with tappe
   assert.deepEqual(Q.sessionNudges([R(0.9, 55, ['drive'], []), R(1, 40, ['drive'], []), R(0.2, 80, [], ['parking'])]), [{ target: { row: 'c_drive' }, steps: 4 }, { target: { row: 'p_parking' }, steps: 4 }]);
   assert.deepEqual(Q.sessionNudges([R(0.9, 55, ['drive'], []), R(0.2, 55, [], ['drive'])]), []);                                    // liked once, minded once: nothing
   assert.deepEqual(Q.sessionNudges([R(0.5, 55, ['drive'], ['parking']), R(0.1, 90, [], [])]), []); assert.deepEqual(Q.sessionNudges([]), []);
-  const many = Q.sessionNudges([R(1, 20, ['drive'], []), R(1, 20, ['parquet'], []), R(1, 20, ['cellar'], []), R(1, 20, ['supermarket'], [])]);
+  const many = Q.sessionNudges([R(1, 20, ['drive'], []), R(1, 20, ['surface'], []), R(1, 20, ['cellar'], []), R(1, 20, ['supermarket'], [])]);
   assert.equal(many.reduce((a, x) => a + Math.abs(x.steps), 0), Q.STEPS_PER_SESSION); assert.ok(many.every(x => Math.abs(x.steps) <= Q.STEPS_PER_TARGET));
   // applied, a step is a quarter of a mark on the scale, a quarter of a mark on a like/dislike too
   const res = Q.resolve(iv({ p_parking: 300, bp_cellar: Q.likeStored(1) }));
   assert.deepEqual(Q.quarterWrite(res, { row: 'p_parking' }, 2), { key: 'iv_p_parking', value: 350 }); assert.deepEqual(Q.quarterWrite(res, { feature: 'cellar' }, 2), { key: 'bp_cellar', value: Q.likeStored(1.5) });
   assert.deepEqual(Q.quarterWrite(res, { feature: 'ground_floor' }, -2), { key: 'bp_ground_floor', value: Q.likeStored(-0.5) });
-  assert.equal(Q.targetLabel({ row: 'p_parking' }, C), 'Une place de parking'); assert.equal(Q.targetLabel({ feature: 'cellar' }, C), 'Une cave'); assert.equal(Q.targetLabel({ item: 'summer_dpe' }, C), 'Un logement bien isolé (DPE B), sans climatisation');
+  assert.equal(Q.targetLabel({ row: 'p_parking' }, C), 'Une place de parking'); assert.equal(Q.targetLabel({ feature: 'cellar' }, C), 'Une cave'); assert.equal(Q.targetLabel({ item: 'outdoor_garden' }, C), 'Un jardin privatif');
 });
 
 test('does the formula fit: share of pairs of listings ranked alike; favourites and statuses as implied reactions; a mix of listings to show', () => {
@@ -557,32 +557,23 @@ test('does the formula fit: share of pairs of listings ranked alike; favourites 
   assert.deepEqual(Q.pickMix([c('x', 80, 0, 0), c('y', 70, 0, 0)]).map(x => x.why), ['top', 'top']);
 });
 
-test('the answers about the former 4 m sofa are read as those of "grand séjour": importance, comparisons, former page; the new id wins; idempotent', () => {
-  const old = ans({ iv_layout_sofa: 425, layout_sofa: 150, [`pr_layout_office__layout_sofa`]: 4, pr_layout_sofa__layout_wc: 2, sk_pr_layout_sofa__capped: 1, iv_layout_office: 300, mw_layout: 1 });
-  const aliases = {}, m = Q.migrateAnswers(old, aliases);
-  assert.deepEqual(Object.keys(m).sort(), ['iv_layout_living', 'iv_layout_office', 'layout_living', 'mw_layout', 'pr_layout_living__layout_wc', 'pr_layout_office__layout_living', 'sk_pr_layout_living__capped']);
-  assert.equal(m.iv_layout_living.value, 425); assert.equal(m.layout_living.value, 150); assert.equal(m.pr_layout_office__layout_living.value, 4);
-  assert.equal(aliases.iv_layout_living, 'iv_layout_sofa'); assert.equal(aliases.pr_layout_living__layout_wc, 'pr_layout_sofa__layout_wc'); assert.equal(aliases.iv_layout_office, undefined);
-  for (const k of Object.keys(m)) assert.match(k, /^[a-z0-9_]{1,40}$/);                                      // still keys the server accepts
-  // the pairs keep the order the page writes them in
-  assert.equal(Q.pairKey('layout_office', 'layout_living'), 'pr_layout_office__layout_living'); assert.equal(Q.pairKey('layout_living', 'layout_wc'), 'pr_layout_living__layout_wc');
-  assert.deepEqual(Q.migrateAnswers(m), m);                                                                   // idempotent
-  // same importance as before, now for the living room
-  const r = Q.resolve(m); assert.equal(r.rows.layout_living.pos, 425); assert.ok(r.items.layout_living.value > 0);
-  near(Q.resolve(m).items.layout_living.value, Q.resolve(iv({ layout_living: 425 })).items.layout_living.value);
-  // an answer already given under the new id wins over the former one
-  const both = Q.migrateAnswers(ans({ iv_layout_sofa: 100, iv_layout_living: 500 })); assert.equal(both.iv_layout_living.value, 500); assert.equal(Object.keys(both).length, 1);
+test('answers saved for the rows of the first household\'s tastes: kept as stored, read by nothing, never an error', () => {
+  const old = ans({ iv_layout_sofa: 425, iv_layout_office: 300, iv_p_summer: 500, pr_layout_office__parking: 4, sk_pr_layout_wc__capped: 1, mw_layout: 1, bp_tiles: 4, iv_p_parking: 300 });
+  const m = Q.migrateAnswers(old);
+  assert.deepEqual(m, old); assert.notEqual(m, old);                                       // nothing renamed, nothing dropped: the stored answers stay as they are
   assert.equal(Q.migrateAnswers(null), null); assert.deepEqual(Q.migrateAnswers({}), {});
-  // the derived formula: no sofa, no NaN, the living room in the layout
-  const d = Q.deriveOwn(m); assert.equal(d.settings.layout.sofa, undefined);
-  for (const [k, v] of Object.entries(d.settings.layout)) assert.ok(Number.isFinite(v), k);
-  assert.ok(d.settings.layout.living > 0);
+  const r = Q.resolve(old);
+  assert.deepEqual(Object.keys(r.rows), ['p_parking']); assert.deepEqual(r.must, []); assert.deepEqual(r.skipped, []); assert.equal(r.likes.tiles, undefined);
+  assert.deepEqual(Q.manualMarks(old), []);
+  const d = Q.deriveOwn(old); assert.equal(d.settings.layout, undefined); assert.equal(d.settings.summer, undefined);
+  for (const v of Object.values(d.weights)) assert.ok(Number.isFinite(v));
+  assert.deepEqual(d.weights, Q.deriveOwn(iv({ p_parking: 300 })).weights);
 });
 
 test('the texts of the household: destinations by their label, someone else\'s trip named, no seed-specific words', () => {
-  const l = { rent: 1500, rent_basis: 'cc', surface: 68, summer: {}, capped: {}, aesthetic: {}, area: {}, drive: { mid: 12 }, paris: null, outdoor: { kind: 'jardin', cat_safe: true, private: true, enclosed: true, ground_floor: true } };
+  const l = { rent: 1500, rent_basis: 'cc', surface: 68, summer: {}, capped: {}, area: {}, drive: { mid: 12 }, paris: null, outdoor: { kind: 'jardin', private: true, enclosed: true, ground_floor: true } };
   const chips = Q.chipsOf(l, score(l, DEFAULTS), C);
-  assert.equal(chips[0].text, '12 min de voiture vers Exemple-Ville'); assert.ok(chips.some(x => x.text === 'jardin clos, sûr pour un animal'));
+  assert.equal(chips[0].text, '12 min de voiture vers Exemple-Ville'); assert.ok(chips.some(x => x.text === 'jardin')); assert.ok(!chips.some(x => /animal|clos/.test(x.text)));
   const all = [];
   for (const c of [C, C_ME, null]) {
     const t = Object.fromEntries(Object.keys(Q.CURVES).map(k => [k, Q.thresholds(k)]));
@@ -609,7 +600,7 @@ test('a destination of the household beyond the seed: its row, item and curve; t
     const hh = { destinations: dests, criteria: [], thresholds: {}, default_weights: { drive: 17, paris: 18, d_k3f9zq2m: 10 } };
     const s = effective({}, hh), at = x => subScores({ rent: 1500, dest: { d_k3f9zq2m: { mode: 'bike', mid: x } } }, s).d_k3f9zq2m.sub;
     assert.ok(at(10) > at(40));
-    const lst = { rent: 1500, rent_basis: 'cc', summer: {}, capped: {}, aesthetic: {}, area: {}, dest: { d_k3f9zq2m: { mode: 'bike', mid: 14 } } };
+    const lst = { rent: 1500, rent_basis: 'cc', summer: {}, capped: {}, area: {}, dest: { d_k3f9zq2m: { mode: 'bike', mid: 14 } } };
     assert.ok(Q.chipsOf(lst, score(lst, s), c).some(x => x.text === 'La salle de sport en 14 min à vélo' && x.target.row === 'c_d_k3f9zq2m'));
     // a curve answered for it reaches the formula; its weight is one of the weights by hand
     const d = Q.deriveWeights(Q.resolve(iv({ c_d_k3f9zq2m: 500, c_drive: 300 })), s);
@@ -617,13 +608,13 @@ test('a destination of the household beyond the seed: its row, item and curve; t
   } finally { Q.setDestinations([]); }
   assert.deepEqual([Q.ROWS.length, Q.ITEMS.length], n0); assert.equal(Q.rowOf('c_d_k3f9zq2m'), null);
   // criteria off: their questions hidden, never asked
-  const crit = [{ id: 'parking', enabled: false, questions: ['p_parking', 'parking', 'parking_opt', 'parking_near'] }, { id: 'office', enabled: true, available: false, questions: ['layout_office'] },
+  const crit = [{ id: 'parking', enabled: false, questions: ['p_parking', 'parking', 'parking_opt', 'parking_near'] }, { id: 'rent_cap', enabled: true, available: false, questions: ['capped'] },
     { id: 'surface', enabled: true, questions: ['c_surface'] }];
   const hidden = Q.hiddenQuestions(crit, [{ id: 'drive', role: 'score' }]);
-  for (const q of ['p_parking', 'parking', 'parking_opt', 'parking_near', 'layout_office', 'p_paris', 'c_paris', 'paris_walk']) assert.ok(hidden.has(q), q);
+  for (const q of ['p_parking', 'parking', 'parking_opt', 'parking_near', 'capped', 'p_paris', 'c_paris', 'paris_walk']) assert.ok(hidden.has(q), q);
   assert.ok(!hidden.has('c_surface') && !hidden.has('c_drive') && !hidden.has('p_layout'));
   assert.ok(!Q.visibleRows(hidden).some(r => hidden.has(r.id)));
-  const asked = Q.nextQuestions(iv({ p_parking: 400, layout_office: 400, p_paris: 400, c_surface: 400, p_outdoor: 300, c_drive: 300 }), { n: 40, hidden }).flatMap(q => (q.type === 'pair' ? [q.a, q.b] : Q.ITEMS.filter(i => i.crit === q.crit && i.curve).map(i => i.id)));
+  const asked = Q.nextQuestions(iv({ p_parking: 400, capped: 400, p_paris: 400, c_surface: 400, p_outdoor: 300, c_drive: 300 }), { n: 40, hidden }).flatMap(q => (q.type === 'pair' ? [q.a, q.b] : Q.ITEMS.filter(i => i.crit === q.crit && i.curve).map(i => i.id)));
   assert.ok(asked.length > 4); for (const q of asked) assert.ok(!hidden.has(q), q);
-  assert.ok(Q.nextQuestions(iv({ p_parking: 400, layout_office: 400, p_paris: 400, c_surface: 400, p_outdoor: 300, c_drive: 300 }), { n: 40 }).some(q => q.a === 'parking' || q.b === 'parking'));   // without the option they are asked
+  assert.ok(Q.nextQuestions(iv({ p_parking: 400, capped: 400, p_paris: 400, c_surface: 400, p_outdoor: 300, c_drive: 300 }), { n: 40 }).some(q => q.a === 'parking' || q.b === 'parking'));   // without the option they are asked
 });

@@ -104,7 +104,8 @@ def _llm_off(cfg, name: str) -> bool:
 
 # Commands with their own parser (docs/ARCHITECTURE-H.md §11.1.6, §11.3): everything after the name is theirs.
 DELEGATED = {"criteria": ("customcli", "custom criteria: eval, list, add, test, set, enable, disable, remove, status"),
-             "household": ("householdcli", "household settings after the first start: show, set, destination add|archive")}
+             "household": ("householdcli", "household settings after the first start: show, set, destination add|archive"),
+             "setup": ("setupcli", "state of the installation, step by step: status [--json] [--online]")}
 
 
 def _delegated(argv: list[str]) -> tuple[str, list[str]] | None:
@@ -200,7 +201,9 @@ def main(argv=None) -> int:
     p.add_argument("--limit", type=int, help="notes analysed in this run (default: answer_notes.per_run_cap, 20)")
     p.add_argument("--retry-failed", action="store_true")
     p.add_argument("-v", "--verbose", action="store_true")
-    p = sub.add_parser("mail", help="e-mail alerts: fetch new messages (read-only IMAP), parse, store the listings")
+    p = sub.add_parser("mail", help="e-mail alerts: fetch new messages (read-only IMAP), parse, store the listings; "
+                                    "`mail check`: test the mailbox (connect, folders, recognised alerts), store nothing")
+    p.add_argument("action", nargs="?", choices=("check",), help="check: test the mailbox only")
     p.add_argument("--reparse", action="store_true",
                    help="no IMAP connection: classify and parse every stored .eml again (after a parser change)")
     p.add_argument("--site", choices=("leboncoin", "seloger", "pap"),
@@ -288,6 +291,10 @@ def main(argv=None) -> int:
         print(f"enrich: selected={r['selected']} ok={r['ok']} failed={r['failed']} features_refreshed={refreshed}"
               + (f" STOPPED: {r['stopped']}" if r["stopped"] else ""))
         return 3 if r["stopped"] else 0
+
+    if args.cmd == "mail" and args.action == "check":
+        from .mail import check
+        return check(cfg)
 
     if args.cmd == "mail":
         from .collect import setup_logging

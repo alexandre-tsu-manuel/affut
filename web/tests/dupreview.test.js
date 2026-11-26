@@ -92,7 +92,7 @@ test('short codes: a/<code>, a pasted short link, #a:<code>', () => {
 test('a card of lots says which publications are the same flat as the one shown', async () => {
   const { buildGroups, pubsText } = await import('../static/js/store.js');
   const L = (key, rent, flat, primary) => ({ key, source: key.split(':')[0], source_id: key.split(':')[1], status: 'active', rent, photos: [], dup_group: 'dup-7',
-    dup: { kind: 'lots', primary, n: 3, flat, n_flats: 2 }, first_seen: '2026-11-10T08:00:00Z', summer: {}, aesthetic: {}, capped: {} });
+    dup: { kind: 'lots', primary, n: 3, flat, n_flats: 2 }, first_seen: '2026-11-10T08:00:00Z', summer: {}, capped: {} });
   const [g] = buildGroups([L('bienici:a', 1500, 1, true), L('jinka:b', 1520, 1, false), L('inli:c', 1600, 3, false)]);
   assert.equal(nb(pubsText(g)), "2 lots jumeaux du même programme (3 annonces) : aussi à 1 600 € sur in'li (autre lot, +100 €), à 1 520 € sur Jinka (même logement, +20 €)");
 });

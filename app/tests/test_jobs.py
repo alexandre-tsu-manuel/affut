@@ -104,3 +104,24 @@ def test_stale_value_is_served_then_the_new_one(conn, cfg, tmp_path):
 
 def test_dashboard_path_of_a_former_configuration(cfg, tmp_path):
     assert jobs.dash_path(cfg) == tmp_path / "dashboard.db"
+
+
+def test_run_starts_with_the_sync_of_the_criterion_folders(cfg, tmp_path, monkeypatch):
+    """jobs.run reads criteria_dir first (critlocal.sync, no module imported): a new active folder gets its
+    criteria-eval job in the same run; a refused criteria_dir is a warning, the other jobs still run."""
+    from appart import critlocal
+    from test_critlocal import setup_dirs, write
+
+    def no_import(*a, **k):
+        raise AssertionError("sync imported a module")
+    monkeypatch.setattr(critlocal, "load_module", no_import)
+    write(setup_dirs(cfg, tmp_path))
+    c = jobs.connect(jobs.dash_path(cfg))
+    seen = []
+    res = jobs.run(cfg, conn=c, handler=lambda cfg, kind, payload: seen.append((kind, payload)) or "ok")
+    assert res["synced"]["new"] == ["x_piece_bureau"] and res["done"] == 1
+    assert seen and seen[0][0] == "criteria-eval"
+    assert jobs.run(cfg, conn=c, handler=lambda *a: "ok") == {"done": 0, "failed": 0, "reset": 0}
+    cfg.raw["paths"]["var_dir"] = str(tmp_path)                    # criteria_dir now under var_dir: refused
+    jobs.enqueue(c, "dest-features", {"destination_id": "d_a"}, "p1")
+    assert jobs.run(cfg, conn=c, handler=lambda *a: "ok")["done"] == 1

@@ -106,7 +106,7 @@ def _yn(v):
 
 def _optional(name: str, l: dict, f: dict):
     """A field of the future enrichment step: looked up wherever the backend may put it, None when absent."""
-    for holder in (l, l.get("ai") or {}, f, f.get("ai") or {}, f.get("enrichment") or {}, f.get("aesthetics") or {}, f.get("text") or {}):
+    for holder in (l, l.get("ai") or {}, f, f.get("ai") or {}, f.get("enrichment") or {}, f.get("text") or {}):
         if isinstance(holder, dict) and holder.get(name) is not None:
             return holder[name]
     return None
@@ -269,8 +269,7 @@ def _area(f: dict) -> dict:
 
 
 def _new(name: str, l: dict, f: dict):
-    """A field added by the backend after this adapter was written (total cost, effective surface, outdoor, layout,
-    room_only): read at the top level of the listing, else in its features, else one level down in a features
+    """A field added by the backend after this adapter was written (total cost, outdoor, layout, room_only): read at the top level of the listing, else in its features, else one level down in a features
     sub-object. None when the backend does not give it (yet)."""
     for holder in (l, f, *(v for v in f.values() if isinstance(v, dict))):
         if isinstance(holder, dict) and holder.get(name) is not None:
@@ -291,18 +290,17 @@ def _outdoor(v) -> dict | None:
     if not isinstance(v, dict):
         return None
     return {"kind": v.get("kind") if v.get("kind") in OUTDOOR_KINDS else None, "m2": _num(v.get("m2")),
-            "ground_floor": _bool(v.get("ground_floor")), "private": _bool(v.get("private")),
-            "enclosed": _bool(v.get("enclosed")), "cat_safe": _bool(v.get("cat_safe"))}
+            "ground_floor": _bool(v.get("ground_floor")), "private": _bool(v.get("private"))}
 
 
 def _layout(v) -> dict | None:
+    """Layout facts only (backend features.home LAYOUT_KEYS): areas, open kitchen, separate WC, counts."""
     if not isinstance(v, dict):
         return None
-    return {"main_bedroom_m2": _num(v.get("main_bedroom_m2")), "main_bedroom_ok": _bool(v.get("main_bedroom_ok")),
-            "bedroom_cupboard": _bool(v.get("bedroom_cupboard")), "office_room": _bool(v.get("office_room")),
-            "living_m2": _num(v.get("living_m2")), "living_fits_sofa": _bool(v.get("living_fits_sofa")),
-            "living_reason": str(v["living_reason"])[:300] if v.get("living_reason") else None,
-            "wc_separate": _bool(v.get("wc_separate")), "wc_count": _num(v.get("wc_count")), "bedroom_count": _num(v.get("bedroom_count"))}
+    return {"main_bedroom_m2": _num(v.get("main_bedroom_m2")), "living_m2": _num(v.get("living_m2")),
+            "kitchen_open": _bool(v.get("kitchen_open")), "wc_separate": _bool(v.get("wc_separate")),
+            "wc_count": _num(v.get("wc_count")), "bathroom_count": _num(v.get("bathroom_count")),
+            "bedroom_count": _num(v.get("bedroom_count"))}
 
 
 def _energy_detail(v) -> dict | None:
@@ -313,11 +311,6 @@ def _energy_detail(v) -> dict | None:
             "heating_collective": _bool(v.get("heating_collective")), "heating_energy": str(v["heating_energy"])[:80] if v.get("heating_energy") else None,
             "heating_in_charges": _bool(v.get("heating_in_charges")),
             "assumptions": [str(a)[:400] for a in v.get("assumptions") or [] if a][:12]}
-
-
-def _surface_detail(v) -> list[dict]:
-    return [{"label": str(i.get("label") or "")[:120], "m2_delta": _num(i.get("m2_delta")), "assumed": bool(i.get("assumed"))}
-            for i in v or [] if isinstance(i, dict) and i.get("label")][:20] if isinstance(v, list) else []
 
 
 def _photos(v) -> list[str]:
@@ -649,29 +642,12 @@ def adapt(l: dict, ctx: dict | None = None) -> dict:
     te = dest.get(pt["id"]) if pt else None
 
     surface = l.get("surface")
-    look = _optional("aesthetic", l, f)
-    if isinstance(look, dict):
-        look = look.get("score", look.get("value"))
-    # the aesthetic estimate every listing carries (backend features.look) when there is no note of interior photos:
-    # `basis` says what it rests on (absent = interior photos); `floor`: floor of the living areas, when known
-    est = l.get("aesthetic_estimate") if isinstance(l.get("aesthetic_estimate"), dict) else {}
-    look_basis = {"photos_partielles": "partiel", "texte": "texte", "regle": "regle", "programme": "programme"}.get(est.get("basis"))
-    # lots of one new-build programme (backend features.programme): the note of the residence replaces the lot's own
-    prog = l.get("programme") if isinstance(l.get("programme"), dict) else None
-    if (look is None or prog) and isinstance(est.get("score"), (int, float)):
-        look = est["score"]
-    wood = l.get("wood_floor") if isinstance(l.get("wood_floor"), bool) else _optional("parquet", l, f)
-    look_more = {k: v for k, v in (("basis", look_basis if look is not None else None), ("floor", l.get("floor_type")),
-                                   ("lots", prog.get("lots") if prog and look_basis == "programme" else None)) if v}
-    own_look = (prog.get("own") or {}).get("score") if prog else None
-    prog_note = " ".join(str(x) for x in (est.get("note"), f"Cette annonce seule : {round(own_look * 100)} %." if isinstance(own_look, (int, float)) else None) if x) if prog else None
     ai = l.get("ai") if isinstance(l.get("ai"), dict) else None
 
     def ai_value(key):
         v = (ai or {}).get(key)
         v = v.get("value") if isinstance(v, dict) else None
         return None if v in (None, "", "unknown") else v
-    look = min(1.0, max(0.0, float(look))) if isinstance(look, (int, float)) and not isinstance(look, bool) else None
     bedrooms = merged.get("bedrooms") or {}
     evidence = {k: (text.get(k) or {}).get("evidence") for k in
                 ("parking", "cellar", "cooling", "top_floor", "through", "shutters", "rent_cap", "furnished")}
@@ -689,7 +665,6 @@ def adapt(l: dict, ctx: dict | None = None) -> dict:
         "total_cost_complete": _bool(_new("total_cost_complete", l, f)),
         "energy_cost_detail": _energy_detail(_new("energy_cost_detail", l, f)),
         "surface": surface, "rooms": l.get("rooms"),
-        "surface_eff": _num(_new("surface_eff", l, f)), "surface_eff_detail": _surface_detail(_new("surface_eff_detail", l, f)),
         "outdoor": _outdoor(_new("outdoor", l, f)), "layout": _layout(_new("layout", l, f)),
         # "unknown-suspect": the ad may be a "demande de location" (backend features/adkind.py); None for an offer.
         # The wanted ads themselves never arrive here: the read layer leaves them out.
@@ -704,7 +679,6 @@ def adapt(l: dict, ctx: dict | None = None) -> dict:
         "room_only_reason": str(l["room_only_reason"])[:300] if l.get("room_only_reason") else None,
         "bedrooms": bedrooms.get("value") if bedrooms else l.get("bedrooms"),
         "bedrooms_origin": bedrooms.get("origin"),
-        "office": (text.get("rooms") or {}).get("office"),
         "flat_sharing": _val(text.get("flat_sharing")),          # 'yes' (mentioned or allowed) | 'no' | None
         "city": l.get("city"), "postal_code": l.get("postal_code"), "address": l.get("address"),
         "lat": loc.get("lat", l.get("lat")), "lon": loc.get("lon", l.get("lon")),
@@ -717,7 +691,6 @@ def adapt(l: dict, ctx: dict | None = None) -> dict:
         "balcony": l.get("balcony"), "terrace": l.get("terrace"),
         "furnished": furnished, "furnished_doubt": bool(merged.get("furnished_contradiction")),
         "dpe": (l.get("dpe") or "").strip().upper()[:1] or None, "ges": l.get("ges"),
-        "floor_note": l.get("floor_note") or None,          # detail only: the other rooms' floor, or the residence's verdict
         "year_built": l.get("year_built"), "heating": l.get("heating"), "exposure": _val(summer.get("exposure")),
         "description": l.get("description"), "photos": _photos(l.get("photos")), "photo_count": len(_photos(l.get("photos"))),
         # mail sources only: the one picture quoted by the alert e-mail (never fetched here; the page shows it when there is no photo)
@@ -752,12 +725,10 @@ def adapt(l: dict, ctx: dict | None = None) -> dict:
             "through": True if (_val(summer.get("through")) or summer.get("multi_exposure")) else _val(summer.get("through")),
             "shutters": _val(summer.get("shutters")),
         },
-        "aesthetic": {"score": look, "parquet": _yn(wood),          # `parquet`: a wood-look floor (parquet or laminate)
-                      "renovated_or_recent": _yn(_optional("renovated_or_recent", l, f)), **look_more},
+        # renovated or recent building, as the AI sheet says (a fact; the text rule is in features.text)
+        "renovated_or_recent": _yn(_optional("renovated_or_recent", l, f)),
         # AI sheet (an opinion written by a language model): only what the page shows; None when not enriched
-        "ai": {"summary": ai.get("summary_fr") or None, "flooring": ai_value("flooring"), "living_room": ai_value("living_room"),
-               "kitchen": ai_value("kitchen_layout"), "office": ai_value("second_room_office"),
-               "aesthetic_note": " ".join(x for x in (prog_note, (ai.get("aesthetic") or {}).get("justification") if isinstance(ai.get("aesthetic"), dict) else None) if x) or None,
+        "ai": {"summary": ai.get("summary_fr") or None, "kitchen": ai_value("kitchen_layout"),
                "questions": [str(q) for q in ai.get("questions_for_visit") or [] if q][:12],
                "red_flags": [{"flag": str(r.get("flag") or ""), "evidence": str(r.get("evidence") or "")}
                              for r in ai.get("red_flags") or [] if isinstance(r, dict) and r.get("flag")][:12]} if ai else None,
@@ -807,10 +778,10 @@ SALE_SLIM_KEYS = ("deal", "price", "price_kind", "price_m2", "fees", "condo_fees
 
 # ---------------------------------------------------------------- slim shape for the list
 SLIM_KEYS = ("key", "source", "source_id", "origin", "url", "title", "rent", "rent_basis", "rent_cc", "rent_hc", "charges", "surface", "rooms",
-             "energy_cost_month", "total_cost_month", "total_cost_complete", "surface_eff", "outdoor", "layout", "room_only", "room_only_reason", "balcony", "terrace",
+             "energy_cost_month", "total_cost_month", "total_cost_complete", "outdoor", "layout", "room_only", "room_only_reason", "balcony", "terrace",
              "bedrooms", "city", "postal_code", "address", "lat", "lon", "loc_precision_m", "loc_basis", "parking", "cellar", "furnished",
              "furnished_doubt", "flat_sharing", "dpe", "year_built", "agency", "ref", "origin_id", "photo_count", "status", "first_seen", "last_seen", "removed_at",
-             "dup_group", "dup", "floor", "drive", "summer", "aesthetic", "capped", "cap", "has_features", "code", "thumbnail_url",
+             "dup_group", "dup", "floor", "drive", "summer", "renovated_or_recent", "capped", "cap", "has_features", "code", "thumbnail_url",
              "published_at", "entry", "entry_basis", "detail_complete",
              "rent_cc_estimated", "rent_cc_estimate", "charges_estimate")
 SLIM_PHOTOS = 8
@@ -860,9 +831,6 @@ def slim(d: dict, hub: str | None = ...) -> dict:
         out["plan"] = True
     if out.get("room_only") is not True:          # the reason is only shown with "chambre en colocation" (size budget)
         out["room_only_reason"] = None
-    ae = out.get("aesthetic") or {}
-    if ae.get("parquet") == "yes" and "floor" in ae:      # the list only needs a floor that is not wood-look (size budget)
-        out["aesthetic"] = {k: v for k, v in ae.items() if k != "floor"}
     p = d.get("paris")
     if p:
         main = main_hub() if hub is ... else hub
@@ -887,7 +855,7 @@ def slim(d: dict, hub: str | None = ...) -> dict:
     return out
 
 
-# ---------------------------------------------------------------- lean list: the FIRST payload (api/listings?v=3)
+# ---------------------------------------------------------------- lean list: the FIRST payload (api/listings?v=4)
 # WHAT BELONGS IN THE LIST. A phone on mobile data downloads it before anything is drawn, so a field travels in it
 # only when the list, the map, the filters, the sorts or the scoring read it on EVERY listing before a card is opened:
 # the figures the formula scores, what a card prints (price, facts, city, AI summary, badges, first photos), the
@@ -903,13 +871,14 @@ def slim(d: dict, hub: str | None = ...) -> dict:
 #      and the comparison fetch the others with the full listing at their first use, as merged galleries already do;
 #   3. the minutes to every hub of the older station model (60 numbers per listing) leave the listings that have a
 #      computed door-to-door journey: only a formula that weighs another hub than the main one reads them, and the page then
-#      asks for them once (`?v=3&part=hubs`); a listing without a journey keeps them;
+#      asks for them once (`?v=4&part=hubs`); a listing without a journey keeps them;
 #   4. text and duplicates nobody reads in the list: `key` (= source:source_id), `slim`, the thumbnail of a listing
-#      that has photos, the reason of a sofa that fits or is unknown, how the driving time was computed, the AI summary
-#      of a publication that is not the one its card shows;
-#   5. the flats no profile sees by default travel in a second answer (`?v=3&part=rest`) the page asks for right after
+#      that has photos, how the driving time was computed, the AI summary of a publication that is not the one its
+#      card shows;
+#   5. the flats no profile sees by default travel in a second answer (`?v=4&part=rest`) the page asks for right after
 #      its first paint: see `deferred_keys`.
-LEAN_VERSION = 3    # §6.3: v=3 carries `dest` (static/js/store.js asks for ?v=3); a page that asks for an
+LEAN_VERSION = 4    # 4 (lot K): no taste field (note of looks, corrected surface, layout and outdoor judgements), layout
+                    # holds facts only; 3 added `dest`. static/js/store.js asks for ?v=<this>; a page that asks for an
                     # older version gets the slim list, every listing in full
 LEAN_PHOTOS = 3
 LEAN_OPAQUE = ("paris", "dest", "custom")    # sub-objects sent as they are: no null left out, not in `shape`
@@ -926,22 +895,14 @@ def _lean_paris(p: dict | None) -> dict | None:
     return out
 
 
-def _sofa_no(l: dict) -> bool:
-    return isinstance(l.get("layout"), dict) and l["layout"].get("living_fits_sofa") is False
-
-
-def lean(s: dict, summary: bool = True, reason: bool = False) -> dict:
+def lean(s: dict, summary: bool = True) -> dict:
     """Slim listing -> lean listing, nulls still in (see `lean_strip`). summary=False: a publication that is not the
-    one its card shows, when that one has its own summary. reason=True: another publication of the same flat says
-    the sofa does not fit (the card of the flat then shows a reason, which may be this publication's)."""
+    one its card shows, when that one has its own summary."""
     out = {k: v for k, v in s.items() if k not in ("key", "slim")}
     photos = s.get("photos") or []
     out["photos"] = photos[:LEAN_PHOTOS]
     if photos and s.get("thumbnail_url") not in out["photos"]:
         out["thumbnail_url"] = None              # only read when there is no photo, or to tell it from the real photos
-    lay = out.get("layout")
-    if isinstance(lay, dict) and lay.get("living_reason") and not reason and not _sofa_no(s):
-        out["layout"] = {**lay, "living_reason": None}           # the list shows it with "canapé : trop juste" only
     if isinstance(out.get("drive"), dict):
         out["drive"] = {k: v for k, v in out["drive"].items() if k not in ("method", "loc_basis")}
     if not summary:
@@ -1068,15 +1029,12 @@ def lean_parts(slim_listings: list[dict], later=()) -> dict:
     for l in slim_listings:
         groups.setdefault(l.get("dup_group") or l["key"], []).append(l)
     quiet: set[str] = set()                      # publications whose summary the card never shows
-    tight: set[str] = set()                      # publications of a flat whose sofa does not fit, for one of them at least
     for members in groups.values():
-        if any(_sofa_no(m) for m in members):
-            tight.update(m["key"] for m in members)
         shown = [m for m in members if (m.get("dup") or {}).get("primary")]
         if len(members) > 1 and len(shown) == 1 and (shown[0].get("ai") or {}).get("summary"):
             quiet.update(m["key"] for m in members if m is not shown[0])
     later = set(later)
-    full = [(l["key"], lean(l, summary=l["key"] not in quiet, reason=l["key"] in tight)) for l in slim_listings]
+    full = [(l["key"], lean(l, summary=l["key"] not in quiet)) for l in slim_listings]
     return {"shape": lean_shape([l for _, l in full]),
             "first": [lean_strip(l) for k, l in full if k not in later],
             "rest": [lean_strip(l) for k, l in full if k in later],

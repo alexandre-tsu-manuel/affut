@@ -1,0 +1,16 @@
+# A place of the neighbourhood within walking distance (place grids, no model). No module.
+schema = 1
+label = "Boulangerie à pied"
+description = "Une boulangerie à quelques minutes à pied (estimation)."
+group = "Quartier"
+answer = "tri"
+polarity = "good"
+mode = "weight"
+weight = 2
+state = "off"
+
+[[ask]]
+id = "boulangerie"
+analyzer = "poi"
+category = "bakery"     # one of customcrit.POI_CATEGORIES
+max_walk_min = 10       # yes when the nearest one is at most this many minutes on foot; set your own

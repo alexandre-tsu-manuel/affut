@@ -7,8 +7,8 @@ import requests
 from appart import duelreasons as dr
 from appart.enrich import EnrichStop
 
-CRITERIA = ["drive", "paris", "rent", "surface", "bedrooms", "parking", "cellar", "summer", "capped", "aesthetic",
-            "safety", "life", "supermarket", "pharmacy"]
+CRITERIA = ["drive", "paris", "rent", "surface", "bedrooms", "parking", "cellar", "capped", "safety", "life",
+            "supermarket", "pharmacy"]
 
 
 class FakeDash:
@@ -267,7 +267,9 @@ def test_destinations_are_the_households(conn, cfg):
     dests = [dict(x) for x in h.destinations]
     help = dr.destination_help(dests)
     assert set(help) == {x["id"] for x in dests} and all("travel_minutes." in v for v in help.values())
-    assert "drive" not in dr.CRITERION_HELP and "paris" not in dr.CRITERION_HELP
+    reg = dr.registry_help(cfg)          # lot K: the labels of the resolved registry, no fixed list in the module
+    assert reg["cost"] and reg["surface"] == "Surface" and not {"layout", "summer", "aesthetic"} & set(reg)
+    assert not hasattr(dr, "CRITERION_HELP")
     f = {"workplace": {"drive_min": 31.5}, "paris_minutes": {"walk": {"paris_minutes_offpeak": {"value": 40}}}}
     drive = next(x["id"] for x in dests if x["mode"] == "drive")
     transit = next(x["id"] for x in dests if x["mode"] == "transit")
@@ -279,3 +281,4 @@ def test_destinations_are_the_households(conn, cfg):
     call = Caller(answer())
     dr.run(conn, cfg, dashboard=FakeDash([reason(1, "plus près")]), call=call)
     assert f"- {drive}: temps de trajet" in call.prompts[0] and "lieu de travail" not in call.prompts[0]
+    assert f"- surface: {reg['surface']}" in call.prompts[0]

@@ -1,59 +1,98 @@
-# Sécurité
+# Security
 
-## Signaler une vulnérabilité
+## Reporting a vulnerability
 
-Ne publiez pas de ticket public. Utilisez le signalement privé de GitHub : onglet **Security** du dépôt, « Report a
-vulnerability ». Indiquez la version (commit), la configuration concernée (fournisseur SSO, Docker ou non, préfixe)
-et un moyen de reproduire. Le projet est maintenu bénévolement : pas de délai garanti, mais un signalement reçoit une
-réponse avant toute publication du correctif, et son auteur est cité s'il le souhaite.
+Do not open a public issue. Use GitHub's private reporting: the repository's **Security** tab, "Report a
+vulnerability". Give the version (commit), the configuration concerned (SSO provider, Docker or not, prefix) and a
+way to reproduce. The project is maintained by volunteers: no guaranteed delay, but a report gets an answer before any
+fix is published, and its author is credited if they wish.
 
-Hors sujet : les problèmes qui exigent déjà un accès root au serveur ou la possession d'un compte propriétaire, et les
-rapports d'outils automatiques sans démonstration.
+Out of scope: problems that already require root access to the server or an owner account, and reports from
+automated tools without a demonstration.
 
-## Modèle de menace, en bref
+## Threat model, in short
 
-Le serveur est joignable depuis Internet derrière un reverse proxy en https. L'attaquant n'a pas de compte, ou un
-compte en lecture seule. La personne qui installe et le propriétaire du foyer sont de confiance. Le détail (seize
-menaces et leurs parades) est dans [ARCHITECTURE.md](ARCHITECTURE.md) §9 ; l'essentiel :
+The server is reachable from the Internet behind a reverse proxy over https. The attacker has no account, or a
+read-only one. The person who installs and the household owner are trusted. The details (sixteen threats and their
+counters) are in [ARCHITECTURE.md](ARCHITECTURE.md) §9; the essentials:
 
-- **Identité** : connexion par SSO uniquement (OIDC avec PKCE, `state` et `nonce` ; GitHub par OAuth avec PKCE et
-  `state`). L'identité est le couple fournisseur et identifiant du compte, avec l'`issuer` vérifié, jamais l'adresse
-  e-mail. Aucun compte sans invitation. Essais limités par adresse : 20 par minute sur `auth/*`, 10 sur
-  l'acceptation d'invitation, 20 jetons refusés.
-- **Mode démo** (`AFFUT_AUTH_MODE=none`, aucune connexion) : refusé au démarrage sauf si `public_url` et
-  `server.host` désignent la machine locale.
-- **Sessions** : cookie `HttpOnly`, `Secure`, `SameSite=Lax`, limité au préfixe ; seul un hash est stocké ; rôle relu
-  en base à chaque requête ; 30 jours au plus, 14 jours sans usage.
-- **Écritures** : contrôle de l'en-tête `Origin` (ou `Referer`) contre `public_url`, sauf pour les appels par jeton
-  `Bearer`, qui ne portent aucun cookie ; aucun `GET` qui modifie ; chaque route déclare la politique d'accès qu'elle
-  exige, une route sans politique est refusée, et un test vérifie qu'aucune n'en manque.
-- **Invitations et jetons** : 256 bits aléatoires, hash en base (plus un court préfixe pour reconnaître un jeton
-  d'API), expiration, révocation ; une invitation ne sert qu'une fois. Les liens portent le jeton dans le fragment
-  d'URL (absent des journaux). Les jetons d'API de l'extension n'ouvrent que l'envoi de captures et la lecture de ce
-  dont l'extension a besoin (configuration de capture, nom et couleur des membres) ; un membre désactivé ou passé
-  en lecture seule perd les siens.
-- **URL absolues** : construites uniquement depuis `public_url` ; les en-têtes `X-Forwarded-*` ne sont crus que depuis
-  `trusted_proxies`.
-- **Fournisseur OIDC** : l'`issuer` ne vient que d'`affut.toml`, en https, sans redirection suivie, avec délai et
-  taille de réponse bornés.
-- **Contenu** : `Content-Security-Policy` stricte pour les scripts (les styles en ligne restent permis), `nosniff`,
-  `frame-ancestors 'none'`. Les textes venus des annonces ou des membres sont insérés dans la page comme texte
-  (`textContent`), jamais comme HTML. Les pages capturées sont stockées en JSON et jamais resservies en HTML.
-- **Modèle de langage** : il n'a aucun outil ; ses réponses sont validées contre un schéma et rejetées sinon. Seule
-  exception : avec le backend `cli`, la lecture des photos passe par l'outil `Read` de la CLI, seul outil donné et
-  limité au dossier des photos de l'annonce en cours ; écriture, shell et réseau sont toujours refusés
-  (ARCHITECTURE.md §9, menace 16).
+- **Identity**: sign-in by SSO only (OIDC with PKCE, `state` and `nonce`; GitHub by OAuth with PKCE and `state`). The
+  identity is the pair provider and account id, with the `issuer` checked, never the e-mail address. No account
+  without an invitation. Attempts limited per address: 20 per minute on `auth/*`, 10 on accepting an invitation, 20
+  refused tokens.
+- **Demo mode** (`AFFUT_AUTH_MODE=none`, no sign-in): refused at start-up unless `public_url` and `server.host` point
+  to the local machine.
+- **Sessions**: cookie `HttpOnly`, `Secure`, `SameSite=Lax`, limited to the prefix; only a hash is stored; role read
+  again from the database on each request; 30 days at most, 14 days without use.
+- **Writes**: the `Origin` header (or `Referer`) is checked against `public_url`, except for calls with a `Bearer`
+  token, which carry no cookie; no `GET` changes anything; each route declares the access policy it requires, a route
+  without a policy is refused, and a test checks that none is missing.
+- **Invitations and tokens**: 256 random bits, hashed in the database (plus a short prefix to recognise an API
+  token), expiry, revocation; an invitation works once. Links carry the token in the URL fragment (absent from logs).
+  The API tokens of the extension only open the upload of captures and the reading of what the extension needs
+  (capture configuration, members' names and colours); a member disabled or made read-only loses theirs.
+- **Absolute URLs**: built only from `public_url`; `X-Forwarded-*` headers are trusted only from `trusted_proxies`.
+- **OIDC provider**: the `issuer` comes only from `affut.toml`, over https, without following redirects, with a
+  bounded delay and response size.
+- **Content**: a strict `Content-Security-Policy` for scripts (inline styles stay allowed), `nosniff`,
+  `frame-ancestors 'none'`. Texts from listings or members are inserted in the page as text (`textContent`), never
+  as HTML. Captured pages are stored as JSON and never served back as HTML.
+- **Language model**: optional (Affût works fully without one); it has no tool; its answers are validated against a
+  schema and rejected otherwise. One exception: with the `cli` backend, reading photos goes through the CLI's `Read`
+  tool, the only tool given and limited to the photo folder of the current listing; writing, shell and network are
+  always refused (ARCHITECTURE.md §9, threat 16). Listing texts and photos travel as data inside a delimited block,
+  never as instructions.
 
-## Bonnes pratiques d'exploitation
+## Criteria written on the server (local criterion modules)
 
-- Secrets dans le fichier d'environnement seulement (mode 0600), jamais dans `affut.toml` ni dans git.
-  `appart config show` les masque.
-- Sans `AFFUT_SECRET_KEY` ni `AFFUT_SERVICE_TOKEN`, le serveur crée `<var>/secret.key` et `<var>/service.token` en
-  mode 0600. Un avertissement au démarrage signale l'un de ces fichiers s'il est devenu lisible par d'autres (copie,
-  restauration de sauvegarde) : corrigez avec `chmod 600`.
-- Gardez le serveur web sur `127.0.0.1` (ou le réseau Docker interne) et exposez seulement le reverse proxy.
-- Laissez la limite de débit sur `auth/` des exemples nginx ou Caddy.
-- Désactivez le mode de transition `[auth.legacy_basic]` dès que l'extension utilise un jeton d'API.
-- Sauvegardez `dashboard.db` et protégez les sauvegardes comme les données elles-mêmes : elles contiennent les notes
-  et les membres du foyer.
-- Mettez à jour régulièrement (`git pull`, reconstruction de l'image ou `uv sync`).
+A household criterion written on the server (`<criteria_dir>/<slug>/`, see [PERSONNALISER.md](PERSONNALISER.md)) may
+hold a Python module, `evaluate.py`. **A local module is the installer's own code**, run by their server with the
+rights of the user of the scheduled tasks. It is **not a sandbox**: Python confines nothing. The trust level is that
+of `affut.toml`, which already names a program to run (`[enrich] claude_bin`). Whoever can write to `criteria_dir`
+can run code on the server.
+
+| # | Bound | How |
+|---|---|---|
+| 1 | Loaded from disk only | Modules are found by walking the folders of `criteria_dir`. No database row ever names a file: the table `local_criteria` is a read copy for the page, written by `criteria sync`. A job forged in the database names only an id; the code run is still the code on disk. Nothing in the web UI creates or uploads a module. |
+| 2 | Never by the web server | The web server (`dash`) imports neither `critlocal` nor `critrun`. Loading a module requires `allow_code=True`, which only the command line (`customcli`) and the `jobs` task pass. No route creates, changes or evaluates a `disk` criterion (HTTP 409). With Docker, `criteria_dir` is mounted only into the `scheduler` service, read-only. Test: `test_web_never_loads_local_code`. |
+| 3 | Never from a folder the web writes | `criteria sync` refuses a `criteria_dir` located under `var_dir` (captures and photos uploaded by members). |
+| 4 | File permissions | A folder or file writable by the group or by others is refused, as is a symbolic link leaving the folder, or an owner other than the current user or root. Recommended with systemd: `root:affut`, `750` and `640`, so that the process running the code cannot rewrite it. |
+| 5 | Untrusted inputs | Title, description, evidence and model answers are content from a website. The module reads them as strings. The static check of `criteria check` (Python `ast`) allows only the imports `appart.critapi`, `re`, `math`, `statistics`, `datetime`, `json`, `unicodedata`, `collections`, `itertools`, `functools`, `typing`, `dataclasses`, and refuses `eval`, `exec`, `open`, `compile`, `__import__`, the network and subprocesses: a reading aid, not a barrier. Only `[value] unsafe = true`, written by the installer, accepts a module the check refuses. |
+| 6 | No access to the model, the databases or the secrets | The module receives read-only copies of the listing and the answers; it triggers no model call (the core asks the declared questions, caps them and caches the answers). |
+| 7 | Bounded output | The result is validated (type, range, `enum` value), the evidence truncated to 200 characters and stripped of control characters, and inserted in the page with `textContent`. |
+| 8 | Outside the repository | `.gitignore` covers `/criteria/`, `/deploy/criteria/` and `criteria-wishlist.md`. They are never committed to the Affût repository. |
+
+What this means for the installer: read what your coding agent wrote before activating it (`criteria check` then
+`criteria bench` show the file, the fingerprint and twenty results); a criterion copied from elsewhere is third-party
+code, to read like any script you would run as that user. Running modules in a subprocess or under a separate user is
+deliberately not done: it would be false assurance for code the installer writes themselves.
+
+## Installing with a coding agent
+
+The recommended installation has a coding agent (for example Claude Code) run on the server and follow
+[INSTALL-WITH-AN-AGENT.md](INSTALL-WITH-AN-AGENT.md). The agent works under rules written there; those that bear on
+security:
+
+- It **never handles the owner's secrets**: it never displays, asks for, types or stores an SSO client secret, a
+  token, the IMAP password or an API key. The user types them into the secrets file with their own editor; the agent
+  only checks that they are set (`config show` masks them, `setup status` says whether each one is set).
+- It **never commits** `affut.toml`, a secrets file, `criteria_dir` or `criteria-wishlist.md`.
+- It **never clicks a verification link**: when a site sends a message to confirm an e-mail alert, `mail check`
+  reports a `verification` message and the user opens the link from their own mailbox.
+- It asks for explicit confirmation before any root command, never starts an automated collection without the
+  user's confirmation that they may use the source, and announces the number of model calls before any call.
+
+## Operating practices
+
+- Secrets in the environment only (the secrets file, mode 0600), never in `affut.toml` nor in git. The IMAP
+  credentials are the variables `AFFUT_IMAP_USER` and `AFFUT_IMAP_PASSWORD`; the key of the `openai` backend is the
+  variable named by `[enrich] api_key_env` (`OPENAI_API_KEY` by default). `appart config show` masks them.
+- Without `AFFUT_SECRET_KEY` or `AFFUT_SERVICE_TOKEN`, the server creates `<var>/secret.key` and `<var>/service.token`
+  with mode 0600. A start-up warning reports one of these files if it has become readable by others (copy, backup
+  restore): fix it with `chmod 600`.
+- Keep the web server on `127.0.0.1` (or the internal Docker network) and expose only the reverse proxy.
+- Keep the rate limit on `auth/` of the nginx or Caddy examples.
+- Turn off the transition mode `[auth.legacy_basic]` as soon as the extension uses an API token.
+- Keep `criteria_dir` owned by root and read-only for the service user; review every module before activating it.
+- Back up `dashboard.db` and protect backups like the data itself: they hold the household's scores and members.
+- Update regularly (`git pull`, rebuild of the image or `uv sync`).

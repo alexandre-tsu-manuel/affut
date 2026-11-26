@@ -45,7 +45,7 @@ CONFIG_ENV = "AFFUT_CONFIG"
 SEARCH_PATHS = (Path("affut.toml"), Path("/etc/affut/affut.toml"))   # after $AFFUT_CONFIG; the first is cwd-relative
 
 PATH_NAMES = ("var_dir", "data_dir", "routing_dir", "db", "dashboard_db", "captures_dir", "photos_dir", "mail_dir",
-              "log_dir", "cache_dir", "backup_dir", "capture_config", "lock_file")
+              "log_dir", "cache_dir", "backup_dir", "capture_config", "lock_file", "criteria_dir")
 UNDER_VAR = {"db": "appart.db", "dashboard_db": "dashboard.db", "captures_dir": "captures", "photos_dir": "photos",
              "mail_dir": "mail", "log_dir": "log", "cache_dir": "cache", "backup_dir": "backup",
              "capture_config": "capture_config.json", "lock_file": "collect.lock"}
@@ -53,9 +53,10 @@ UNDER_VAR = {"db": "appart.db", "dashboard_db": "dashboard.db", "captures_dir": 
 PATH_ENV = {"db": ("AFFUT_DB", "APPART_DB"), "data_dir": ("AFFUT_DATA_DIR", "APPART_DATA_DIR"), "dashboard_db": ("AFFUT_DASHBOARD_DB", "APPART_DASHBOARD_DB"),
             "routing_dir": ("AFFUT_ROUTING_DIR", "APPART_GEO_DIR"),
             "captures_dir": ("AFFUT_CAPTURES_DIR", "APPART_CAPTURES_DIR"),
-            "capture_config": ("AFFUT_CAPTURE_CONFIG", "APPART_CAPTURE_CONFIG")}
+            "capture_config": ("AFFUT_CAPTURE_CONFIG", "APPART_CAPTURE_CONFIG"),
+            "criteria_dir": ("AFFUT_CRITERIA_DIR",)}
 SECRET_VARS = ("AFFUT_SECRET_KEY", "AFFUT_SERVICE_TOKEN", "AFFUT_LEGACY_PROXY_SECRET", "AFFUT_JINKA_TOKEN",
-               "AFFUT_IMAP_USER", "AFFUT_IMAP_PASSWORD", "ANTHROPIC_API_KEY")
+               "AFFUT_IMAP_USER", "AFFUT_IMAP_PASSWORD", "ANTHROPIC_API_KEY", "OPENAI_API_KEY")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 SOURCES = ("bienici", "inli", "cdchabitat", "jinka", "mail", "captures")
 SERVICES = ("enrich", "routing", "journeys", "context")
@@ -75,7 +76,8 @@ DEFAULTS: dict = {
     "routing": {"enabled": True},
     "journeys": {"enabled": True},
 }
-MAIL_DEFAULTS = {"port": 993, "folders": ["INBOX"]}
+# defaults of [sources.mail]: the only source of them (mail.mail_conf reads them too)
+MAIL_DEFAULTS = {"port": 993, "folders": ["INBOX"], "sites": ["leboncoin", "seloger", "pap"]}
 PROVIDER_PRESETS: dict[str, dict] = {
     "google": {"label": "Google", "issuer": "https://accounts.google.com"},
     "microsoft": {"label": "Microsoft", "tenant": "common",
@@ -352,8 +354,9 @@ def _semantic_errors(doc: Mapping, use_jsonschema: bool | None = None) -> list[d
         if "tenant" in p and p.get("preset") != "microsoft":
             errs.append(_err(base + ["tenant"], "réservé au préréglage microsoft"))
     enr = doc.get("enrich", {})
-    if enr.get("backend") == "api" and not enr.get("model"):
-        errs.append(_err(["enrich", "model"], "obligatoire avec backend = \"api\" (identifiant complet du modèle)"))
+    if enr.get("backend") in ("api", "openai", "openai_compatible") and not enr.get("model"):
+        errs.append(_err(["enrich", "model"],
+                         f"obligatoire avec backend = \"{enr['backend']}\" (identifiant complet du modèle)"))
     reg = doc.get("region", {})
     preset = reg.get("preset", DEFAULTS["region"]["preset"])
     if preset == "custom":
@@ -408,7 +411,8 @@ class Deploy:
     # ---- paths
     def path(self, name: str) -> Path:
         """db | dashboard_db | var_dir | data_dir | routing_dir | captures_dir | photos_dir | mail_dir | log_dir |
-        cache_dir | backup_dir | capture_config | lock_file. Variable, then affut.toml, then the default."""
+        cache_dir | backup_dir | capture_config | lock_file | criteria_dir. Variable, then affut.toml, then the default
+        (criteria_dir: the folder `criteria/` next to affut.toml, docs/ARCHITECTURE-K.md §12.2.2)."""
         if name not in PATH_NAMES:
             raise KeyError(name)
         for i, var in enumerate(PATH_ENV.get(name, ())):
@@ -421,6 +425,8 @@ class Deploy:
         if value:
             p = Path(value).expanduser()
             return p if p.is_absolute() else (self.base_dir / p).resolve()
+        if name == "criteria_dir":
+            return (self.base_dir / "criteria").resolve()
         return self.path("var_dir") / UNDER_VAR[name]
 
     # ---- secrets (environment only, or the two files the server creates)
@@ -619,7 +625,7 @@ def _fingerprint(env: Mapping[str, str]) -> tuple:
     except OSError:
         stamp = None
     keys = tuple(sorted((k, v) for k, v in env.items()
-                        if k.startswith(("AFFUT_", "APPART_")) or k == "ANTHROPIC_API_KEY"))
+                        if k.startswith(("AFFUT_", "APPART_")) or k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY")))
     return (str(p) if p else None, str(p.resolve()) if p else None, stamp, keys)
 
 
@@ -656,6 +662,9 @@ def show(d: Deploy) -> dict:
                             "note": "graine copiée en base au premier démarrage, ignorée ensuite"}
     names = list(SECRET_VARS) + [f"AFFUT_AUTH_{k.upper()}_{s}" for k in providers
                                  for s in ("CLIENT_SECRET", "PRIVATE_KEY")]
+    key_env = (d.raw.get("enrich") or {}).get("api_key_env")         # [enrich] backend openai: the key's variable
+    if key_env and key_env not in names:
+        names.append(key_env)
     return {"file": str(d.config_path) if d.config_path else None, "legacy": d.legacy,
             "public_url": d.public_url, "prefix": d.prefix, "origin": d.origin, "internal_url": d.internal_url,
             "config": raw, "secrets": {n: "défini" if d.secret(n) else "absent" for n in names}}

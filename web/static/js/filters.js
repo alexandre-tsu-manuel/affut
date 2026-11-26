@@ -4,7 +4,7 @@
 // Functions read a group {l, result, other, firstSeen, members, status} and a context {settings, now, stateOf, baseline}.
 // result: the group scored with the active profile's formula; other: with the other profile's own (duo.js), for the
 // "score de l'autre" and "écart" sort keys and filters only.
-import { CRITERIA, DEFAULTS, destsOf, criteriaOf, costOf, surfaceOf, outdoorOf, layoutChecks, parisMinutes, rentCCOf } from './scoring.js';
+import { CRITERIA, DEFAULTS, destsOf, criteriaOf, costOf, surfaceOf, outdoorOf, parisMinutes, rentCCOf } from './scoring.js';
 import { otherScore, scoreGap } from './duo.js';
 import { doorOf } from './journey.js';
 import * as deal from './deal.js';
@@ -79,7 +79,6 @@ export const VALUES = {
   scoreGap: g => scoreGap(g),
   cost: (g, ctx) => { const c = costOf(g.l, ctx && ctx.settings); return c.total ?? rentCC(g.l); },
   rent: g => rentCC(g.l),
-  surfEff: g => surfaceOf(g.l).used,
   surface: g => (isNum(g.l.surface) ? g.l.surface : null),
   ppm: g => { const r = rentCC(g.l), s = surfaceOf(g.l).used; return r != null && s > 0 ? r / s : null; },
   rooms: g => (isNum(g.l.rooms) ? g.l.rooms : null),
@@ -100,7 +99,13 @@ export const VALUES = {
 export function subOf(g, key) { const s = g.result && g.result.subs && g.result.subs[key]; return !s || s.unknown || !isNum(s.sub) ? null : s.sub; }
 // 'c:<line>': the note of a line of the formula; 'd:<destination>': the minutes to that destination.
 export const valueOf = (key, g, ctx) => {
-  if (key.startsWith('c:')) return subOf(g, key.slice(2));
+  if (key.startsWith('c:')) {
+    // a household criterion: its note under the member's formula (polarity, curve, notes), whatever its mode; null
+    // when unknown or not evaluated (sorted last)
+    const d = CUSTOM_KEY.test(key.slice(2)) ? customDef(key.slice(2)) : null;
+    if (d && d.sortValue) { const v = d.sortValue(g.l, (ctx && ctx.settings) || null); return isNum(v) ? v : null; }
+    return subOf(g, key.slice(2));
+  }
   if (key.startsWith('d:')) { const s = (ctx && ctx.settings) || DEFAULTS; return destMinutes(g.l, destsOf(s).find(d => d.id === key.slice(2)), s); }
   return VALUES[key] ? VALUES[key](g, ctx) : null;
 };
@@ -110,9 +115,8 @@ const R = (id, group, label, short, unit, lo, hi, step, bounds, more = {}) => ({
 export const RANGES = [
   R('cost', 'prix', 'Coût total par mois', 'Coût total', '€', 800, 3000, 25, ['max'], { hint: 'loyer, charges et énergie estimée' }),
   R('rent', 'prix', 'Loyer charges comprises', 'Loyer CC', '€', 600, 2500, 25, ['max']),
-  R('ppm', 'prix', 'Prix au m² utile', 'Prix au m² utile', '€/m²', 10, 40, 0.5, ['max'], { digits: 1, hint: 'loyer CC divisé par la surface utile' }),
-  R('surfEff', 'logement', 'Surface utile', 'Surface utile', 'm²', 40, 130, 1, ['min'], { hint: 'sans les espaces perdus' }),
-  R('surface', 'logement', 'Surface annoncée', 'Surface annoncée', 'm²', 40, 130, 1, ['min']),
+  R('ppm', 'prix', 'Prix au m²', 'Prix au m²', '€/m²', 10, 40, 0.5, ['max'], { digits: 1, hint: 'loyer CC divisé par la surface annoncée' }),
+  R('surface', 'logement', 'Surface annoncée', 'Surface annoncée', 'm²', 15, 150, 1, ['min']),
   R('rooms', 'logement', 'Pièces', 'pièces', '', 1, 8, 1, ['min'], { choices: [2, 3, 4, 5] }),
   R('bedrooms', 'logement', 'Chambres', 'chambres', '', 0, 6, 1, ['min'], { choices: [1, 2, 3, 4] }),
   R('drive', 'trajets', '{trajet voiture}, en pointe', '{voiture}', 'min', 0, 60, 1, ['min', 'max'], { hint: 'estimation, destination principale en voiture' }),
@@ -127,19 +131,13 @@ export const RANGES = [
 ];
 const RANGE = Object.fromEntries(RANGES.map(r => [r.id, r]));
 
-export function livingMin(s) { const v = s && s.layout && s.layout.living_full; return isNum(v) ? v : DEFAULTS.layout.living_full; }
 // ---- yes/no chips. tri(g, ctx): true / false / null (not stated). `exact`: the answer is always known.
 const triOf = v => (v === true ? true : v === false ? false : null);
 export const FLAGS = [
   { id: 'capped', group: 'prix', label: 'Loyer plafonné', exact: true, tri: g => { const k = g.l.capped ? g.l.capped.kind : null; return k === 'intermediate' || k === 'mention' || !!(g.result && g.result.capHint); } },
   { id: 'parking', group: 'logement', label: 'Parking', tri: g => ({ yes: true, optional: true, no: false, nearby: false }[g.l.parking] ?? null) },
   { id: 'outdoor', group: 'logement', label: 'Extérieur', tri: g => { const o = outdoorOf(g.l); return o.known ? !!o.kind : null; } },
-  { id: 'catsafe', group: 'logement', label: 'Extérieur sûr pour les chats', tri: g => { const o = outdoorOf(g.l); return !o.known ? null : !o.kind ? false : triOf(g.l.outdoor && g.l.outdoor.cat_safe); } },
   { id: 'wc', group: 'logement', label: 'WC séparés', tri: g => triOf((g.l.layout || {}).wc_separate) },
-  // the living room from the area where its note is full (layout.living_full of the formula in force); replaces the
-  // "Canapé de 4 m" chip (22/11/2026). label: a function of the settings (flagLabel)
-  { id: 'living', group: 'logement', label: s => `Grand séjour (≥ ${livingMin(s)} m²)`, tri: (g, ctx) => { const m = (g.l.layout || {}).living_m2; return isNum(m) ? m >= livingMin(ctx && ctx.settings) : null; } },
-  { id: 'office', group: 'logement', label: 'Pièce bureau', tri: (g, ctx) => layoutChecks(g.l, (ctx && ctx.settings) || DEFAULTS).find(k => k.key === 'office').state },
   { id: 'complete', group: 'logement', label: 'Fiche complète', exact: true, tri: g => !incompleteFlat(g) },
   { id: 'photos', group: 'logement', label: 'Avec photos', exact: true, tri: g => realPhotos(g.l).length > 0 },
   { id: 'plan', group: 'logement', label: 'Avec plan', exact: true, tri: g => !!g.l.plan },      // the gallery opens on the dwelling's floor plan
@@ -256,8 +254,8 @@ export const SORTS = [
   { key: 'scoreGap', label: 'Écart entre nos deux scores', dir: 'desc', group: 'Score et critères' },
   { key: 'cost', label: 'Coût total', dir: 'asc', group: 'Valeurs' },
   { key: 'rent', label: 'Loyer CC', dir: 'asc', group: 'Valeurs' },
-  { key: 'surfEff', label: 'Surface utile', dir: 'desc', group: 'Valeurs' },
-  { key: 'ppm', label: 'Prix au m² utile', dir: 'asc', group: 'Valeurs' },
+  { key: 'surface', label: 'Surface annoncée', dir: 'desc', group: 'Valeurs' },
+  { key: 'ppm', label: 'Prix au m²', dir: 'asc', group: 'Valeurs' },
   { key: 'drive', label: 'Temps en voiture', dir: 'asc', group: 'Valeurs' },
   { key: 'paris', label: 'Temps vers {transports}', dir: 'asc', group: 'Valeurs' },
   { key: 'dpe', label: 'DPE', dir: 'asc', group: 'Valeurs' },
@@ -267,17 +265,18 @@ export const SORTS = [
   { key: 'statusAt', label: 'Date de passage au statut', dir: 'desc', group: 'Valeurs' },
   { key: 'rating', label: 'Note de contact', dir: 'desc', group: 'Valeurs' },
 ];
-// A note often saturates (every flat under 1 100 € has 100 % on the cost, every "parking: oui" has 100 %): flats with
+// A note often saturates (every flat under the full mark has 100 % on the cost, every "parking: oui" has 100 %): flats with
 // the same note are then ordered by the measure behind it, best first, before falling back on the global score.
 // [raw key, its "best first" direction]
-const BEHIND = { 'c:cost': ['cost', 'asc'], 'c:surface': ['surfEff', 'desc'], 'c:summer': ['dpe', 'asc'] };
+const BEHIND = { 'c:cost': ['cost', 'asc'], 'c:surface': ['surface', 'desc'] };
 const behindOf = key => BEHIND[key] || (key.startsWith('c:') && LINES.dests.includes(key.slice(2)) ? [`d:${key.slice(2)}`, 'asc'] : null);
 const SORT = Object.fromEntries(SORTS.map(s => [s.key, s]));
 
 // ---- rent or buy, custom criteria (lot H, docs/ARCHITECTURE-H.md §11.4). setKind(household) puts the household's
 // ranges, chips and sort keys in RANGES, FLAGS and SORTS (in place, like setLines): a household that buys gets those of
-// deal.filterDefs / deal.sortDefs in place of the rent ones; each custom criterion gets a three-state filter (CUSTOM,
-// view.custom). A household that rents without custom criterion: the lists above, as they are.
+// deal.filterDefs / deal.sortDefs in place of the rent ones; each household criterion gets a filter (CUSTOM,
+// view.custom; custom.filterDefs: three states for tri, a range for scale and number, several choices for enum) and a
+// sort key 'c:<id>' on its note (sortValue). A household that rents without custom criterion: the lists above, as they are.
 const BASE = { ranges: RANGES.slice(), flags: FLAGS.slice(), sorts: SORTS.slice(), values: { ...VALUES } };
 export const CUSTOM = [];
 const refill = (obj, entries) => { for (const k of Object.keys(obj)) delete obj[k]; Object.assign(obj, Object.fromEntries(entries)); };
@@ -306,22 +305,42 @@ export function setKind(hh) {
   return kind;
 }
 const CUSTOM_VALUES = ['yes', 'no', 'unknown'];
+const CUSTOM_KEY = /^x_[a-z0-9_]{1,40}$/;
 const customDef = key => CUSTOM.find(d => d.key === key) || null;
-export const customWord = (d, value) => { const o = (d.options || []).find(x => x[0] === value); return o ? o[1] : value; };
+// The filter value of a criterion the household does not have now (turned off, or the household not read yet): any of
+// the shapes custom.filterDefs takes (a tri state, a range {min, max}, a list of choices), cleaned; null otherwise.
+function looseCustom(x) {
+  if (CUSTOM_VALUES.includes(x)) return x;
+  if (Array.isArray(x)) { const p = [...new Set(x.filter(c => typeof c === 'string' && /^[a-z0-9_]{1,60}$/i.test(c)))]; return p.length ? p : null; }
+  if (x && typeof x === 'object') {
+    const min = isNum(x.min) ? x.min : null, max = isNum(x.max) ? x.max : null;
+    if (min == null && max == null) return null;
+    return min != null && max != null && min > max ? { min: max, max: min } : { min, max };
+  }
+  return null;
+}
+// A filter value of criterion `key`, cleaned by its definition (custom.filterDefs normalize); null: no filter.
+const customValue = (key, x) => { if (x == null) return null; const d = customDef(key); return d ? (d.normalize ? d.normalize(x) : CUSTOM_VALUES.includes(x) ? x : null) : looseCustom(x); };
+export const customWord = (d, value) => { if (d.word) return d.word(value); const o = (d.options || []).find(x => x[0] === value); return o ? o[1] : value; };
 let LINES = { lines: CRITERIA, dests: ['drive', 'paris'] };
 const critSort = ([k, label]) => ({ key: 'c:' + k, label, dir: 'desc', group: 'Score et critères' });
 // The lines of the lens formula (an effective formula): the criteria a sort can read.
 export function setLines(settings) { LINES = { lines: criteriaOf(settings), dests: destsOf(settings).filter(d => d.role === 'score').map(d => d.id) }; }
-// The sort keys offered: the score, one per line of the formula, then the others.
-export const sortChoices = () => [SORT.score, ...LINES.lines.map(critSort), ...SORTS.filter(s => s.key !== 'score' && !s.key.startsWith('c:'))];
+// The household criteria that are not a line of the lens formula (mode like or info): a sort key each, on their note.
+const customSorts = () => CUSTOM.filter(d => !LINES.lines.some(x => x[0] === d.key)).map(d => critSort([d.key, d.label]));
+// The sort keys offered: the score, one per line of the formula, the other household criteria, then the others.
+export const sortChoices = () => [SORT.score, ...LINES.lines.map(critSort), ...customSorts(), ...SORTS.filter(s => s.key !== 'score' && !s.key.startsWith('c:'))];
 const CRIT_KEY = /^c:[a-z0-9_]{1,40}$/i;
 export const sortDef = key => {
-  if (typeof key === 'string' && key.startsWith('c:')) { const l = LINES.lines.find(x => 'c:' + x[0] === key); return l ? critSort(l) : SORT.score; }
+  if (typeof key === 'string' && key.startsWith('c:')) {
+    const l = LINES.lines.find(x => 'c:' + x[0] === key), d = l ? null : customDef(key.slice(2));
+    return l ? critSort(l) : d ? critSort([d.key, d.label]) : SORT.score;
+  }
   return SORT[key] || SORT.score;
 };
 // Words for the two directions of a key: "du moins cher au plus cher" ...
 export function dirWords(key, dir) {
-  const w = { cost: ['moins cher', 'plus cher'], rent: ['moins cher', 'plus cher'], ppm: ['moins cher', 'plus cher'], price: ['moins cher', 'plus cher'], price_m2: ['moins cher', 'plus cher'], surfEff: ['plus petit', 'plus grand'],
+  const w = { cost: ['moins cher', 'plus cher'], rent: ['moins cher', 'plus cher'], ppm: ['moins cher', 'plus cher'], price: ['moins cher', 'plus cher'], price_m2: ['moins cher', 'plus cher'], surface: ['plus petit', 'plus grand'],
     drive: ['plus court', 'plus long'], paris: ['plus court', 'plus long'], scoreGap: ['plus petit', 'plus grand'], dpe: ['A', 'G'], firstSeen: ['plus ancien', 'plus récent'], statusAt: ['plus ancien', 'plus récent'], status: ['plus avancé', 'moins avancé'], rating: ['moins bien noté', 'mieux noté'] }[key] || ['moins bon', 'meilleur'];
   return dir === 'asc' ? `du ${w[0]} au ${w[1]}` : `du ${w[1]} au ${w[0]}`;
 }
@@ -364,7 +383,7 @@ export function sortNote(key, g, ctx, names = {}) {
   }
   if (v == null) return `${def.label} : inconnu`;
   if (v === Infinity) return `${def.label} : aucune gare à portée`;
-  const text = { cost: () => `${fr(v)} € par mois`, rent: () => `${fr(v)} €`, price: () => `${fr(v)} €`, price_m2: () => `${fr(v)} €/m²`, surfEff: () => `${fr(v, 1)} m²`, ppm: () => `${fr(v, 1)} €/m²`, drive: () => `${fr(v)} min`, paris: () => `${fr(v)} min`,
+  const text = { cost: () => `${fr(v)} € par mois`, rent: () => `${fr(v)} €`, price: () => `${fr(v)} €`, price_m2: () => `${fr(v)} €/m²`, surface: () => `${fr(v, 1)} m²`, ppm: () => `${fr(v, 1)} €/m²`, drive: () => `${fr(v)} min`, paris: () => `${fr(v)} min`,
     dpe: () => DPE_CLASSES[v - 1], firstSeen: () => dayTime(new Date(v)) }[def.key];
   return `${def.label} : ${text ? text() : v}`;
 }
@@ -401,7 +420,7 @@ export function sanitizeView(raw, ctx = {}) {
   }
   if (raw.dpe && DPE_CLASSES.includes(raw.dpe.worst)) v.dpe = { worst: raw.dpe.worst, unk: raw.dpe.unk !== false };
   const strs = a => (Array.isArray(a) ? [...new Set(a.filter(s => typeof s === 'string' && s))] : []);
-  v.flags = [...new Set(strs(raw.flags).map(id => (id === 'sofa' ? 'living' : id)))].filter(id => FLAG[id]);      // the former sofa chip is the living-room one
+  v.flags = strs(raw.flags).filter(id => FLAG[id]);      // a chip of a removed taste (lot K) is dropped
   v.flagsUnk = raw.flagsUnk !== false;
   // the former "Nouveautés (moins de 48 h)" chip is now the detection-date filter: the last 2 days
   const was48 = Array.isArray(raw.flags) && raw.flags.includes('fresh');
@@ -416,7 +435,7 @@ export function sanitizeView(raw, ctx = {}) {
   v.order = strs(raw.order).map(id => (id === 'flag:fresh' ? 'seen' : id));
   // the filters on custom criteria: kept for a criterion the household does not have now (turned off then on again)
   if (raw.custom && typeof raw.custom === 'object') {
-    const c = Object.fromEntries(Object.entries(raw.custom).filter(([k, x]) => /^x_[a-z0-9_]{1,40}$/.test(k) && CUSTOM_VALUES.includes(x)));
+    const c = Object.fromEntries(Object.entries(raw.custom).filter(([k]) => CUSTOM_KEY.test(k)).map(([k, x]) => [k, customValue(k, x)]).filter(([, x]) => x != null));
     if (Object.keys(c).length) v.custom = c;
   }
   return syncOrder(v);
@@ -482,10 +501,12 @@ export function clearFilters(view) {
   delete view.custom;
   return view;
 }
-// The filter on a custom criterion: 'yes' | 'no' | 'unknown', or null to remove it.
+// The filter on a household criterion, by its kind (custom.filterDefs): 'yes' | 'no' | 'unknown' (tri, and scale too),
+// {min, max} (range: scale in %, number in its unit), [choice | 'unknown', …] (multi); null, or a value its definition
+// does not take, removes it.
 export function setCustom(view, key, value) {
-  const c = { ...(view.custom || {}) };
-  if (CUSTOM_VALUES.includes(value)) c[key] = value; else delete c[key];
+  const c = { ...(view.custom || {}) }, v = customValue(key, value);
+  if (v != null) c[key] = v; else delete c[key];
   if (Object.keys(c).length) view.custom = c; else delete view.custom;
   return touch(view, 'custom:' + key);
 }

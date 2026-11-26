@@ -34,7 +34,8 @@
         "cache_dir": { "$ref": "#/$defs/path" },
         "backup_dir": { "$ref": "#/$defs/path" },
         "capture_config": { "$ref": "#/$defs/path" },
-        "lock_file": { "$ref": "#/$defs/path" }
+        "lock_file": { "$ref": "#/$defs/path" },
+        "criteria_dir": { "$ref": "#/$defs/path" }
       }
     },
     "auth": {
@@ -114,8 +115,10 @@
       "additionalProperties": false,
       "properties": {
         "enabled": { "type": "boolean" },
-        "backend": { "enum": ["cli", "api"] },
+        "backend": { "enum": ["cli", "api", "openai", "openai_compatible"] },
         "model": { "type": "string", "minLength": 1 },
+        "base_url": { "type": "string", "minLength": 1 },
+        "api_key_env": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]*$" },
         "claude_bin": { "type": "string", "minLength": 1 },
         "per_run_cap": { "type": "integer", "minimum": 0 },
         "timeout_seconds": { "type": "integer", "minimum": 1 },
@@ -147,7 +150,13 @@
             "tests_per_day": { "type": "integer", "minimum": 0 },
             "test_sample": { "type": "integer", "minimum": 1, "maximum": 20 },
             "max_description_chars": { "type": "integer", "minimum": 100 },
-            "model": { "type": "string", "minLength": 1 }
+            "model": { "type": "string", "minLength": 1 },
+            "photo_per_run_cap": { "type": "integer", "minimum": 0 },
+            "calls_per_day": { "type": "integer", "minimum": 0 },
+            "max_photos": { "type": "integer", "minimum": 1, "maximum": 20 },
+            "max_model": { "type": "integer", "minimum": 0, "maximum": 50 },
+            "max_total": { "type": "integer", "minimum": 0, "maximum": 200 },
+            "module_seconds": { "type": "integer", "minimum": 1 }
           }
         }
       },

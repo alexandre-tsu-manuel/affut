@@ -29,9 +29,12 @@ CONTRAST = """sel => { const lum = c => { const v = c.match(/[0-9.]+/g).slice(0,
 OVERLAP = """id => { const cs = [...document.querySelectorAll(`#q-axis-${id} .qs-axis-area .qs-chip`)].map(c => c.getBoundingClientRect()), area = document.querySelector(`#q-axis-${id}`).getBoundingClientRect(); let n = 0;
   for (let i = 0; i < cs.length; i++) { if (cs[i].left < area.left - 1 || cs[i].right > area.right + 1) n++; for (let j = i + 1; j < cs.length; j++) if (cs[i].left < cs[j].right && cs[j].left < cs[i].right && cs[i].top < cs[j].bottom && cs[j].top < cs[i].bottom) n++; } return n; }"""
 # rows rated at the first pass (two are left out on purpose), per profile
-RATES = {"p2": {"c_drive": 5, "p_paris": 4, "c_surface": 4, "p_parking": 3, "p_summer": 2, "p_outdoor": 3, "p_bedroom": 3, "layout_office": 6, "layout_living": 5, "layout_wc": 1, "aes_parquet": 2, "aes_old": 1, "capped": 0, "p_supermarket": 3, "c_pharmacy": 1},
-         "p1": {"c_drive": 6, "p_paris": 2, "c_surface": 5, "p_parking": 5, "p_summer": 4, "p_outdoor": 3, "p_bedroom": 4, "layout_office": 2, "layout_living": 3, "layout_wc": 3, "aes_parquet": 1, "aes_old": 1, "p_supermarket": 4, "c_pharmacy": 2, "p_safety": 5}}
-LEFT = {"p2": ["aes_recent", "p_safety"], "p1": ["aes_recent"]}        # p1 also has "capped" taken over from the former page
+RATES = {"p2": {"c_drive": 6, "p_paris": 4, "c_surface": 4, "p_parking": 3, "p_outdoor": 3, "p_supermarket": 3, "c_pharmacy": 1},
+         "p1": {"c_drive": 6, "p_paris": 2, "c_surface": 5, "p_parking": 5, "p_outdoor": 3, "p_supermarket": 4, "c_pharmacy": 2}}
+LEFT = {"p2": ["capped", "p_safety"], "p1": ["p_safety"]}        # p1 also has "capped" taken over from the former page
+N_ROWS = 9              # the rows of the Questions page once lot K removed the first household's tastes
+# the row whose "Indispensable" proposes a filter, and the cut it switches on
+MUST = {"p2": ("c_drive", "drive"), "p1": ("c_drive", "drive")}
 
 
 def run(browser, base, bc):
@@ -53,18 +56,19 @@ def run(browser, base, bc):
             page.goto(base); bc.wait_cards(page)
             codes = [page.evaluate(PUT, [prof, q, v]) for q, v in (("capped", 25), ("supermarket_5_15", 100))]
             check(codes == [200, 200], f"{L} deux anciennes réponses en euros présentes sur le serveur (format d'avant, inchangé)")
-            # an answer about the former 4 m sofa (before 22/11/2026): read as "Un grand séjour"
-            check(page.evaluate(PUT, [prof, "iv_layout_sofa", 500]) == 200, f"{L} une réponse « canapé de 4 m » d'avant présente sur le serveur")
+            # answers of rows removed by lot K (the first household's tastes): ignored by the page, left on the server
+            codes = [page.evaluate(PUT, [prof, q, v]) for q, v in (("iv_layout_office", 500), ("iv_p_summer", 400), ("iv_aes_old", 300))]
+            check(codes == [200, 200, 200], f"{L} trois réponses de lignes retirées par le lot K présentes sur le serveur")
         load()
         if prof == "p1":
-            check(page.locator('[data-val="layout_living"]').inner_text() == "Très important" and "canapé" not in page.locator("#questions").inner_text().lower()
-                  and "Un grand séjour" in page.locator('[data-row="layout_living"] .qs-label').inner_text(),
-                  f"{L} l'importance donnée au canapé de 4 m est reprise pour « Un grand séjour » ; plus aucun canapé dans la page")
+            qt = page.locator("#questions").inner_text().lower()
+            check(page.locator('[data-row="layout_office"], [data-row="p_summer"], [data-row="aes_old"]').count() == 0 and not re.search(r"bureau|confort d'été|chats|apparence", qt),
+                  f"{L} les réponses des lignes retirées sont ignorées : ni bureau, ni confort d'été, ni chats dans la page")
         weights0 = page.evaluate("JSON.stringify(window.__appart.S.settings.weights)")
         # ---- 1. the overview
         txt = page.locator("#questions").inner_text()
-        check(page.locator("#tabbtn-questions").get_attribute("aria-selected") == "true" and page.locator(".qs-row[data-state]:not(.like)").count() == 17 and page.locator(".qs-row > .qs-scale .qs-lv").count() == 17 * 7
-              and page.locator("#q-step-rate").get_attribute("aria-current") == "step", f"{L} la page s'ouvre sur la vue d'ensemble : 17 lignes, une échelle à 7 crans chacune, trois écrans toujours accessibles")
+        check(page.locator("#tabbtn-questions").get_attribute("aria-selected") == "true" and page.locator(".qs-row[data-state]:not(.like)").count() == N_ROWS and page.locator(".qs-row > .qs-scale .qs-lv").count() == N_ROWS * 7
+              and page.locator("#q-step-rate").get_attribute("aria-current") == "step", f"{L} la page s'ouvre sur la vue d'ensemble : {N_ROWS} lignes, une échelle à 7 crans chacune, trois écrans toujours accessibles")
         check("€" not in txt and "euros" not in page.locator("#summary").inner_text() and "comparer les critères entre eux" in txt and "Le poids du coût se règle à part" in txt,
               f"{L} aucun montant demandé ; les deux phrases d'explication sont là")
         first = page.locator('[data-row="c_drive"] .qs-label').inner_text()
@@ -94,7 +98,8 @@ def run(browser, base, bc):
         stored = page.evaluate(ANSWERS)
         want = {f"iv_{r}": l * 100 for r, l in RATES[prof].items()}
         got = {k: v["value"] for k, v in stored[prof].items() if k.startswith("iv_")}
-        check("iv_layout_sofa" not in stored[prof], f"{L} la réponse d'avant sur le canapé est retirée du serveur dès que « grand séjour » est noté")
+        if prof == "p1":
+            check(stored[prof].get("iv_layout_office", {}).get("value") == 500, f"{L} la réponse d'une ligne retirée reste telle quelle sur le serveur (rien n'est réécrit)")
         other = "p1" if prof == "p2" else "p2"
         check(all(got.get(k) == v for k, v in want.items()) and (prof == "p1" or not stored[other]), f"{L} {len(want)} lignes notées en {len(want)} gestes, enregistrées pour {who} seulement")
         # fine adjustment without thinking in numbers
@@ -104,33 +109,34 @@ def run(browser, base, bc):
         check(val("iv_p_parking") == RATES[prof]["p_parking"] * 100 + 25 and "un peu plus" in t1 and val("iv_c_pharmacy") == RATES[prof]["c_pharmacy"] * 100 - 25 and "un peu moins" in page.locator('[data-val="c_pharmacy"]').inner_text(),
               f"{L} « un peu plus » / « un peu moins » : entre deux crans, sans chiffre (« {t1} »)")
         if not phone:
-            page.locator('[data-row="layout_wc"] > .qs-scale .qs-lv[tabindex="0"]').focus(); page.keyboard.press("ArrowRight"); page.keyboard.press("ArrowRight"); page.keyboard.press("Enter"); page.wait_for_timeout(250)
-            check(val("iv_layout_wc") == 300 and page.evaluate("document.activeElement.dataset.f") == "lv:layout_wc:3", f"{L} au clavier : flèches puis Entrée, le focus reste sur le cran choisi")
-            hit('[data-row="layout_wc"] > .qs-scale .qs-lv[data-l="1"]'); page.wait_for_timeout(200)
+            r0 = RATES[prof]["p_supermarket"]
+            page.locator('[data-row="p_supermarket"] > .qs-scale .qs-lv[tabindex="0"]').focus(); page.keyboard.press("ArrowRight"); page.keyboard.press("ArrowRight"); page.keyboard.press("Enter"); page.wait_for_timeout(250)
+            check(val("iv_p_supermarket") == (r0 + 2) * 100 and page.evaluate("document.activeElement.dataset.f") == f"lv:p_supermarket:{r0 + 2}", f"{L} au clavier : flèches puis Entrée, le focus reste sur le cran choisi")
+            hit(f'[data-row="p_supermarket"] > .qs-scale .qs-lv[data-l="{r0}"]'); page.wait_for_timeout(200)
         # detail of a row: its items follow it until rated alone
         hit('[data-more="p_outdoor"]'); page.wait_for_selector("#q-subs-p_outdoor", timeout=3000)
         subs = page.locator("#q-subs-p_outdoor .qs-sub").count(); inh = page.locator('[data-item="outdoor_balcony"] .qs-val').inner_text()
-        hit('[data-item="outdoor_cats"] .qs-lv[data-l="5"]'); page.wait_for_timeout(250)
-        check(subs == 4 and "suit la ligne" in inh and val("iv_outdoor_cats") == 500 and page.locator('[data-item="outdoor_cats"] .qs-val').inner_text() == "Très important",
-              f"{L} « détailler » : balcon, terrasse, jardin, jardin sûr pour les chats ; chacun suit la ligne ({inh}) jusqu'à être noté à part")
+        hit('[data-item="outdoor_garden"] .qs-lv[data-l="5"]'); page.wait_for_timeout(250)
+        check(subs == 3 and "suit la ligne" in inh and val("iv_outdoor_garden") == 500 and page.locator('[data-item="outdoor_garden"] .qs-val').inner_text() == "Très important",
+              f"{L} « détailler » : balcon, terrasse, jardin ; chacun suit la ligne ({inh}) jusqu'à être noté à part")
         # what was left out is listed first and stays reachable
         todo = page.locator("#q-todo").inner_text(); n_left = len(LEFT[prof])
-        check(page.locator("#q-count").inner_text() == f"{17 - n_left} sur 17" and all(page.locator(f'[data-row="{r}"]').get_attribute("data-state") == "none" for r in LEFT[prof])
-              and ("récent ou rénové" in todo) and (f"Reprendre les {n_left} questions" in todo or "Reprendre la question" in todo), f"{L} lignes laissées de côté : marquées « sans réponse » et listées en tête ({todo.splitlines()[0][:70]}…)")
+        check(page.locator("#q-count").inner_text() == f"{N_ROWS - n_left} sur {N_ROWS}" and all(page.locator(f'[data-row="{r}"]').get_attribute("data-state") == "none" for r in LEFT[prof])
+              and (f"Reprendre les {n_left} questions" in todo or "Reprendre la question" in todo), f"{L} lignes laissées de côté : marquées « sans réponse » et listées en tête ({todo.splitlines()[0][:70]}…)")
         bc.no_junk(page, f"questions, lignes notées ({width} px)")
         page.evaluate("window.scrollTo(0, 0)"); shot(page, f"{name}-light-questions-liste", wait=300)
         page.screenshot(path=str(bc.SHOTS / f"{name}-light-questions-liste-entier.png"), full_page=True)
         # resume after a reload
         load()
-        check(page.locator("#q-count").inner_text() == f"{17 - n_left} sur 17" and page.locator('[data-val="c_drive"]').inner_text() == LEVELS[RATES[prof]["c_drive"]] and page.locator("#q-step-rate").get_attribute("aria-current") == "step",
+        check(page.locator("#q-count").inner_text() == f"{N_ROWS - n_left} sur {N_ROWS}" and page.locator('[data-val="c_drive"]').inner_text() == LEVELS[RATES[prof]["c_drive"]] and page.locator("#q-step-rate").get_attribute("aria-current") == "step",
               f"{L} après rechargement : on retrouve la vue d'ensemble avec tout ce qui est noté")
 
         # ---- 1 bis. the frieze: the same values, dragged along an axis
         hit("#q-mode-axis"); page.wait_for_selector("#q-axis-trajets", timeout=3000); page.wait_for_timeout(250)
         placed = page.locator("#q-axis-trajets .qs-axis-area .qs-chip, #q-axis-logement .qs-axis-area .qs-chip, #q-axis-quartier .qs-axis-area .qs-chip").count(); tray = page.locator(".qs-tray .qs-chip").count()
         lap = sum(page.evaluate(OVERLAP, a) for a in ("trajets", "logement", "quartier", "top"))
-        check(placed == 17 - n_left and tray == n_left and page.locator("#q-axis-top .qs-axis-area .qs-chip").count() == 8 and lap == 0 and bc.overflow(page) <= 0,
-              f"{L} frise : {placed} étiquettes placées sur trois axes, {tray} en attente, un axe « tout ensemble » de 8 ; aucune ne se chevauche ni ne sort de l'axe")
+        check(placed == N_ROWS - n_left and tray == n_left and page.locator("#q-axis-top .qs-axis-area .qs-chip").count() == min(8, placed) and lap == 0 and bc.overflow(page) <= 0,
+              f"{L} frise : {placed} étiquettes placées sur trois axes, {tray} en attente, un axe « tout ensemble » de {min(8, placed)} ; aucune ne se chevauche ni ne sort de l'axe")
         chip = page.locator('#q-axis-trajets [data-chip="p_paris"]'); chip.evaluate("e => e.scrollIntoView({ block: 'center' })"); page.wait_for_timeout(200)
         box = chip.bounding_box(); axis_w = page.locator("#q-axis-trajets .qs-axis-area").bounding_box()["width"]; y0 = page.evaluate("window.scrollY")
         cx, cy, dx = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, axis_w / 6
@@ -165,7 +171,7 @@ def run(browser, base, bc):
         # ---- 2. a short batch of varied questions
         hit("#q-to-refine"); page.wait_for_selector("#q-card", timeout=5000)
         check(page.locator("#q-step").inner_text() == "Question 1 sur 8" and page.locator('#q-card[data-q="curve"][data-crit="drive"]').count() == 1 and "€" not in page.locator("#q-card").inner_text(),
-              f"{L} « Préciser » : série de 8, la plus utile d'abord (la courbe du trajet en voiture)")
+              f"{L} « Préciser » : série de 8, la plus utile d'abord (la courbe du trajet en voiture) — vu : « {page.locator('#q-step').inner_text()} », {page.locator('#q-card').get_attribute('data-q')} {page.locator('#q-card').get_attribute('data-crit') or page.locator('#q-card').get_attribute('data-pair')}")
         cap0 = page.locator("#q-curve-cap").inner_text()
         # each tap is followed until its answer is stored and the card redrawn, then the next one is sent: on a busy
         # machine a tap sent while the card is still being redrawn after the previous one is lost (a fixed pause is not enough)
@@ -241,7 +247,7 @@ def run(browser, base, bc):
         hit("#q-resume"); page.wait_for_selector(f'#q-card[data-pair="{passed}"]', timeout=5000)
         hit('.qs-ans[data-v="4"]'); page.wait_for_timeout(500)
         hit("#q-step-rate"); page.wait_for_selector(".qs-row", timeout=5000)
-        check(val(passed) == 4 and page.locator("#q-todo").count() == 0 and page.locator("#q-count").inner_text() == "17 sur 17", f"{L} la comparaison passée se reprend et se répond ; plus rien en attente, 17 sur 17")
+        check(val(passed) == 4 and page.locator("#q-todo").count() == 0 and page.locator("#q-count").inner_text() == f"{N_ROWS} sur {N_ROWS}", f"{L} la comparaison passée se reprend et se répond ; plus rien en attente, {N_ROWS} sur {N_ROWS}")
         # a row re-opens its own questions
         hit('[data-curve="drive"]'); page.wait_for_selector('#q-card[data-q="curve"][data-crit="drive"]', timeout=5000)
         check(page.locator('.qs-opt[data-comfort="15"]').get_attribute("aria-checked") == "true" and "Trajet" in page.locator("#q-step").inner_text() or "trajet" in page.locator("#q-step").inner_text(),
@@ -250,7 +256,7 @@ def run(browser, base, bc):
         # ---- 3. the summary
         hit("#q-step-summary"); page.wait_for_selector("#q-weights", timeout=5000); page.wait_for_timeout(400)
         says = page.locator("#q-says li").all_inner_texts()
-        check(len(says) >= 4 and any("pour toi :" in s for s in says) and not any("€" in s for s in says) and page.locator("#q-says [data-edit]").count() >= 17,
+        check(len(says) >= 4 and any("pour toi :" in s for s in says) and not any("€" in s for s in says) and page.locator("#q-says [data-edit]").count() >= N_ROWS,
               f"{L} bilan en clair, sans euros : {' | '.join(s.strip() for s in says[:2])}")
         basis = page.locator("#q-basis").inner_text()
         other_name = "Chloé" if prof == "p2" else "Bruno"
@@ -261,7 +267,7 @@ def run(browser, base, bc):
         check(page.evaluate("JSON.stringify(window.__appart.S.settings.weights)") == weights0 and page.locator("#q-apply").is_enabled() and page.locator("#q-top10 li").count() >= 1 and page.locator("#q-top10 .qs-delta").count() == page.locator("#q-top10 li").count(),
               f"{L} rien n'est appliqué avant « Appliquer cette formule » ; les 10 premières avec leur changement de rang")
         sug = page.locator("#q-sug .callout").all_inner_texts()
-        must_row = "layout_office" if prof == "p2" else "c_drive"
+        must_row, cut = MUST[prof]
         check(any("indispensable pour toi" in s for s in sug) and not any(other_name in s for s in sug) and page.locator(f'#q-sug [data-must="{must_row}"]').count() == 1, f"{L} « indispensable » propose un filtre sans l'appliquer : {sug[0][:70] if sug else '-'}")
         # the former "désaccords" view: "Vos deux formules côte à côte", information only (weights side by side, both
         # friezes on one axis in two colours, thresholds, cuts), then "Vos coups de cœur communs"
@@ -275,7 +281,7 @@ def run(browser, base, bc):
         check(page.locator("#q-duo-title").inner_text() == "Vos deux formules côte à côte" and page.locator("#q-step-duo").get_attribute("aria-current") == "step"
               and page.locator("#q-duo-weights .qs-duo-row").count() == n_w and page.locator("#q-duo-weights .qs-duo-bar.m0").count() == n_w and page.locator("#q-duo-weights .qs-duo-bar.m1").count() == n_w
               and page.locator("#q-duo-legend").inner_text().split() == [who, other_name], f"{L} « Vos deux formules côte à côte » : {n_w} poids, une barre par profil ({who} puis {other_name})")
-        check(n_mine >= 14 and (n_other >= 14 if prof == "p1" else n_other == 0) and all(page.evaluate(OVERLAP, f"both-{g}") == 0 for g in ("trajets", "logement", "quartier"))
+        check(n_mine >= N_ROWS - 2 and (n_other >= N_ROWS - 2 if prof == "p1" else n_other == 0) and all(page.evaluate(OVERLAP, f"both-{g}") == 0 for g in ("trajets", "logement", "quartier"))
               and page.locator("#q-duo-friezes button").count() == 0, f"{L} les deux frises sur le même axe, en deux couleurs ({n_mine} étiquettes de {who}, {n_other} de {other_name}), sans chevauchement, en lecture seule")
         check(page.locator("#q-duo-curves li").count() == 6 and page.locator("#q-duo-cuts tbody tr").count() >= 6 and page.locator("#q-duo-cuts th").all_inner_texts() == [who, other_name],
               f"{L} seuils des courbes et seuils éliminatoires de chacun, côte à côte")
@@ -309,9 +315,11 @@ def run(browser, base, bc):
         # the weight of the cost: its own lever, applied at once, live top 10, kept after a reload
         page.goto(base); bc.wait_cards(page); order0 = bc.order(page)
         load(); hit("#q-step-summary"); page.wait_for_selector("#q-families", timeout=5000)
+        # the lever shows the cost's share of the note, on 100 (the stored weights need not add up to 100 before)
+        v_cost = float(page.locator("#qw-fam-cout").input_value())
         hit('[data-k="fam-cout"] [data-step="+"]'); page.wait_for_timeout(700)
         s3 = page.evaluate(SETTINGS); live = page.locator('[data-k="fam-cout"] .qs-wlive').inner_text()
-        check(s3["weights"]["cost"] == w0["cost"] + 0.5 and abs(sum(s3["weights"].values()) - 100) < 0.01 and "rang" in live and "100" in page.locator("#q-wsum").inner_text(),
+        check(abs(s3["weights"]["cost"] - (v_cost + 0.5)) < 0.01 and abs(sum(s3["weights"].values()) - 100) < 0.01 and "rang" in live and "100" in page.locator("#q-wsum").inner_text(),
               f"{L} « Poids du coût dans la note » : + donne {s3['weights']['cost']:g}, les autres se resserrent (total 100), enregistré tout de suite ({live})")
         page.evaluate("""() => { const s = document.getElementById('qw-fam-cout'); s.value = 60; s.dispatchEvent(new Event('input', { bubbles: true })); }"""); page.wait_for_timeout(250)
         prev_title = page.locator("#q-top10-wrap h3").inner_text(); prev_live = page.locator('[data-k="fam-cout"] .qs-wlive').inner_text()
@@ -344,18 +352,17 @@ def run(browser, base, bc):
               f"{L} le critère suit de nouveau les réponses ; l'équivalent en euros n'est qu'une lecture ({page.locator('[data-k=\"parking\"] .qs-eq').inner_text()})")
         # the proposed filter: switched on only by its button, then undone
         hit(f'#q-sug [data-must="{must_row}"]'); page.wait_for_selector(".toast", timeout=5000); page.wait_for_timeout(600)
-        cut = {"layout_office": "office", "c_drive": "drive"}[must_row]
         on = page.evaluate(SETTINGS)["cuts"][cut]; active = page.locator("#q-sug .badge").first.inner_text() if page.locator("#q-sug .badge").count() else ""
         hit("#q-undo"); page.wait_for_timeout(700); off = page.evaluate(SETTINGS)["cuts"][cut]
-        check(on["on"] is True and active == "filtre actif" and (off["on"] is False or off.get("max") == 45), f"{L} « Activer ce filtre » l'active, « Annuler » le retire")
+        check(on["on"] is True and active == "filtre actif" and (off["on"] is False or off.get("max") == 45 or not off), f"{L} « Activer ce filtre » l'active, « Annuler » le retire")
         # "modifier" from the summary re-opens the row
-        hit('#q-says [data-edit="layout_office"]'); page.wait_for_selector('[data-row="layout_office"].flash', timeout=5000)
+        hit(f'#q-says [data-edit="{must_row}"]'); page.wait_for_selector(f'[data-row="{must_row}"].flash', timeout=5000)
         check(page.locator("#q-step-rate").get_attribute("aria-current") == "step", f"{L} toucher un critère du bilan rouvre sa ligne dans la vue d'ensemble")
         if prof == "p1":        # three comparisons that cannot hold together
-            a, b, c = "layout_office", "layout_living", "layout_wc"
+            a, b, c = "parking", "outdoor", "capped"        # items, in the order of the pool
             for k, v in ((f"pr_{a}__{b}", 1), (f"pr_{b}__{c}", 1), (f"pr_{a}__{c}", 5)):
                 page.evaluate(PUT, [prof, k, v])
-            for r in (a, b, c):
+            for r in ("p_parking", "p_outdoor", "capped"):
                 page.evaluate(PUT, [prof, f"iv_{r}", 300])
             load(); hit("#q-step-summary"); page.wait_for_selector("#q-contra", timeout=5000)
             check("Réponses contradictoires" in page.locator("#q-contra").inner_text() and page.locator("#q-contra-fix").count() == 1, f"{L} comparaisons qui se contredisent : signalées dans le bilan, avec « Revoir »")
@@ -411,10 +418,10 @@ def stage2(browser, base, bc):
         load()
         check("euros" not in page.locator("#summary").inner_text() and "Aucun montant" in page.locator("#summary").inner_text(), f"{L} sous-titre de la page (app.js) : plus de « en euros par mois »")
         if phone:
-            check(page.evaluate("getComputedStyle(document.querySelector('.qs-foot')).position") == "static", f"{L} sur téléphone la barre « n sur 17 · Bilan · Préciser » est en fin de liste : elle ne couvre plus la ligne lue")
+            check(page.evaluate("getComputedStyle(document.querySelector('.qs-foot')).position") == "static", f"{L} sur téléphone la barre « n sur 9 · Bilan · Préciser » est en fin de liste : elle ne couvre plus la ligne lue")
         # ---- likes and dislikes
         rows = page.locator("#q-likes .qs-row.like").count(); unset = page.locator("#q-likes .qs-val.none").all_inner_texts()
-        check(rows == 5 and page.locator('#q-likes [data-row="f_tiles"] [data-like="tiles"]').count() == 1 and (prof == "p1" or (len(unset) == 5 and set(unset) == {"pas encore répondu"})), f"{L} « Ce qui te plaît ou te gêne » : 5 lignes à piste continue (rez-de-chaussée, dernier étage, étage élevé, cave, carrelage dans les pièces de vie), sans réponse au départ (« pas encore répondu », pas « égal »)")
+        check(rows == 4 and page.locator('#q-likes [data-row="f_tiles"]').count() == 0 and (prof == "p1" or (len(unset) == 4 and set(unset) == {"pas encore répondu"})), f"{L} « Ce qui te plaît ou te gêne » : 4 lignes à piste continue (rez-de-chaussée, dernier étage, étage élevé, cave), sans réponse au départ (« pas encore répondu », pas « égal »)")
         page.locator('[data-row="f_ground_floor"]').evaluate("e => e.scrollIntoView({ block: 'center' })")
         for _ in range(4):        # four steps down, each one stored and drawn before the next is sent (see the curve above)
             v0 = val("bp_ground_floor")
@@ -444,7 +451,7 @@ def stage2(browser, base, bc):
         pts0 = [int(v) for v in page.evaluate("[...document.querySelectorAll('#q-subs-p_outdoor .qs-num')].map(i => i.value)")]; b0 = val("iv_outdoor_balcony")
         hit('[data-item="outdoor_balcony"] [data-pt-step="+"]'); page.wait_for_timeout(600)
         pts1 = [int(v) for v in page.evaluate("[...document.querySelectorAll('#q-subs-p_outdoor .qs-num')].map(i => i.value)")]
-        check(len(pts0) == 4 and sum(pts0) == 100 and sum(pts1) == 100 and pts1[0] == pts0[0] + 5 and (val("iv_outdoor_balcony") or 0) > (b0 or 0) and "100 points" in page.locator("#q-subs-p_outdoor .qs-pt-sum").inner_text(),
+        check(len(pts0) == 3 and sum(pts0) == 100 and sum(pts1) == 100 and pts1[0] == pts0[0] + 5 and (val("iv_outdoor_balcony") or 0) > (b0 or 0) and "100 points" in page.locator("#q-subs-p_outdoor .qs-pt-sum").inner_text(),
               f"{L} « répartir 100 points » dans une ligne : {pts0} → {pts1}, toujours 100 ; le balcon monte d'autant sur l'échelle")
         page.locator('[data-row="p_outdoor"]').evaluate("e => e.scrollIntoView({ block: 'center' })"); shot(page, f"{name}-light-questions-points", wait=300)
         hit('[data-points-off="p_outdoor"]'); page.wait_for_timeout(300)
@@ -457,9 +464,14 @@ def stage2(browser, base, bc):
         # ---- the cost: its curve, then scenarios that suggest its weight
         hit("#q-step-summary"); page.wait_for_selector("#q-cost-more", timeout=5000)
         hit("#q-cost-curve"); page.wait_for_selector('#q-card[data-crit="cost"]', timeout=5000)
-        hit('.qs-opt[data-comfort="1400"]'); page.wait_for_timeout(350); hit('.qs-opt[data-bother="1700"]'); page.wait_for_timeout(450)
+        # two anchors among the proposed amounts (they follow the household's budget): one in the middle, the next one above
+        opts = page.eval_on_selector_all(".qs-opt[data-comfort]:not([disabled])", "es => es.map(e => +e.dataset.comfort)"); c_cost = opts[len(opts) // 2]
+        hit(f'.qs-opt[data-comfort="{c_cost}"]'); page.wait_for_timeout(350)
+        b_cost = [v for v in page.eval_on_selector_all(".qs-opt[data-bother]:not([disabled])", "es => es.map(e => +e.dataset.bother)") if v > c_cost][0]
+        hit(f'.qs-opt[data-bother="{b_cost}"]'); page.wait_for_timeout(450)
+        eur = lambda v: f"{v:,}".replace(",", " ") + " €"
         aria = re.sub(r"\s", " ", page.locator(".qs-curve").get_attribute("aria-label"))
-        check(val("tc_cost") == 1400 and val("tg_cost") == 1700 and "100 % à 1 400 €" in aria and "75 % à 1 700 €" in aria and "0 % à 2 000 €" in aria, f"{L} courbe du coût par deux ancrages (à l'aise, « tu commences à tiquer ») : {aria}")
+        check(val("tc_cost") == c_cost and val("tg_cost") == b_cost and f"100 % à {eur(c_cost)}" in aria and f"75 % à {eur(b_cost)}" in aria and "0 % à" in aria, f"{L} courbe du coût par deux ancrages (à l'aise, « tu commences à tiquer ») : {aria}")
         page.locator("#q-card").scroll_into_view_if_needed(); shot(page, f"{name}-light-questions-cout", wait=300)
         hit("#q-step-summary"); page.wait_for_selector("#q-price-open", timeout=5000)
         cost0 = page.evaluate("window.__appart.S.settings.weights.cost")
@@ -495,7 +507,7 @@ def stage2(browser, base, bc):
         probe = page.evaluate("""() => { const gs = window.__appart.S.groups, f = g => (g.result.likes || []).map(x => x.key).join(',');
           const gf = gs.filter(g => f(g) === 'ground_floor'), none = gs.filter(g => !(g.result.likes || []).length);
           return { gf: gf.length, lower: gf.filter(g => g.result.score < g.result.base || g.result.base === 0).length, none: none.length, same: none.filter(g => g.result.score === g.result.base).length }; }""")
-        check(s2["likes"]["ground_floor"] < 0 and s2["likes"]["top_floor"] < s2["likes"]["ground_floor"] and s2["likes"]["cellar"] > 0 and s2["cost"]["curve"][0][1] == 1 and s2["cost"]["curve"][-1][1] == 0 and 1200 <= s2["cost"]["curve"][0][0] <= 1400
+        check(s2["likes"]["ground_floor"] < 0 and s2["likes"]["top_floor"] < s2["likes"]["ground_floor"] and s2["likes"]["cellar"] > 0 and s2["cost"]["curve"][0][1] == 1 and s2["cost"]["curve"][-1][1] == 0 and c_cost - 200 <= s2["cost"]["curve"][0][0] <= c_cost
               and probe["gf"] > 0 and probe["lower"] == probe["gf"] and probe["none"] > 0 and probe["same"] == probe["none"] and before,
               f"{L} formule appliquée : rez-de-chaussée sans jardin {s2['likes']['ground_floor']:g} points, dernier étage {s2['likes']['top_floor']:g}, cave +{s2['likes']['cellar']:g} ; les {probe['gf']} annonces en rez-de-chaussée perdent des points, les {probe['none']} sans ces traits ne bougent pas ; courbe du coût de {s2['cost']['curve'][0][0]:g} à {s2['cost']['curve'][-1][0]:g} €")
         hit('#q-sug [data-must="top_floor"]'); page.wait_for_selector(".toast", timeout=5000); page.wait_for_timeout(600)
@@ -533,7 +545,7 @@ def stage3(browser, base, bc):
             page.wait_for_selector(sel, timeout=15000); page.wait_for_selector("#splash", state="hidden", timeout=8000); page.wait_for_timeout(200)
 
         load()
-        check(page.evaluate("getComputedStyle(document.querySelector('.qs-foot')).position") == "static", f"{L} la barre « n sur 17 · Bilan · Préciser » est en fin de liste : elle ne couvre aucune ligne")
+        check(page.evaluate("getComputedStyle(document.querySelector('.qs-foot')).position") == "static", f"{L} la barre « n sur 9 · Bilan · Préciser » est en fin de liste : elle ne couvre aucune ligne")
         # ---- price scenarios: realistic
         hit("#q-step-summary"); page.wait_for_selector("#q-price-open", timeout=5000); hit("#q-price-open"); page.wait_for_selector('#q-card[data-q="price"]', timeout=5000)
         seen = []
@@ -641,7 +653,9 @@ def stage3(browser, base, bc):
         check(re.search(r"Ta formule la notait \d+ sur 100 : (tu es (plus|moins) emballé qu'elle|vous êtes à peu près d'accord)", reveal) and page.locator("#q-appeal-val").inner_text() == "Je veux la visiter" and chips >= 3
               and page.locator(".qs-re").count() == 0 and "Touche seulement ce qui a compté" in page.locator("#q-card").inner_text(),
               f"{L} après la réponse : « {reveal} » ; puis {chips} étiquettes simples, « touche seulement ce qui a compté »")
-        c0 = page.locator(".qs-chip2").first.get_attribute("data-chip"); states = []
+        # a chip whose line can still move (the trajet by car is "Indispensable" for Bruno, already at the top of the scale)
+        chip_ids = lambda: page.eval_on_selector_all(".qs-chip2", "es => es.map(e => e.dataset.chip)")
+        c0 = next(c for c in chip_ids() if c != "drive"); states = []
         for _ in range(3):
             hit(f'.qs-chip2[data-chip="{c0}"]'); page.wait_for_timeout(200); states.append(page.locator(f'.qs-chip2[data-chip="{c0}"]').get_attribute("data-state"))
         hit(f'.qs-chip2[data-chip="{c0}"]'); page.wait_for_timeout(200)
@@ -651,7 +665,7 @@ def stage3(browser, base, bc):
         hit("#q-react-next"); page.wait_for_function(f"document.querySelector('#q-card') && document.querySelector('#q-card').dataset.key !== {json.dumps(k1)}", timeout=8000); page.wait_for_timeout(300)
         k2 = page.locator("#q-card").get_attribute("data-key")
         setv("#q-appeal", 0); page.wait_for_selector("#q-reveal", timeout=3000)
-        c1 = page.locator(".qs-chip2").first.get_attribute("data-chip")
+        c1 = next((c for c in chip_ids() if c not in ("drive", c0)), c0)
         hit(f'.qs-chip2[data-chip="{c1}"]'); page.wait_for_timeout(200); hit(f'.qs-chip2[data-chip="{c1}"]'); page.wait_for_timeout(200)
         page.locator("#q-react-text").fill("La cuisine a l'air minuscule."); hit("#q-react-next"); page.wait_for_timeout(900)
         k3 = page.locator("#q-card").get_attribute("data-key") if page.locator('#q-card[data-q="react"]').count() else None

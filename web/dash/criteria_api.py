@@ -1,7 +1,9 @@
-"""Custom criteria of the household (docs/ARCHITECTURE-H.md §11.1.6), for the Réglages page.
+"""Criteria of the household (docs/ARCHITECTURE-H.md §11.1.6; docs/ARCHITECTURE-K.md §12.2.7, §12.2.9), for the
+Réglages page.
 
     GET    api/household/criteria/custom             viewer: {"criteria": [entry of §11.1.4], "limit": 8, "enrich": true,
-                                                     "revision": 14}
+                                                     "revision": 14}; both origins: `page` (custom_criteria) and
+                                                     `disk` (local_criteria, with `custom.path`, its folder)
     POST   api/household/criteria/custom             owner, If-Match: creates one (201, job criteria-eval)
     PUT    api/household/criteria/custom/{id}        owner, If-Match: changes one (job only when its version changes)
     DELETE api/household/criteria/custom/{id}        owner, If-Match: archives it
@@ -18,6 +20,11 @@ A trial of a method without model is computed in the request (state "done"). The
 its answer under that version, or "unavailable" with unavailable_reason "enrich_disabled" when the model is off).
 The trial's answers land in criteria_evals under the criterion's version: saving it as it is does not redo them.
 The rates (`coverage` of each entry) are read from appart.db at most once a minute (customcrit.cached_coverage).
+
+A criterion written on the server (origin `disk`, <criteria_dir>/<slug>/) is read-only here: PUT, DELETE and a trial
+naming it (body `id`) answer 409 {"detail": "disk_criterion", "path": "<folder>"}; the file is the authority. The web
+server never imports critlocal nor critrun, and never loads a criterion's module: it reads the rows of local_criteria
+that `critlocal.sync` wrote, nothing else (test_local_code.py).
 """
 from __future__ import annotations
 
@@ -101,12 +108,68 @@ async def _write(request: Request, actor: Actor, work, status: int = 200):
     return JSONResponse(out, status_code=status, headers=_etag(out["revision"]))
 
 
+# ------------------------------------------------------------------------------------------------ disk criteria
+def _folder(slug: str) -> str:
+    """The folder of a criterion written on the server: criteria_dir / slug (read from the configuration, no file
+    touched, critlocal not imported)."""
+    try:
+        return str(deploy_mod.get().path("criteria_dir") / str(slug))
+    except Exception:  # noqa: BLE001 - a configuration that cannot be read: the slug alone still says which one
+        return str(slug)
+
+
+def _disk_rows() -> dict:
+    """{id: row} of local_criteria (removed folders included), in the shape of household.read_local."""
+    conn = settings_api._db()
+    try:
+        return {r["id"]: r for r in household_mod.read_local(conn, removed=True)}
+    finally:
+        conn.close()
+
+
+def _disk_refusal(criterion_id) -> JSONResponse | None:
+    """409 disk_criterion when `criterion_id` names a criterion written on the server, else None."""
+    if not isinstance(criterion_id, str) or not criterion_id:
+        return None
+    row = _disk_rows().get(criterion_id)
+    if row is None:
+        return None
+    return JSONResponse({"detail": "disk_criterion", "path": _folder(row.get("slug") or criterion_id[2:])},
+                        status_code=409)
+
+
+def _asks(d: dict) -> list[dict]:
+    return [{"id": a.get("id"), "analyzer": a.get("analyzer"), "question": a.get("question")}
+            for a in (d.get("ask") or []) if isinstance(a, dict)]
+
+
+def _with_origin(entries: list[dict], household) -> list[dict]:
+    """Every entry says its origin; a disk one its folder, its error and what its criterion.toml declares (mode, unit,
+    curve, values, questions), each only when customcrit.entries has not set it already."""
+    rows = {c.get("id"): c for c in (getattr(household, "custom", None) or [])}
+    for e in entries:
+        row = rows.get(e.get("id")) or {}
+        cust = e.setdefault("custom", {})
+        origin = row.get("origin") or cust.get("origin") or "page"
+        cust.setdefault("origin", origin)
+        if origin != "disk":
+            continue
+        d = row.get("def") if isinstance(row.get("def"), dict) else {}
+        cust.setdefault("path", _folder(row.get("slug") or str(e.get("id", ""))[2:]))
+        cust.setdefault("error", row.get("error"))
+        for k in ("mode", "unit", "curve", "values"):
+            if d.get(k) is not None:
+                cust.setdefault(k, d[k])
+        cust.setdefault("asks", _asks(d))
+    return entries
+
+
 # ------------------------------------------------------------------------------------------------ CRUD
 @router.get(PATH)
 def list_custom(actor: Actor = Depends(auth.current_actor)):
     d = deploy_mod.get()
     h = household_mod.load(d)
-    body = {"criteria": customcrit.entries(h, d), "limit": int(customcrit.conf().get("max_active", 8)),
+    body = {"criteria": _with_origin(customcrit.entries(h, d), h), "limit": int(customcrit.conf().get("max_active", 8)),
             "enrich": _enrich_on(d), "revision": int(h.revision or 0)}
     return JSONResponse(body, headers=_etag(int(h.revision or 0)))
 
@@ -119,12 +182,18 @@ async def post_custom(request: Request, actor: Actor = OWNER):
 
 @router.put(PATH + "/{criterion_id}")
 async def put_custom(criterion_id: str, request: Request, actor: Actor = OWNER):
+    refused = _disk_refusal(criterion_id)
+    if refused is not None:
+        return refused
     return await _write(request, actor, lambda conn, body, want, limit, by: customcrit.update(
         conn, criterion_id, body, by, expect_revision=want, max_active=limit))
 
 
 @router.delete(PATH + "/{criterion_id}")
 async def delete_custom(criterion_id: str, request: Request, actor: Actor = OWNER):
+    refused = _disk_refusal(criterion_id)
+    if refused is not None:
+        return refused
     return await _write(request, actor, lambda conn, body, want, limit, by: customcrit.archive(
         conn, criterion_id, by, expect_revision=want))
 
@@ -168,6 +237,9 @@ async def post_test(request: Request, actor: Actor = OWNER):
     body = await settings_api._body(request)
     if isinstance(body, settings_api._Bad) or not isinstance(body, dict):
         return _invalid([{"path": "", "message": "objet JSON attendu"}])
+    refused = _disk_refusal(body.get("id"))                     # a criterion written on the server is never tried here
+    if refused is not None:
+        return refused
     crit, keys, errs = _trial_crit(body)
     if errs:
         return _invalid(errs)

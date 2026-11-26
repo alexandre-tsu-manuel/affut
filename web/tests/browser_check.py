@@ -277,7 +277,7 @@ def desktop(browser, base, scheme, label, full=True):
         check(page.locator("#logo svg").count() == 1 and page.title() == "Affût" and page.evaluate("""document.fonts.check('16px Figtree') && document.fonts.check("700 16px 'Bricolage Grotesque'")""")
               and "Bricolage" in page.evaluate("getComputedStyle(document.querySelector('.price')).fontFamily") and page.locator(".hero .rings").count() == 1,
               f"{L} marque : logo, titre Affût, Figtree + Bricolage Grotesque (prix et score en caractères de titre), motif d'ondes")
-        # the first part of the lean list (api/listings?v=3, docs/ARCHITECTURE.md): the URL carries its version
+        # the first part of the lean list (api/listings?v=4, docs/ARCHITECTURE.md): the URL carries its version
         net = page.evaluate("(() => { const e = performance.getEntriesByType('resource').find(r => /api\\/listings(\\?v=\\d+)?$/.test(r.name)); return e ? [e.encodedBodySize, e.decodedBodySize] : [0, 0]; })()")
         ready_ms = page.evaluate("window.__dataReadyMs")
         check(0 < net[0] < 1_500_000 and (not PERF or ready_ms < 2000), f"{L} premier chargement : liste allégée {net[0] / 1e6:.2f} Mo compressés ({net[1] / 1e6:.1f} Mo décompressés), données prêtes et liste utilisable à {ready_ms} ms")
@@ -300,10 +300,11 @@ def desktop(browser, base, scheme, label, full=True):
         check(newp.value.url == href or newp.value.url.startswith(href[:20]) or newp.value.url == "about:blank", f"{L} un clic sur « Voir l'annonce » ouvre un nouvel onglet ({href[:50]})")
         newp.value.close()
         # contribution bar
-        segs = page.locator("#cards .card").first.locator(".contrib .seg").count()
+        segs = page.locator("#cards .card").first.locator(".contrib .seg").count(); n_crit = page.evaluate("import('./static/js/scoring.js').then(m => m.criteriaOf(window.__appart.S.settings).length)")
         page.locator("#cards .card .contrib").first.click()
-        check(segs == 14 and page.locator("#cards .card .contrib-legend .cl-row").count() == 13 and "points" in page.locator("#cards .card .contrib").first.get_attribute("aria-label"),
-              f"{L} barre de composition du score : 13 critères (les petits regroupés en « autres »), légende au clic, texte accessible")
+        n_leg = page.locator("#cards .card .contrib-legend .cl-row").count()
+        check(segs in (n_crit, n_crit + 1) and n_leg == n_crit <= 10 and "points" in page.locator("#cards .card .contrib").first.get_attribute("aria-label"),
+              f"{L} barre de composition du score : {n_leg} critères, {segs} segments (les petits regroupés en « autres »), légende au clic, texte accessible")
         shot(page, f"desktop-{scheme}-barre-composition")
         page.locator("#cards .card .contrib").first.click()
         # photos: in-place browsing, then the full-screen carousel
@@ -346,10 +347,12 @@ def desktop(browser, base, scheme, label, full=True):
     if full:
         gap = page.evaluate("document.querySelector('#panel').getBoundingClientRect().left - document.querySelector('#cards .card').getBoundingClientRect().right")
         vis = page.evaluate("[...document.querySelectorAll('#panel input[type=number], #panel select, #panel input[type=checkbox]')].filter(e => e.checkVisibility({ visibilityProperty: true })).length")
-        check(gap >= 0 and page.locator("#panel input[type=range]:visible").count() == 13 and page.locator("#panel .crit-group").all_inner_texts() == ["Trajets", "Logement", "Prix", "Quartier"] and vis == 0, f"{L} tiroir ouvert à côté de la liste (liste visible entière, écart {gap:.0f} px), 13 curseurs en 4 groupes, {vis} autre réglage visible (seuils et réglages avancés repliés)")
+        n_rng, n_crit, groups = page.locator("#panel input[type=range]:visible").count(), page.evaluate("import('./static/js/scoring.js').then(m => m.criteriaOf(window.__appart.S.settings).length)"), page.locator("#panel .crit-group").all_inner_texts()
+        check(gap >= 0 and n_rng == n_crit and groups == ["Trajets", "Logement", "Prix", "Quartier"] and vis == 0, f"{L} tiroir ouvert à côté de la liste (liste visible entière, écart {gap:.0f} px), {n_rng} curseurs en {len(groups)} groupes ({', '.join(groups)}), {vis} autre réglage visible (seuils et réglages avancés repliés)")
     shot(page, f"desktop-{scheme}-reglages-replies")
     if full:
         before = order(page)
+        cost0 = page.evaluate("window.__appart.S.settings.weights.cost")     # the default of this household
         drag_slider(page, "#w-cost", 0.5); drag_slider(page, "#w-paris", 0.62)
         page.wait_for_timeout(350)
         deltas = page.locator("#cards .delta:not([hidden])").count()
@@ -369,7 +372,7 @@ def desktop(browser, base, scheme, label, full=True):
         check(page.evaluate("window.__appart.S.settings.weights.cost") == 0 and order(page) == after, f"{L} Enregistrer : réglages retrouvés après rechargement")
         check(page.locator("#panel").evaluate("e => e.classList.contains('open')"), f"{L} Épingler : le tiroir reste ouvert au rechargement (choix mémorisé dans ce navigateur)")
         page.locator("#reset").click(); page.wait_for_timeout(500)
-        check(order(page) == before and page.evaluate("window.__appart.S.settings.weights.cost") == 17, f"{L} Réinitialiser rétablit les valeurs par défaut et l'ordre initial")
+        check(order(page) == before and page.evaluate("window.__appart.S.settings.weights.cost") == cost0, f"{L} Réinitialiser rétablit les valeurs par défaut et l'ordre initial")
         page.locator(".toast button", has_text="Annuler").last.click(); page.wait_for_timeout(400)
         check(page.evaluate("window.__appart.S.settings.weights.cost") == 0, f"{L} Réinitialiser est annulable")
         page.locator("#reset").click(); page.locator("#save").click(); page.wait_for_timeout(400)
@@ -388,7 +391,7 @@ def desktop(browser, base, scheme, label, full=True):
         # the cuts of the household's formula (scoring.js effective: its destinations, its criteria turned on), each with a switch,
         # on as the formula says; the default formula has 8 on (budget, surface, rooms, furnished, drive, price per m², employer x2)
         n_cuts = page.evaluate("(() => { const c = window.__appart.S.settings.cuts, rows = [...document.querySelectorAll('#fold-cuts .cutrow input[type=checkbox]')]; return [rows.length, rows.filter(e => c[e.id.slice(4, -3)] && c[e.id.slice(4, -3)].on).length]; })()")
-        check(page.locator("#fold-cuts input[type=checkbox]:visible").count() == n_cuts[0] >= 16 and page.locator("#fold-cuts input[type=checkbox]:checked").count() == n_cuts[1] >= 6 and page.locator("#p-range").is_visible(), f"{L} dépliés : {n_cuts[1]} seuils actifs et {n_cuts[0] - n_cuts[1]} filtres facultatifs éteints (les valeurs par défaut de scoring.js), avec interrupteur, fourchette pessimiste/optimiste dans les réglages avancés")
+        check(page.locator("#fold-cuts input[type=checkbox]:visible").count() == n_cuts[0] >= 10 and page.locator("#fold-cuts input[type=checkbox]:checked").count() == n_cuts[1] >= 6 and page.locator("#p-range").is_visible(), f"{L} dépliés : {n_cuts[1]} seuils actifs et {n_cuts[0] - n_cuts[1]} filtres facultatifs éteints (les valeurs par défaut de scoring.js), avec interrupteur, fourchette pessimiste/optimiste dans les réglages avancés")
         page.locator("#panel-close").click(); page.wait_for_timeout(400)
         check(not page.locator("#panel").evaluate("e => e.classList.contains('open')"), f"{L} le tiroir se ferme (et se désépingle)")
         # favourite star, status chip, undo, rollback
@@ -437,7 +440,8 @@ def desktop(browser, base, scheme, label, full=True):
         cols = page.evaluate("new Set([...document.querySelectorAll('#sheet .details section')].map(s => Math.round(s.getBoundingClientRect().left))).size")
         width = page.locator("#sheet .sheet-col").bounding_box()["width"]
         check(heads == expected and cols == 1 and width <= 760, f"{L} détail en une colonne de {width:.0f} px, dans l'ordre : {', '.join(heads)}")
-        check(page.locator("#sheet .details table:not(.cost-table)").first.locator("tbody tr").count() == 13, f"{L} détail du score : 13 lignes (critère, valeur, note, poids, points)")
+        n_tr, n_crit = page.locator("#sheet .details table:not(.cost-table)").first.locator("tbody tr").count(), page.evaluate("import('./static/js/scoring.js').then(m => m.criteriaOf(window.__appart.S.settings).length)")
+        check(n_tr == n_crit <= 10, f"{L} détail du score : {n_tr} lignes (critère, valeur, note, poids, points)")
         desc_html = page.evaluate("document.querySelector('#sheet .desc').innerHTML")
         check("<script" not in desc_html and "<b>" not in desc_html, f"{L} description insérée en texte, jamais en HTML")
         check("Note de test" in page.locator("#sheet .thread").inner_text(), f"{L} note saisie dans les Favoris retrouvée dans le détail après rechargement")
@@ -686,6 +690,12 @@ CARD_LAYOUT = """(() => { const bad = []; let n = 0, nophoto = 0, portrait = 0;
   return { n, nophoto, portrait, bad: bad.slice(0, 6), nbad: bad.length }; })()"""
 
 
+# the lines of the score once lot K removed the first household's tastes (the seed household's destinations are drive and paris)
+BASE_LINES = ("drive", "paris", "cost", "surface", "parking", "outdoor", "capped", "safety", "supermarket", "pharmacy")
+# words of the first household's tastes, removed by lot K: no card may show them
+TASTE_WORDS = re.compile(r"\b(esth.tique|utiles?|bureau|chats?)\b", re.I)
+
+
 def card_layout(browser, base):
     """No card text under its photo, nothing outside its box or clipped: 4 widths, scoring drawer closed and open."""
     for width in (1400, 1024, 768, 390):
@@ -701,6 +711,9 @@ def card_layout(browser, base):
             page.evaluate("document.querySelectorAll('#cards .thumb img').forEach(i => { i.loading = 'eager'; })"); page.wait_for_timeout(1500)
             r = page.evaluate(CARD_LAYOUT)
             check(r["nbad"] == 0 and r["n"] > 20 and overflow(page) <= 0, f"[cartes {width} px, tiroir {state}] {r['n']} cartes ({r['nophoto']} sans photo, {r['portrait']} photos en hauteur) : aucun texte sous la photo, rien hors boîte ni coupé" + (": " + " | ".join(r["bad"]) if r["bad"] else ""))
+            if state == "fermé":
+                taste = [t for t in page.locator("#cards .card").all_inner_texts() if TASTE_WORDS.search(t)]
+                check(not taste, f"[cartes {width} px] aucune carte ne parle des goûts du premier foyer (lot K : apparence, surface corrigée, bureau, chats)" + (": " + " | ".join(TASTE_WORDS.search(t).group(0) for t in taste[:5]) if taste else ""))
             if state == "ouvert" or width in (1024, 768):
                 page.evaluate("window.scrollTo(0, 0)"); shot(page, f"cartes-{width}-tiroir-{'ouvert' if state == 'ouvert' else 'ferme'}", wait=200)
         ctx.close()
@@ -722,10 +735,10 @@ def lean_list(browser, base):
         with urllib.request.urlopen(req, timeout=60) as r:
             raw = r.read()
             return len(raw), json.loads(gzip.decompress(raw) if r.headers.get("Content-Encoding") == "gzip" else raw)
-    size, first = get("api/listings?v=3")
+    size, first = get("api/listings?v=4")
     size_all, legacy = get("api/listings")
     n, total = len(first["listings"]), len(legacy["listings"])
-    check(first.get("v") in (2, 3) and size < 1_000_000 and size < size_all and n <= total and all(len(l["photos"]) <= 3 and "key" not in l for l in first["listings"]),
+    check(first.get("v") == 4 and size < 1_000_000 and size < size_all and n <= total and all(len(l["photos"]) <= 3 and "key" not in l for l in first["listings"]),
           f"[liste allégée] premier envoi : {n} annonces sur {total}, {size / 1e6:.2f} Mo compressé ({size / max(1, n):.0f} o par annonce ; liste complète d'avant : {size_all / 1e6:.2f} Mo), 3 photos au plus par annonce")
     late = (first.get("rest") or {}).get("count") or 0
     for width in (1400, 390):
@@ -752,7 +765,7 @@ def lean_list(browser, base):
         check(b["listings"] == total and b["note"] is None and b["head"] == a["head"] and b["cards"] == a["cards"] and b["top"] == a["top"] and (b["line"] == a["line"] or page.locator("#gone-line").is_visible()) and (not late or b["groups"] > a["groups"]),
               f"{L} le reste arrive ({b['listings'] - a['listings']} annonces, {b['groups'] - a['groups']} logements) : même titre, mêmes cartes à la même place (haut de la 1re : {a['top']} → {b['top']} px, ligne de résumé {a['line']} → {b['line']} px{', la ligne des annonces retirées arrive avec le reste' if b['line'] != a['line'] else ''})"
               + (f", puis « {b['cut']} »" if b["cut"] else ""))
-        check([u.split("&tag=")[0] for u in reqs if u.startswith("api/listings")] == ["api/listings?v=3"] + (["api/listings?v=3&part=rest"] if late else []),
+        check([u.split("&tag=")[0] for u in reqs if u.startswith("api/listings")] == ["api/listings?v=4"] + (["api/listings?v=4&part=rest"] if late else []),
               f"{L} deux requêtes pour la liste, pas plus : {', '.join(u[:60] for u in reqs if u.startswith('api/listings'))}")
         # a card whose listing has more photos than the list carries
         info = page.evaluate("""(() => { const g = [...document.querySelectorAll('#cards .card')].map(c => window.__appart.S.byKey.get(c.dataset.key)).find(g => g.l.photos_rest > 0 && !g.l.photos_more && g.l.photos.length > 1);
@@ -788,7 +801,7 @@ def lean_list(browser, base):
     page.route(re.compile(r"/api/listings\?v=\d+"), lambda r: r.fulfill(status=200, content_type="application/json", body=body))
     page.goto(base); wait_cards(page); page.wait_for_timeout(500)
     c = page.evaluate(LEAN_STATE)
-    check(c["pending"] is None and c["listings"] == total and c["shown"] > 0 and c["note"] is None and reqs == ["api/listings?v=3"] and not _own(errors),
+    check(c["pending"] is None and c["listings"] == total and c["shown"] > 0 and c["note"] is None and reqs == ["api/listings?v=4"] and not _own(errors),
           f"[liste allégée] serveur d'avant (il ignore v et envoie tout) : la page marche, {c['listings']} annonces d'un coup, « {c['head']} », aucune seconde requête" + (": " + " | ".join(_own(errors)[:3]) if _own(errors) else ""))
     ctx.close()
 
@@ -877,8 +890,6 @@ def people(browser, base):
 
 ANSWERS = "fetch('api/answers').then(r => r.json()).then(j => j.answers)"
 WEIGHTS = "fetch('api/settings').then(r => r.json()).then(j => j.settings ? j.settings.weights : null)"
-Q_IDS = ["drive_15_25", "paris_30_45", "parking", "surface_10", "summer_cool", "outdoor", "outdoor_cats", "layout_wc", "layout_living", "layout_office", "layout_bedroom",
-         "supermarket_5_15", "pharmacy_5_15", "safety", "aesthetic", "capped"]
 
 
 def questions(browser, base):
@@ -890,7 +901,7 @@ def questions(browser, base):
     browser_check_questions.stage3(browser, base, sys.modules[__name__])
 
 
-NEW_FIELDS = ("energy_cost_month", "total_cost_month", "total_cost_complete", "surface_eff", "outdoor", "layout", "room_only", "room_only_reason", "energy_cost_detail")
+NEW_FIELDS = ("energy_cost_month", "total_cost_month", "total_cost_complete", "outdoor", "layout", "room_only", "room_only_reason", "energy_cost_detail")
 
 
 def null_new(route):
@@ -900,14 +911,12 @@ def null_new(route):
         for k in NEW_FIELDS:
             if k in l:
                 l[k] = None
-        if "surface_eff_detail" in l:
-            l["surface_eff_detail"] = []
     route.fulfill(response=r, json=j)
 
 
 def room_only(route):
     r = route.fetch(); j = r.json()
-    for l in j.get("listings", []):                  # the lean list (api/listings?v=3, both parts): no `key`, nulls left out
+    for l in j.get("listings", []):                  # the lean list (api/listings?v=4, both parts): no `key`, nulls left out
         key = l.get("key") or f"{l['source']}:{l['source_id']}"
         if key == "bienici:b2":
             l["room_only"] = False
@@ -928,7 +937,7 @@ def employer_flag(route):
 
 
 def fields(browser, tmp, servers):
-    """Total cost, effective surface, layout, outdoor, room_only on the fixture: three listings carry them filled in;
+    """Total cost, layout facts, outdoor, room_only on the fixture: three listings carry them filled in;
     then the same pages with every new field null (a backend that does not give them)."""
     import fixture
     fdb = tmp / "fields-fixture.db"
@@ -963,7 +972,7 @@ def fields(browser, tmp, servers):
         b1 = card(page, "dup-1"); price = flat(b1.locator(".price").inner_text()); facts = flat(b1.locator(".facts-line").inner_text())
         check(price.startswith("1 568 €") and "par mois, tout compris" in price and "énergie 118 €" in price and "estimé" in price and "loyer" in price,
               f"{L} carte : le coût total est LE prix, avec son détail et l'énergie marquée estimée (« {' / '.join(price.split(chr(10)))} »)")
-        check("80 m² · 76 utiles" in facts, f"{L} carte : surface annoncée et surface utile (« {facts.splitlines()[0]} »)")
+        check("80 m²" in facts and "utile" not in facts, f"{L} carte : la surface annoncée seule (« {facts.splitlines()[0]} »)")
         b3 = card(page, "bienici:b3"); p3 = flat(b3.locator(".price").inner_text())
         check(p3.startswith("1 300 €") and "charges comprises" in p3 and b3.locator(".cost-parts.unknown").inner_text() == "énergie inconnue" and "estimé" not in p3,
               f"{L} carte sans énergie estimée : loyer charges comprises et « énergie inconnue », discret")
@@ -973,10 +982,11 @@ def fields(browser, tmp, servers):
                   f"{L} badge « chambre en colocation ? » : affiché quand room_only est inconnu et que le texte parle de colocation, jamais sinon")
             scores = page.evaluate("Object.fromEntries(['dup-1', 'bienici:b2', 'bienici:b3'].map(k => { const g = window.__appart.S.byKey.get(k); return [k, Object.fromEntries(g.result.lines.map(l => [l.key, [Math.round(l.sub * 1000) / 1000, l.raw]]))]; }))")
             d1, d2 = scores["dup-1"], scores["bienici:b2"]
-            check(d1["outdoor"][0] == 1 and re.search(r"sûr pour (les chats|un animal)", d1["outdoor"][1]) and abs(d1["layout"][0] - 0.975) < 0.001 and abs(d1["surface"][0] - 0.75) < 0.01 and abs(d1["cost"][0] - (2200 - 1568) / 1100) < 0.002
-                  and d2["outdoor"][0] == 0 and "loggia" in d2["outdoor"][1] and abs(d2["layout"][0] - 0.085) < 0.001 and "life" not in d1 and "cellar" not in d1 and "bedrooms" not in d1,
-                  f"{L} notes : coût total {d1['cost'][0]}, surface utile {d1['surface'][0]}, agencement {d1['layout'][0]} ({d1['layout'][1]}), extérieur {d1['outdoor'][0]} ; loggia seule = pas d'extérieur")
-        # detail: cost table with method and assumptions, effective surface, layout checklist, cats
+            cs = page.evaluate("[window.__appart.S.settings.cost.full, window.__appart.S.settings.cost.zero, window.__appart.S.settings.surface.zero, window.__appart.S.settings.surface.full]")
+            check(d1["outdoor"][0] > 0 and not re.search(r"chat|animal", d1["outdoor"][1]) and abs(d1["surface"][0] - (80 - cs[2]) / (cs[3] - cs[2])) < 0.01 and abs(d1["cost"][0] - (cs[1] - 1568) / (cs[1] - cs[0])) < 0.002
+                  and d2["outdoor"][0] == 0 and "loggia" in d2["outdoor"][1] and set(d1) <= set(BASE_LINES),
+                  f"{L} notes : coût total {d1['cost'][0]} (de {cs[0]} à {cs[1]} €), surface annoncée {d1['surface'][0]} (de {cs[2]} à {cs[3]} m²), extérieur {d1['outdoor'][0]} ({d1['outdoor'][1]}) ; loggia seule = pas d'extérieur ; aucune autre ligne que {', '.join(BASE_LINES)}")
+        # detail: cost table with method and assumptions, the layout as facts, the outdoor space
         (b1.locator(".btn", has_text="Détail").tap if phone else b1.locator(".btn", has_text="Détail").click)()
         page.wait_for_selector("#sheet .cost-sec", timeout=10000); page.wait_for_timeout(600)
         first = page.evaluate("[...document.querySelectorAll('#sheet .details > section')].slice(0, 2).map(s => s.className)")
@@ -988,24 +998,25 @@ def fields(browser, tmp, servers):
               f"{L} détail : tableau du coût par mois (loyer, énergie estimée, total)")
         check("la classe du DPE et la surface" in how and "1 416 € par an" in how and "gaz" in how and len(ass) == 3 and ass[2] == "Le DPE compte, pas le LLI <b>ni</b> le loyer CC" and page.locator("#sheet .assumptions b, #sheet .assumptions abbr").count() == 0,
               f"{L} détail : méthode d'estimation et hypothèses affichées en texte brut (aucun balisage interprété)")
-        sh = flat(page.locator("#surface-how").inner_text()); chk = page.evaluate("[...document.querySelectorAll('#layout-checks li')].map(li => [li.className, li.innerText.replace(/\\s+/g, ' ')])")
-        check("76 m² utiles pour 80 m² annoncés" in sh and "Second WC (supposé)" in flat(page.locator("#sheet .cost-sec").inner_text()) and "−1,5 m²" in flat(page.locator("#sheet .cost-sec").inner_text()),
-              f"{L} détail : surface utile et son décompte")
-        check([c[0] for c in chk] == ["yes", "yes", "part", "yes"] and "séjour de 29 m²" in chk[2][1] and "Grand séjour" in chk[2][1] and "canapé" not in " ".join(c[1] for c in chk).lower() and "2 WC" in chk[3][1] and "chats" in page.locator("#outdoor-how").inner_text(),
-              f"{L} détail : agencement en liste de contrôle ({' | '.join(c[1] for c in chk)}), mention des chats pour l'extérieur")
-        check(page.locator("#sheet .details table:not(.cost-table)").first.locator("tbody tr").count() == 13 and "Vie de quartier" not in page.locator("#sheet").inner_text() and "Coût total" in page.locator("#sheet").inner_text(),
-              f"{L} détail du score : 13 critères, « Coût total » à la place de « Loyer », plus de « Vie de quartier »")
+        lf = dict(zip(page.locator("#layout-facts dt").all_inner_texts(), page.locator("#layout-facts dd").all_inner_texts())); sec = flat(page.locator("#sheet .cost-sec").inner_text())
+        check(lf.get("Séjour") == "29 m²" and lf.get("WC séparés") == "oui" and lf.get("Nombre de WC") == "2" and page.locator("#surface-how, #layout-checks").count() == 0
+              and not re.search(r"utile|chat|animal|Second WC", sec, re.I) and "jardin" in page.locator("#outdoor-how").inner_text(),
+              f"{L} détail : agencement en faits ({' | '.join(f'{k} {v}' for k, v in lf.items())}), ni surface corrigée, ni chats")
+        n_lines = page.evaluate("window.__appart.S.byKey.get('dup-1').result.lines.length")
+        check(page.locator("#sheet .details table:not(.cost-table)").first.locator("tbody tr").count() == n_lines <= 10 and "Vie de quartier" not in page.locator("#sheet").inner_text() and "Coût total" in page.locator("#sheet").inner_text()
+              and not re.search(r"esth.tique|confort d'été|agencement|pièce bureau", flat(page.locator("#sheet .details table:not(.cost-table)").first.inner_text()), re.I),
+              f"{L} détail du score : {n_lines} critères, « Coût total » à la place de « Loyer », ni apparence, ni confort d'été, ni agencement")
         no_junk(page, f"détail avec les nouveaux champs ({width} px {scheme})")
         check(overflow(page) <= 0 and page.evaluate("(() => { const s = document.getElementById('sheet-body'); return s.scrollWidth - s.clientWidth; })()") <= 1, f"{L} détail : pas de défilement horizontal")
         page.evaluate("document.querySelector('#sheet .cost-sec').scrollIntoView({ block: 'start' })"); shot(page, f"{name}-{scheme}-detail-cout", wait=400)
         page.locator("#sheet-close").click(); page.wait_for_timeout(400)
-        # a mixed checklist
+        # another flat: other facts, a collective heating
         b2 = card(page, "bienici:b2")
         (b2.locator(".btn", has_text="Détail").tap if phone else b2.locator(".btn", has_text="Détail").click)()
         page.wait_for_selector("#sheet .cost-sec", timeout=10000); page.wait_for_timeout(500)
-        chk = page.evaluate("[...document.querySelectorAll('#layout-checks li')].map(li => [li.className, li.innerText.replace(/\\s+/g, ' ')])")
-        check([c[0] for c in chk] == ["yes", "no", "no", "no"] and "comptée comme suffisante" in chk[0][1] and "séjour de 18 m²" in chk[2][1] and "collectif" in page.locator("#energy-how").inner_text() and "déjà compté dans les charges" in page.locator("#energy-how").inner_text()
-              and "loggia" in page.locator("#outdoor-how").inner_text(), f"{L} détail : ✓ (chambre supposée suffisante) / ✗ ({' | '.join(c[1] for c in chk)}), chauffage collectif dit")
+        lf = dict(zip(page.locator("#layout-facts dt").all_inner_texts(), page.locator("#layout-facts dd").all_inner_texts()))
+        check(lf.get("Séjour") == "18 m²" and lf.get("WC séparés") == "non" and "collectif" in page.locator("#energy-how").inner_text() and "déjà compté dans les charges" in page.locator("#energy-how").inner_text()
+              and "loggia" in page.locator("#outdoor-how").inner_text(), f"{L} détail : agencement en faits ({' | '.join(f'{k} {v}' for k, v in lf.items())}), chauffage collectif dit")
         page.locator("#sheet-close").click()
         check(not errors, f"{L} aucune erreur console" + (": " + " | ".join(errors[:3]) if errors else ""))
         ctx.close()
@@ -1055,46 +1066,39 @@ def fields(browser, tmp, servers):
         b1 = card(page, "dup-1"); price = flat(b1.locator(".price").inner_text())
         check(price.startswith("1 450 €") and "charges comprises" in price and "énergie inconnue" in price and "utiles" not in b1.locator(".facts-line").inner_text() and page.locator("#cards .card").count() > 5,
               f"{L} liste : loyer charges comprises et « énergie inconnue », surface annoncée seule")
-        sc = page.evaluate("(() => { const g = window.__appart.S.byKey.get('dup-1'); return [g.result.score, g.result.subs.outdoor.raw, g.result.subs.layout.raw, g.result.subs.cost.raw]; })()")
-        check(isinstance(sc[0], (int, float)) and sc[0] > 0 and sc[1] == "non précisé" and "énergie inconnue" in sc[3], f"{L} score défini sans les nouveaux champs ({sc[0]:.1f} ; extérieur « {sc[1]} », agencement « {sc[2]} »)")
+        sc = page.evaluate("(() => { const g = window.__appart.S.byKey.get('dup-1'); return [g.result.score, g.result.subs.outdoor.raw, g.result.subs.cost.raw]; })()")
+        check(isinstance(sc[0], (int, float)) and sc[0] > 0 and sc[1] == "non précisé" and "énergie inconnue" in sc[2], f"{L} score défini sans les nouveaux champs ({sc[0]:.1f} ; extérieur « {sc[1]} »)")
         no_junk(page, f"liste sans les nouveaux champs ({width} px)")
         shot(page, f"{name}-light-liste-champs-absents", wait=200)
         (b1.locator(".btn", has_text="Détail").tap if phone else b1.locator(".btn", has_text="Détail").click)()
         page.wait_for_selector("#sheet .cost-sec", timeout=10000); page.wait_for_timeout(500)
         txt = flat(page.locator("#sheet .cost-sec").inner_text())
-        check("Énergie non estimée" in txt and "inconnue" in txt and page.locator("#surface-how").count() == 0 and page.locator("#layout-checks li").count() == 4 and page.locator("#outdoor-how").count() == 0,
-              f"{L} détail : coût sans énergie dit en clair, agencement « non précisé », pas de bloc vide")
+        check("Énergie non estimée" in txt and "inconnue" in txt and page.locator("#layout-facts, #surface-how, #layout-checks").count() == 0 and page.locator("#outdoor-how").count() == 0,
+              f"{L} détail : coût sans énergie dit en clair, pas de bloc vide d'agencement ni d'extérieur")
         no_junk(page, f"détail sans les nouveaux champs ({width} px)")
         shot(page, f"{name}-light-detail-champs-absents", wait=200)
         page.locator("#sheet-close").click()
         page.goto(base + "#questions"); page.wait_for_selector(".qs-row", timeout=10000)
-        check(page.locator(".qs-row[data-state]:not(.like)").count() == 17 and not errors, f"{L} page Questions utilisable, aucune erreur console" + (": " + " | ".join(errors[:3]) if errors else ""))
+        n_rows = page.evaluate("import('./static/js/questions.js').then(Q => Q.ROWS.length)")
+        check(0 < page.locator(".qs-row[data-state]:not(.like)").count() <= n_rows == 9 and not errors, f"{L} page Questions utilisable, aucune erreur console" + (": " + " | ".join(errors[:3]) if errors else ""))
         ctx.close()
-    # ---- a formula stored before 22/11/2026: the 4 m sofa share and its cut (on). The share goes to "grand séjour",
-    # the cut is dropped and said once; the card shows the living room by its area; the chip is worded from the formula
-    L = "[agencement 22/11/2026]"
-    old = {"version": 4, "weights": {"layout": 15}, "layout": {"bedroom": 0.3382, "office": 0.3432, "sofa": 0.2389, "wc": 0.0798, "unknown": 0.5, "no_cupboard": 0.7701},
-           "cuts": {"sofa": {"on": True}}}
+    # ---- a formula stored with the first household's tastes (lot K): it loads, the removed keys are ignored, nothing
+    # is rewritten on the server, nothing is said about it, no card shows them
+    L = "[formule d'avant le lot K]"
+    old = {"version": 5, "weights": {"layout": 15, "summer": 7, "drive": 17, "cost": 17}, "layout": {"bedroom": 0.3, "office": 0.3, "sofa": 0.2, "wc": 0.2, "unknown": 0.5},
+           "summer": {"top_floor": -0.4}, "likes": {"tiles": -4, "cellar": 2}, "cuts": {"sofa": {"on": True}, "wc": {"on": True}, "office": {"on": True}}}
     _api(base, "api/formula?profile=p2", {"settings": old})
+    before = _api(base, "api/formula?profile=p2")["settings"]
     ctx = new_ctx(browser, profile="p2", viewport={"width": 1400, "height": 900}); page = ctx.new_page(); errors = []; watch(page, errors)
     page.goto(base); wait_cards(page); page.wait_for_timeout(1200)
-    toast = " ".join(page.locator(".toast").all_inner_texts())
-    stored = _api(base, "api/formula?profile=p2")["settings"]
-    lay = page.evaluate("window.__appart.S.settings.layout")
-    check("canapé de 4 m" in toast and "de Bruno n'existe plus" in toast and "taille du séjour" in toast and "sofa" not in stored.get("cuts", {}) and "sofa" not in stored.get("layout", {})
-          and abs(lay["bedroom"] - 0.3382 / 3) < 1e-3 and abs(lay["living"] / lay["office"] - 0.2389 / 0.3432) < 1e-3 and lay["living_full"] == 30,
-          f"{L} formule d'avant : seuil « canapé » retiré de la formule enregistrée et dit une fois ({toast[:90]}) ; part du canapé passée au séjour, chambre au tiers ({lay})")
-    b2 = card(page, "bienici:b2")          # a small living room (18 m²): a warning, so among the 4 badges the card keeps
-    badges = b2.locator(".badge").all_inner_texts(); warn = b2.locator(".badge.warn", has_text="séjour de 18 m²").count()
-    chip = page.locator("label:has(#ff-living) span").text_content()
-    check(warn == 1 and not any("canapé" in t.lower() for t in badges + page.locator("#cards").all_inner_texts()) and chip == "Grand séjour (≥ 30 m²)" and page.locator("#ff-sofa").count() == 0,
-          f"{L} carte : « séjour de 18 m² » en alerte ({' | '.join(badges)}) ; aucun canapé ; filtre « {chip} », plus de « Canapé de 4 m »")
-    # the setting of the panel words the chip and moves the badge
-    page.evaluate("(() => { const i = document.getElementById('p-layout-living_full'); i.value = '28'; i.dispatchEvent(new Event('input', { bubbles: true })); })()"); page.wait_for_timeout(900)
-    chip = page.locator("label:has(#ff-living) span").text_content()
-    check(chip == "Grand séjour (≥ 28 m²)" and page.evaluate("window.__appart.S.settings.layout.living_full") == 28, f"{L} réglage « Séjour : 100 % à partir de » à 28 m² : le filtre devient « {chip} »")
-    page.goto(base); wait_cards(page); page.wait_for_timeout(800)
-    check(page.locator(".toast", has_text="canapé").count() == 0, f"{L} l'avis n'est dit qu'une fois")
+    st = page.evaluate("(() => { const s = window.__appart.S.settings; return { keys: Object.keys(s), weights: Object.keys(s.weights), cuts: Object.keys(s.cuts), likes: s.likes, cellar: s.likes.cellar }; })()")
+    after = _api(base, "api/formula?profile=p2")["settings"]
+    check(after == before and not {"layout", "summer"} & set(st["keys"]) and not {"layout", "summer"} & set(st["weights"]) and not {"sofa", "wc", "office"} & set(st["cuts"])
+          and "tiles" not in st["likes"] and st["cellar"] == 2 and page.locator(".toast").count() == 0 and page.locator("#cards .card").count() > 0,
+          f"{L} formule enregistrée intacte, clés retirées ignorées (poids : {', '.join(st['weights'])}), cave gardée, aucun avis")
+    texts = page.locator("#cards .card").all_inner_texts()
+    check(not any(TASTE_WORDS.search(t) for t in texts) and page.locator("#ff-living, #ff-sofa, #ff-office").count() == 0,
+          f"{L} cartes et filtres : ni bureau, ni chats, ni séjour noté")
     check(not _own(errors), f"{L} aucune erreur console" + (": " + " | ".join(errors[:3]) if errors else ""))
     ctx.close()
 
@@ -1183,7 +1187,7 @@ def extras(browser, base, env, tmp, servers):
     ctx.close()
 
 
-VIEW_STATE = """(() => { const S = window.__appart.S, cost = g => Math.round(g.l.total_cost_month ?? g.l.rent), surf = g => Math.round(g.l.surface_eff ?? g.l.surface);
+VIEW_STATE = """(() => { const S = window.__appart.S, cost = g => Math.round(g.l.total_cost_month ?? g.l.rent), surf = g => Math.round(g.l.surface);
   const live = S.groups.filter(g => !g.result.cut && g.status !== 'removed');
   const want = live.filter(g => cost(g) <= COST && (!'ABCDEFG'.includes(g.l.dpe || 'x') || g.l.dpe <= 'D') && surf(g) >= SURF).map(g => g.key).sort();
   const shown = [...document.querySelectorAll('#cards .card')].map(c => S.byKey.get(c.dataset.key));
@@ -1235,7 +1239,7 @@ def filters(browser, tmp, servers):
               f"{L} vue par défaut : recherche, bouton Filtres, « Trier par » (score) et réglages, rien d'autre ; aucun filtre actif")
         n_opts = page.evaluate("[...document.querySelectorAll('#sort-key-list [role=option]')].map(o => o.dataset.value)")
         crit = page.evaluate("import('./static/js/scoring.js').then(m => m.CRITERIA.map(c => 'c:' + c[0]))")
-        check(n_opts[0] == "score" and n_opts[1:1 + len(crit)] == crit and all(k in n_opts for k in ("cost", "rent", "surfEff", "ppm", "drive", "paris", "dpe", "firstSeen")),
+        check(n_opts[0] == "score" and n_opts[1:1 + len(crit)] == crit and all(k in n_opts for k in ("cost", "rent", "surface", "ppm", "drive", "paris", "dpe", "firstSeen")) and "surf" + "Eff" not in n_opts,
               f"{L} « Trier par » : score, les {len(crit)} critères de scoring.js, puis les valeurs ({len(n_opts)} clés)")
         before = state(page, 99999, 0)
         # the sheet: side sheet on a desktop, bottom sheet on a phone
@@ -1250,7 +1254,7 @@ def filters(browser, tmp, servers):
               f"{L} groupes {', '.join(titles)} ; une phrase dit que les filtres ne changent ni le score ni ses seuils")
         check(flat(page.locator("#fsheet-count").inner_text()) == f"Voir {before['live']} appartements" and page.locator("#fsheet-reset").is_disabled(), f"{L} compteur en direct « {page.locator('#fsheet-count').inner_text()} », Réinitialiser inactif sans filtre")
         shot(page, f"{name}-{scheme}-filtres-panneau")
-        # cost maximum (number field), DPE (worst class), effective surface (slider at the keyboard / number field on a phone)
+        # cost maximum (number field), DPE (worst class), surface (slider at the keyboard / number field on a phone)
         page.locator("#fn-cost-max").fill("1500"); page.keyboard.press("Tab")
         focus_ring = page.evaluate("(() => { const e = document.activeElement, cs = getComputedStyle(e); return e.matches(':focus-visible') && getComputedStyle(e.parentElement, '::before').boxShadow !== 'none' ? e.id : ''; })()")
         check(focus_ring == "fr-cost-max" and page.locator("#fr-cost-max").input_value() == "1500" and flat(page.locator("#fr-cost-max").get_attribute("aria-valuetext")) == "1 500 €",
@@ -1261,16 +1265,16 @@ def filters(browser, tmp, servers):
         hit("#fg-logement > summary"); page.wait_for_timeout(350)
         hit("#fd-D")
         if phone:
-            page.locator("#fn-surfEff-min").fill("70"); page.locator("#fn-surfEff-min").blur()
+            page.locator("#fn-surface-min").fill("70"); page.locator("#fn-surface-min").blur()
         else:
-            page.locator("#fr-surfEff-min").focus()
-            for _ in range(30):
+            page.locator("#fr-surface-min").focus()
+            for _ in range(70 - int(page.locator("#fr-surface-min").get_attribute("min"))):
                 page.keyboard.press("ArrowRight")
         page.wait_for_timeout(350)
         st = state(page, 1500, 70)
-        check(page.locator("#fn-surfEff-min").input_value() == "70" and page.locator("#fd-D").get_attribute("aria-pressed") == "true" and page.locator(".dpe-row button.in").count() == 4, f"{L} surface utile minimum 70 m², DPE de A à D")
+        check(page.locator("#fn-surface-min").input_value() == "70" and page.locator("#fd-D").get_attribute("aria-pressed") == "true" and page.locator(".dpe-row button.in").count() == 4, f"{L} surface annoncée minimum 70 m², DPE de A à D")
         check(0 < len(st["want"]) < before["live"] and flat(page.locator("#fsheet-count").inner_text()) == f"Voir {len(st['want'])} appartement{'s' if len(st['want']) > 1 else ''}",
-              f"{L} compteur en direct : {len(st['want'])} appartements sur {before['live']} passent coût ≤ 1500 €, DPE ≤ D, surface utile ≥ 70 m²")
+              f"{L} compteur en direct : {len(st['want'])} appartements sur {before['live']} passent coût ≤ 1500 €, DPE ≤ D, surface annoncée ≥ 70 m²")
         unk = page.locator("#fu-dpe")
         check(unk.is_visible() == (page.evaluate("window.__appart.S.groups.filter(g => g.status !== 'removed' && !'ABCDEFG'.includes(g.l.dpe || 'x')).length") > 0) and (not unk.is_visible() or unk.is_checked()),
               f"{L} DPE : « Inclure les inconnus » proposé (coché) quand des annonces n'ont pas de DPE")
@@ -1283,7 +1287,7 @@ def filters(browser, tmp, servers):
         # chips above the list
         chips = [flat(t) for t in page.locator("#active-filters .fchip").all_inner_texts()]
         st = state(page, 1500, 70)
-        check(page.locator("#fsheet").is_hidden() and [c.split("\n")[0] for c in chips] == ["Coût total ≤ 1 500 €", "Surface utile ≥ 70 m²", "DPE D ou mieux"] and page.locator("#filters-n").inner_text() == "3",
+        check(page.locator("#fsheet").is_hidden() and [c.split("\n")[0] for c in chips] == ["Coût total ≤ 1 500 €", "Surface annoncée ≥ 70 m²", "DPE D ou mieux"] and page.locator("#filters-n").inner_text() == "3",
               f"{L} filtres actifs en puces au-dessus de la liste : {', '.join(c.splitlines()[0] for c in chips)} ; le bouton Filtres affiche 3")
         check(sorted(st["shown"]) == st["want"] and flat(page.locator("#headline").inner_text()).startswith(f"{len(st['want'])} annonce"), f"{L} la liste montre exactement les {len(st['want'])} appartements attendus")
         no_junk(page, f"liste filtrée {width} px")
@@ -1317,7 +1321,7 @@ def filters(browser, tmp, servers):
         # persistence after a reload
         page.reload(); wait_cards(page)
         chips2 = [flat(t).split("\n")[0] for t in page.locator("#active-filters .fchip").all_inner_texts()]
-        check(chips2 == ["Coût total ≤ 1 500 €", "Surface utile ≥ 70 m²", "DPE D ou mieux"] and val(page, "#sort-key") == "cost" and page.locator("#sort-dir").get_attribute("data-dir") == "desc"
+        check(chips2 == ["Coût total ≤ 1 500 €", "Surface annoncée ≥ 70 m²", "DPE D ou mieux"] and val(page, "#sort-key") == "cost" and page.locator("#sort-dir").get_attribute("data-dir") == "desc"
               and order(page) == order_before and page.locator("#fn-cost-max").input_value() == "1500", f"{L} après rechargement : mêmes filtres, même tri, même ordre")
         # a short link opens its listing although the filters hide it
         out = state(page, 1500, 70)["out"]
@@ -2275,7 +2279,7 @@ def duo(browser, tmp, servers):
     srv = Server("dash.app:app", {"AFFUT_DB": str(db), "AFFUT_DASHBOARD_DB": str(tmp / "duo.db")}); servers.append(srv)
     base = f"http://127.0.0.1:{srv.port}/"
     # ---- the older state: one shared formula, answers of both
-    from_defaults = {"version": 4, "weights": {"drive": 13, "paris": 6.5, "cost": 19, "surface": 5, "layout": 15, "parking": 9, "summer": 3, "outdoor": 1, "aesthetic": 15, "capped": 0.5, "safety": 8, "supermarket": 4, "pharmacy": 1}}
+    from_defaults = {"version": 4, "weights": {"drive": 13, "paris": 6.5, "cost": 19, "surface": 20, "parking": 9, "outdoor": 10, "capped": 0.5, "safety": 12, "supermarket": 6, "pharmacy": 4}}
     _api(base, "api/settings", {"settings": from_defaults})
     for prof, rows in (("p1", {"p_parking": 600, "c_drive": 100, "p_safety": 500, "c_surface": 100}), ("p2", {"c_drive": 600, "p_parking": 100, "c_surface": 500, "p_safety": 100})):
         for k, v in rows.items():

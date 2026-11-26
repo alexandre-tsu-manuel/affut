@@ -23,7 +23,7 @@ const DESTS = [
 const HH = { revision: 1, name: 'Foyer test', members: [], destinations: DESTS, criteria: [], thresholds: {}, default_weights: { d_work: 20, d_gare: 15, d_club: 5 }, setup: { done: true, missing: [] } };
 const S = () => effective(clone(DEFAULTS), HH);
 const L = (dest, o = {}) => ({ key: 'x:' + (o.id || 1), source: 'x', source_id: String(o.id || 1), status: 'active', photos: [], rent: 1500, rent_basis: 'cc', rent_cc: 1500, surface: 75, rooms: 3,
-  furnished: false, summer: {}, capped: { kind: null }, cap: null, aesthetic: {}, area: {}, paris: null, drive: null, parking: 'yes', layout: {}, outdoor: {}, dest, ...o });
+  furnished: false, summer: {}, capped: { kind: null }, cap: null, area: {}, paris: null, drive: null, parking: 'yes', layout: {}, outdoor: {}, dest, ...o });
 const DEST = (over = {}) => ({ d_work: { mode: 'drive', mid: 31, lo: 29, hi: 34, estimate: true }, d_gare: { mode: 'transit', door: DOOR(38), complete: true },
   d_club: { mode: 'bike', mid: 12, lo: 12, hi: 12, estimate: false }, d_ecole: { mode: 'drive', mid: 9, lo: 9, hi: 9, estimate: false }, ...over });
 

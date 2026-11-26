@@ -264,7 +264,8 @@ def test_layered_raw_keeps_the_former_sections(tmp_path):
     assert c.household.source == "seed"
     assert raw["scope"] == {"rent_max": 1500, "surface_min": 50, "rooms_min": 2, "furnished": False, "shared": False,
                             "exclude_departments": [], "drive_max_store_min": 50}
-    assert raw["enrich"]["rent_max"] == 1500 and raw["surface_eff"]["needed_bedrooms"] == 1
+    assert raw["enrich"]["rent_max"] == 1500 and "surface_eff" not in raw          # lot K: no effective surface
+    assert raw["dedup"]["programme_recent_year"] == 2012
     assert raw["transit"]["coverage_iso_minutes"] == 40 and "Châtelet-les-Halles" in raw["transit"]["hubs"]
     assert raw["dedup"]["near_m"] == 800 and raw["dedup"]["surface_pct"] == 0.02
     assert raw["routing"]["script"] == str(tmp_path / "tools" / "drive.py")
@@ -342,7 +343,7 @@ def test_migrate_config_then_config_check(tmp_path, capsys):
     assert (dests["paris"]["lat"], dests["paris"]["lon"]) == (48.86, 2.347)          # barycentre of the platforms
     assert doc["household"]["map"] == {"center": [2.2, 48.94], "zoom": 11, "emphasis_lines": ["RER A", "Transilien J"]}
     assert sorted(doc["household"]["criteria"]["enabled"]) == sorted(
-        ["parking", "office", "pets", "rent_cap", "employer_reserved", "energy_cost"])
+        ["parking", "rent_cap", "employer_reserved", "energy_cost"])
     assert doc["advanced"]["journeys"]["service_date"] == "20261117"
 
 

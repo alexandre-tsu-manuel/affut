@@ -14,7 +14,7 @@ from conftest import FakeClient, FakeSource, record
 from test_enrich import Caller, good_answer, good_home, no_photos
 
 RAW = load_config().raw
-E, S = RAW["energy"], RAW["surface_eff"]
+E = RAW["energy"]
 
 
 def L(**kw):
@@ -234,68 +234,29 @@ def test_source_facts_of_each_source():
     assert home.source_facts(L(raw_json="not json")) == {} and home.source_facts(L(raw_json=None)) == {}
 
 
-# ---- effective surface --------------------------------------------------------------------------
-def eff(home_ai, bedrooms=None, cellar=None, facts=None, **kw):
-    return home.surface_eff(L(**kw), facts or {}, home_ai, S, bedrooms, cellar)
-
-
-def test_nothing_known_is_the_stated_surface():
-    assert eff({}) == (80.0, []) and eff({}, bedrooms=2, cellar=False) == (80.0, [])
-    assert eff({}, surface=None) == (None, [])
-
-
-def test_second_wc_entrance_and_extra_bedrooms_are_subtracted():
-    v, d = eff({"wc_count": 2})
-    assert v == 78.5 and d == [{"label": "1 WC supplémentaire (surface perdue)", "m2_delta": -1.5, "assumed": True}]
-    assert eff({"wc_count": 3})[0] == 77.0 and eff({"wc_count": 1})[0] == 80.0
-    assert eff({}, facts={"wc_count": 2})[0] == 78.5                                   # the source's own count
-    v, d = eff({"entrance_m2": 5.0})
-    assert v == 77.5 and d[0]["assumed"] is False
-    v, d = eff({"has_entrance": True})
-    assert v == 78.5 and d[0]["assumed"] is True and eff({"has_entrance": False})[0] == 80.0
-    v, d = eff({}, bedrooms=4)                                                        # two beyond the two needed
-    assert v == 70.0 and [x["m2_delta"] for x in d] == [-5.0, -5.0] and all(x["assumed"] for x in d)
-    v, d = eff({"bedrooms_m2": [9.0, 14.0, 11.0]}, bedrooms=3)                         # the smallest is the extra one
-    assert v == 75.5 and d[0]["assumed"] is False and "9 m²" in d[0]["label"]
-
-
-def test_cellar_and_loggia_are_degraded_surface():
-    v, d = eff({}, cellar=True)
-    assert v == 81.2 and d[0] == {"label": "cave (taille inconnue, 4 m² supposés) comptée à 0.3", "m2_delta": 1.2, "assumed": True}
-    assert eff({"cellar_m2": 10.0}, cellar=True)[0] == 83.0
-    v, d = eff({"loggia": True, "loggia_m2": 5.0, "loggia_in_surface": False})
-    assert v == 82.0 and d[0]["assumed"] is False
-    v, d = eff({"loggia": True, "loggia_m2": 5.0, "loggia_in_surface": True})         # already in the 80 m²
-    assert v == 77.0
-    v, d = eff({"loggia": True, "loggia_m2": 5.0})                                    # not said: outside, flagged
-    assert v == 82.0 and d[0]["assumed"] is True
-    assert eff({"loggia": True}) == (80.0, [])                                         # unknown size: no adjustment
-
-
-def test_everything_together_adds_up():
-    v, d = eff({"wc_count": 2, "has_entrance": True, "cellar_m2": 5.0, "loggia": True, "loggia_m2": 4.0,
-                "loggia_in_surface": False}, bedrooms=3, cellar=True)
-    assert v == round(80 - 1.5 - 1.5 - 5 + 1.5 + 1.6, 1) == round(80 + sum(x["m2_delta"] for x in d), 1)
-
-
 # ---- layout, outdoor --------------------------------------------------------------------------------
-def test_layout_and_outdoor():
-    h = good_home(outdoor={"kind": "jardin", "m2": 40, "ground_floor": True, "private": True, "enclosed": True})
-    out = home.compute_home(L(bedrooms=2), {"home": enrich.normalize_home(h), "second_room_office": {"value": "yes"}}, RAW)
-    assert out["layout"] == {"main_bedroom_m2": 12.5, "main_bedroom_ok": True, "bedroom_cupboard": True, "office_room": True,
-                             "living_m2": 28.0, "kitchen_open": True, "living_fits_sofa": True,
-                             "living_reason": "mur de 4,6 m", "wc_separate": True, "wc_count": 2, "bathroom_count": 1,
-                             "bedroom_count": 2}
-    assert out["outdoor"] == {"kind": "jardin", "m2": 40.0, "ground_floor": True, "private": True, "enclosed": True,
-                              "cat_safe": True}
-    o = lambda l=None, **k: home.outdoor(l or L(), {"outdoor": {"kind": None, "m2": None, "ground_floor": None,
-                                                              "private": None, "enclosed": None, **k}}, {})
-    assert o(kind="jardin", ground_floor=True, private=True)["cat_safe"] is None          # enclosure unknown
-    assert o(kind="jardin", ground_floor=True, private=False, enclosed=True)["cat_safe"] is False
-    assert o(kind="balcon")["cat_safe"] is False and o(kind="aucun") == {
-        "kind": None, "m2": None, "ground_floor": None, "private": None, "enclosed": None, "cat_safe": False}
-    assert o()["cat_safe"] is None and o()["kind"] is None
-    assert o(L(floor=3), kind="terrasse", private=True, enclosed=True)["cat_safe"] is False   # upstairs: deduced
+def test_layout_and_outdoor_are_facts_only():
+    """Lot K: areas, presences and counts; no judgement of them (no bedroom / sofa / office verdict, no cat-safe
+    outdoor space), and no effective surface."""
+    h = good_home(outdoor={"kind": "jardin", "m2": 40, "ground_floor": True, "private": True})
+    out = home.compute_home(L(bedrooms=2), {"home": enrich.normalize_home(h)}, RAW)
+    assert set(out) == {"energy", "layout", "outdoor"}                              # no surface_eff any more
+    assert out["layout"] == {"main_bedroom_m2": 12.5, "living_m2": 28.0, "kitchen_open": True, "wc_separate": True,
+                             "wc_count": 2, "bathroom_count": 1, "bedroom_count": 2}
+    assert home.LAYOUT_KEYS == tuple(out["layout"])
+    assert out["outdoor"] == {"kind": "jardin", "m2": 40.0, "ground_floor": True, "private": True}
+    # a sheet of PROMPT_VERSION 4 still holds the former judgements: they are not read
+    old = dict(h, main_bedroom_fits_double_and_wardrobe=True, bedroom_cupboard=True, living_fits_4m_sofa=False,
+               living_sofa_reason="trop juste", outdoor=dict(h["outdoor"], enclosed=True))
+    out4 = home.compute_home(L(bedrooms=2), {"home": old, "second_room_office": {"value": "yes"},
+                                             "living_room": {"value": "sizeable", "area_m2": 40.0}}, RAW)
+    assert out4["layout"] == out["layout"] and out4["outdoor"] == out["outdoor"]
+    # the kitchen layout of the sheet when the home part does not say
+    assert home.compute_home(L(), {"home": {}, "kitchen_layout": {"value": "closed"}}, RAW)["layout"]["kitchen_open"] is False
+    o = lambda l=None, **k: home.outdoor(l or L(), {"outdoor": {"kind": None, "m2": None, "ground_floor": None,  # noqa: E731
+                                                              "private": None, **k}}, {})
+    assert o(kind="aucun") == {"kind": None, "m2": None, "ground_floor": None, "private": None}
+    assert o()["kind"] is None and o(kind="balcon")["private"] is None
     assert o(L(terrace=1))["kind"] == "terrasse" and o(L(balcony=1))["kind"] == "balcon"    # source flags as fallback
 
 
@@ -314,15 +275,15 @@ def test_read_layer_exposes_cost_and_surface_before_any_enrichment(stored):
     assert a["energy_cost_month"] > 0 and a["total_cost_month"] == round(1500 + a["energy_cost_month"])
     assert a["total_cost_complete"] is True and (a["rent_cc"], a["rent_hc"], a["charges"]) == (1500.0, 1350.0, 150.0)
     assert (b["energy_cost_month"], b["total_cost_month"], b["total_cost_complete"]) == (None, 1700, False)   # no DPE
-    assert a["surface_eff"] == 70.0 and b["surface_eff"] == 82.0 and a["room_only"] is None
-    assert set(a["layout"]) >= set(home.LAYOUT_KEYS) and set(a["outdoor"]) == set(home.OUTDOOR_KEYS)
+    assert "surface_eff" not in a and a["surface"] == 70.0 and a["room_only"] is None
+    assert set(a["layout"]) == set(home.LAYOUT_KEYS) and set(a["outdoor"]) == set(home.OUTDOOR_KEYS)
     for key in ("energy_cost_detail", "surface_eff_detail", "room_only_reason"):
         assert key not in a                                                           # detail view only
     assert "home" not in a["features"]
     full = get_listing(a["id"], cfg.db_path)
     d = full["energy_cost_detail"]
     assert set(home.ENERGY_DETAIL_KEYS) <= set(d) and d["method"] == "dpe_classe" and d["heating_collective"] is True
-    assert full["surface_eff_detail"] == [] and get_listing(b["id"], cfg.db_path)["energy_cost_detail"]["method"] is None
+    assert "surface_eff_detail" not in full and get_listing(b["id"], cfg.db_path)["energy_cost_detail"]["method"] is None
 
 
 def test_read_layer_tolerates_features_computed_before_this_version(stored):
@@ -333,12 +294,23 @@ def test_read_layer_tolerates_features_computed_before_this_version(stored):
         conn.execute("UPDATE features SET data=? WHERE listing_id=?", (json.dumps(d), i))
     conn.commit()
     a = next(x for x in load_listings_slim(cfg.db_path) if x["source_id"] == "A")
-    assert (a["energy_cost_month"], a["total_cost_month"], a["total_cost_complete"], a["surface_eff"]) == (None, 1500, False, 70.0)
-    assert a["layout"]["wc_count"] is None and a["outdoor"]["cat_safe"] is None
+    assert (a["energy_cost_month"], a["total_cost_month"], a["total_cost_complete"]) == (None, 1500, False)
+    assert a["layout"]["wc_count"] is None and a["outdoor"]["kind"] is None
     full = get_listing(a["id"], cfg.db_path)
     assert full["energy_cost_detail"]["method"] is None and full["energy_cost_detail"]["assumptions"] == []
     assert refresh_home(conn, cfg) == 2
     assert next(x for x in load_listings_slim(cfg.db_path) if x["source_id"] == "A")["energy_cost_month"] > 0
+    # features computed before lot K: their former keys are not passed on
+    for i, data in conn.execute("SELECT listing_id, data FROM features").fetchall():
+        d = json.loads(data)
+        d["home"].update(surface_eff=60.0, surface_eff_detail=[{"label": "x", "m2_delta": -1, "assumed": True}])
+        d["home"]["layout"].update(main_bedroom_ok=True, office_room=True, living_fits_sofa=False, living_reason="x")
+        d["home"]["outdoor"].update(enclosed=True, cat_safe=True)
+        conn.execute("UPDATE features SET data=? WHERE listing_id=?", (json.dumps(d), i))
+    conn.commit()
+    full = get_listing(a["id"], cfg.db_path)
+    assert not {"surface_eff", "surface_eff_detail"} & set(full)
+    assert set(full["layout"]) == set(home.LAYOUT_KEYS) and set(full["outdoor"]) == set(home.OUTDOOR_KEYS)
 
 
 # ---- enrich --outdated: the home part is added, the rest of the sheet is kept ----------------------------
@@ -347,7 +319,7 @@ def test_outdated_adds_the_home_part_and_keeps_the_sheet(stored):
     enrich.run(conn, cfg, call=Caller(), photos=no_photos)
     old = good_answer()
     old.pop("home")
-    old.pop("floor_type")                                   # a version 2 sheet: its own floor fields, no basis
+    # a version 2 sheet: its own floor fields, no basis (kept in the database, read by nothing)
     old.update(flooring={"value": "parquet", "confidence": 0.8, "evidence": ""}, parquet={"value": "yes", "confidence": 0.8, "evidence": ""})
     old["aesthetic"] = {"score": 0.33, "confidence": 0.6, "justification": "Sombre."}
     conn.execute("UPDATE enrichments SET data=?, prompt_version=2, home_version=NULL, home_at=NULL, created_at='2026-11-01T00:00:00Z'",
@@ -366,10 +338,10 @@ def test_outdated_adds_the_home_part_and_keeps_the_sheet(stored):
     assert enrich.run(conn, cfg, outdated=True, call=Caller(), photos=no_photos)["selected"] == 0
     assert refresh_home(conn, cfg, ok_ids) == 2
     a = next(x for x in load_listings_slim(cfg.db_path) if x["source_id"] == "A")
-    assert a["aesthetic"] == 0.33 and a["room_only"] is True and a["layout"]["wc_count"] == 2
-    assert a["surface_eff"] == round(70 - 1.5 - 1.5 + 1.2, 1) and a["ai"]["home"]["bedroom_count"] == 2
+    assert a["ai"]["aesthetic"]["score"] == 0.33 and a["room_only"] is True and a["layout"]["wc_count"] == 2
+    assert "aesthetic" not in a and "surface_eff" not in a and a["ai"]["home"]["bedroom_count"] == 2
     full = get_listing(a["id"], cfg.db_path)
-    assert full["room_only_reason"] == "chambre en colocation" and len(full["surface_eff_detail"]) == 3
+    assert full["room_only_reason"] == "chambre en colocation" and "surface_eff_detail" not in full
 
 
 def test_outdated_failure_keeps_the_existing_sheet(stored):
@@ -518,16 +490,9 @@ def test_discrepancy_between_stated_and_dpe_is_flagged_not_hidden():
     assert (dpe_only["stated_month"], dpe_only["dpe_month"], dpe_only["discrepancy"]) == (None, None, None)
 
 
-def test_needed_bedrooms_follows_the_office_criterion(cfg):
-    """home.surface_eff reads [surface_eff] needed_bedrooms, which config.py derives from the criterion `office`."""
+def test_no_effective_surface_section_any_more(cfg):
+    """Lot K: [surface_eff] left defaults.toml, and config.py derives no `needed_bedrooms` from a criterion."""
     from appart import household
     from appart.config import household_sections
-    h = household.load()
-    assert household_sections(h)["surface_eff"]["needed_bedrooms"] == 2                 # office on (seed)
-    h.settings["criteria"]["enabled"] = [c for c in h.settings["criteria"]["enabled"] if c != "office"]
-    assert household_sections(h)["surface_eff"]["needed_bedrooms"] == 1
-    l, hm = {"surface": 70.0}, good_home(bedroom_count=2, bedrooms_m2=[12.0, 9.0])
-    lines = lambda n: home.surface_eff(l, {}, hm, dict(cfg.raw["surface_eff"], needed_bedrooms=n), 2, None)[1]  # noqa: E731
-    assert not any("chambre en plus" in x["label"] for x in lines(2))
-    assert [x["label"] for x in lines(1) if "chambre en plus" in x["label"]] == [
-        f"chambre en plus de 9 m² comptée à {cfg.raw['surface_eff']['extra_bedroom_factor']:g}"]
+    assert "surface_eff" not in household_sections(household.load()) and "surface_eff" not in cfg.raw
+    assert not hasattr(home, "surface_eff")

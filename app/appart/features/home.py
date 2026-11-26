@@ -1,9 +1,12 @@
-"""Real monthly cost (energy on top of the rent) and effective surface. Shape in SCHEMA.md ("Real cost and
-effective surface"). Pure functions of one listing row, its AI sheet (`ai.home`, optional) and config.toml
-(`[energy]`, `[surface_eff]`): every coefficient and unit price is there, with its source.
+"""Real monthly cost (energy on top of the rent), layout facts and outdoor space. Shape in SCHEMA.md ("Real cost,
+layout and outdoor space"). Pure functions of one listing row, its AI sheet (`ai.home`, optional) and Config.raw
+(`[energy]`): every coefficient and unit price is there, with its source.
 
-Nothing here guesses a missing fact silently: a default or an assumption is written in `assumptions`
-(energy) or flagged `assumed` (surface), and a missing input means no adjustment.
+Facts only (lot K): what the listing, a floor plan or the sheet states (areas, counts, presences). No judgement of
+them is made here; a household that wants one writes its own criterion.
+
+Nothing here guesses a missing fact silently: a default or an assumption is written in `assumptions` (energy), and
+a missing input means no adjustment.
 """
 from __future__ import annotations
 
@@ -13,9 +16,9 @@ import re
 DPE_LETTERS = "ABCDEFG"
 ENERGIES = ("electricite", "gaz", "reseau_chaleur", "fioul", "pompe_a_chaleur", "bois", "autre")
 OUTDOOR_KINDS = ("jardin", "terrasse", "balcon", "loggia")
-LAYOUT_KEYS = ("main_bedroom_m2", "main_bedroom_ok", "bedroom_cupboard", "office_room", "living_m2",
-               "living_fits_sofa", "living_reason", "wc_separate", "wc_count", "bedroom_count")
-OUTDOOR_KEYS = ("kind", "m2", "ground_floor", "private", "enclosed", "cat_safe")
+LAYOUT_KEYS = ("main_bedroom_m2", "living_m2", "kitchen_open", "wc_separate", "wc_count", "bathroom_count",
+               "bedroom_count")
+OUTDOOR_KEYS = ("kind", "m2", "ground_floor", "private")
 ENERGY_DETAIL_KEYS = ("annual_low", "annual_high", "annual_used", "method", "heating_collective", "heating_energy",
                       "heating_in_charges", "assumptions", "hot_water_inferred", "hot_water_basis",
                       "hot_water_removed", "charges_m2", "stated_month", "dpe_month", "discrepancy")
@@ -501,77 +504,16 @@ def energy_cost(l: dict, facts: dict, home: dict, ai: dict | None, conf: dict) -
     return out
 
 
-# ---- effective surface ---------------------------------------------------------------------------
-def surface_eff(l: dict, facts: dict, home: dict, conf: dict, bedrooms: int | None, cellar: bool | None) -> tuple:
-    """(surface_eff, surface_eff_detail). Stated surface corrected for what is worth less (or more) to the
-    household; a missing input gives no line. `assumed`: the area of the line is a default, not a stated one."""
-    surface = _num(l.get("surface"), 9, 1000)
-    if surface is None:
-        return None, []
-    lines: list[dict] = []
-
-    def line(label: str, delta: float, assumed: bool) -> None:
-        if abs(delta) >= 0.05:
-            lines.append({"label": label, "m2_delta": round(delta, 1), "assumed": assumed})
-
-    wc = _first(home.get("wc_count"), facts.get("wc_count"))
-    if wc is not None and wc >= 2:
-        n = int(wc) - 1
-        line(f"{n} WC supplémentaire{'s' if n > 1 else ''} (surface perdue)", -n * conf["extra_wc_m2"], True)
-    ent_m2 = _num(home.get("entrance_m2"), 0.5, 40)
-    if ent_m2 is not None:
-        line(f"entrée de {ent_m2:g} m² comptée à {conf['entrance_factor']:g}", -(1 - conf["entrance_factor"]) * ent_m2, False)
-    elif home.get("has_entrance") is True:
-        line(f"entrée (taille inconnue, {conf['entrance_default_m2']:g} m² supposés) comptée à {conf['entrance_factor']:g}",
-             -(1 - conf["entrance_factor"]) * conf["entrance_default_m2"], True)
-    needed = int(conf["needed_bedrooms"])
-    if bedrooms is not None and bedrooms > needed:
-        areas = sorted((a for a in (home.get("bedrooms_m2") or []) if _num(a, 4, 60)), reverse=True)
-        extra = int(bedrooms) - needed
-        known = areas[needed:needed + extra] if len(areas) >= bedrooms else []      # the smallest ones are the extra
-        for i in range(extra):
-            if i < len(known):
-                line(f"chambre en plus de {known[i]:g} m² comptée à {conf['extra_bedroom_factor']:g}",
-                     -(1 - conf["extra_bedroom_factor"]) * known[i], False)
-            else:
-                line(f"chambre en plus (taille inconnue, {conf['extra_bedroom_default_m2']:g} m² supposés) "
-                     f"comptée à {conf['extra_bedroom_factor']:g}",
-                     -(1 - conf["extra_bedroom_factor"]) * conf["extra_bedroom_default_m2"], True)
-    if cellar is True:
-        c_m2 = _num(home.get("cellar_m2"), 0.5, 60)
-        line(f"cave de {c_m2:g} m² comptée à {conf['cellar_factor']:g}" if c_m2 is not None else
-             f"cave (taille inconnue, {conf['cellar_default_m2']:g} m² supposés) comptée à {conf['cellar_factor']:g}",
-             conf["cellar_factor"] * (c_m2 if c_m2 is not None else conf["cellar_default_m2"]), c_m2 is None)
-    if _first(home.get("loggia"), facts.get("loggia")) is True:
-        g_m2 = _num(home.get("loggia_m2"), 0.5, 60)
-        area = g_m2 if g_m2 is not None else conf["loggia_default_m2"]
-        size = f"de {g_m2:g} m²" if g_m2 is not None else f"(taille inconnue, {area:g} m² supposés)"
-        if home.get("loggia_in_surface") is True:
-            line(f"loggia {size} incluse dans la surface, comptée à {conf['loggia_factor']:g}",
-                 -(1 - conf["loggia_factor"]) * area, g_m2 is None)
-        else:
-            line(f"loggia {size} hors surface, comptée à {conf['loggia_factor']:g}"
-                 + ("" if home.get("loggia_in_surface") is False else " (supposée hors surface)"),
-                 conf["loggia_factor"] * area, g_m2 is None or home.get("loggia_in_surface") is None)
-    return round(surface + sum(x["m2_delta"] for x in lines), 1), lines
-
-
 # ---- layout and outdoor space ------------------------------------------------------------------------
 def layout(home: dict, facts: dict, ai: dict | None, bedrooms: int | None) -> dict:
+    """Layout facts (LAYOUT_KEYS): areas of the main bedroom and of the living room when the listing or a plan gives
+    them, open kitchen, separate WC, counts. None when not known."""
     ai = ai or {}
-    office = {"yes": True, "no": False}.get((ai.get("second_room_office") or {}).get("value"))
-    if office is None and bedrooms is not None:
-        office = bedrooms >= 2
     return {
         "main_bedroom_m2": _num(home.get("main_bedroom_m2"), 4, 60),
-        "main_bedroom_ok": home.get("main_bedroom_fits_double_and_wardrobe"),
-        "bedroom_cupboard": home.get("bedroom_cupboard"),
-        "office_room": office,
-        "living_m2": _first(_num(home.get("living_m2"), 5, 200), _num((ai.get("living_room") or {}).get("area_m2"), 5, 200)),
+        "living_m2": _num(home.get("living_m2"), 5, 200),
         "kitchen_open": _first(home.get("kitchen_open"),
                                {"open": True, "closed": False}.get((ai.get("kitchen_layout") or {}).get("value"))),
-        "living_fits_sofa": home.get("living_fits_4m_sofa"),
-        "living_reason": home.get("living_sofa_reason") or None,
         "wc_separate": _first(home.get("wc_separate"), facts.get("wc_separate")),
         "wc_count": _first(home.get("wc_count"), facts.get("wc_count")),
         "bathroom_count": _first(home.get("bathroom_count"), facts.get("bathroom_count")),
@@ -599,35 +541,19 @@ def outdoor(l: dict, home: dict, facts: dict) -> dict:
         ground = floor == 0                            # deduced from the floor of the flat
     if ground is None and kind == "jardin" and l.get("property_type") == "house":
         ground = True
-    private, enclosed = o.get("private"), o.get("enclosed")
-    if none_stated or kind in ("balcon", "loggia"):
-        cat_safe = False
-    elif kind is None:
-        cat_safe = None
-    elif ground is True and private is True and enclosed is True:
-        cat_safe = True
-    elif False in (ground, private, enclosed):
-        cat_safe = False
-    else:
-        cat_safe = None
-    return {"kind": kind, "m2": m2, "ground_floor": ground if kind else None, "private": private if kind else None,
-            "enclosed": enclosed if kind else None, "cat_safe": cat_safe}
+    private = o.get("private")
+    return {"kind": kind, "m2": m2, "ground_floor": ground if kind else None, "private": private if kind else None}
 
 
 # ---- one entry point -----------------------------------------------------------------------------
 def compute_home(l: dict, ai: dict | None, cfg_raw: dict, merged: dict | None = None) -> dict:
-    """The `features.home` object. `ai`: the validated AI sheet or None. `merged`: `features.merged`
-    (source-then-text values of bedrooms and cellar), used when the AI sheet does not say."""
+    """The `features.home` object: {"energy", "layout", "outdoor"}. `ai`: the validated AI sheet or None. `merged`:
+    `features.merged` (source-then-text values of bedrooms), used when the AI sheet does not say."""
     home = (ai or {}).get("home") or {}
     facts = source_facts(l)
     merged = merged or {}
     bedrooms = _first(home.get("bedroom_count"), ((ai or {}).get("bedrooms") or {}).get("value"),
                       l.get("bedrooms"), (merged.get("bedrooms") or {}).get("value"))
-    cellar = _first(home.get("cellar"), None if l.get("cellar") is None else bool(l["cellar"]), facts.get("cellar"),
-                    {"yes": True, "no": False}.get(((ai or {}).get("cellar") or {}).get("value")),
-                    (merged.get("cellar") or {}).get("value"))
-    eff, detail = surface_eff(l, facts, home, cfg_raw["surface_eff"], bedrooms, cellar)
     return {"energy": energy_cost(l, facts, home, ai, cfg_raw["energy"]),
-            "surface_eff": eff, "surface_eff_detail": detail,
             "layout": layout(home, facts, ai, bedrooms),
             "outdoor": outdoor(l, home, facts)}

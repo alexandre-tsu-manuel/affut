@@ -12,7 +12,8 @@ the alert e-mails their saved searches send to a dedicated mailbox.
   store     drafts go through `store.upsert_listing` under the sources `leboncoin` / `seloger` / `pap`.
             An e-mail is no "seen in search" signal: these listings are never marked missing or removed.
 
-The password is read from the env file at run time, used for LOGIN only and never logged, stored or printed.
+The credentials come from AFFUT_IMAP_USER / AFFUT_IMAP_PASSWORD (environment, i.e. the secrets file of the
+deploy), read at run time; the password is used for LOGIN only and never logged, stored or printed.
 E-mails are untrusted input: a listing is accepted only when its link points to the site of the sender, and
 when the receiving server did not flag the message as failing DKIM / SPF.
 """
@@ -908,9 +909,10 @@ class ImapMailbox:
 
 
 def mail_conf(cfg: Config) -> dict:
-    conf = {"host": None, "port": 993, "env_file": "../.secrets/imap.env", "folders": ["INBOX", "Spam"],
-            "dir": "../var/mail", "sites": ["leboncoin", "seloger"], "max_messages_per_run": 200,
-            "timeout_seconds": 30}
+    """[mail] of Config.raw over the defaults. Server defaults (port, folders, sites): deploy.MAIL_DEFAULTS only."""
+    from .deploy import MAIL_DEFAULTS
+    conf = {"host": None, "dir": "../var/mail", "max_messages_per_run": 200, "timeout_seconds": 30,
+            **json.loads(json.dumps(MAIL_DEFAULTS))}
     conf.update(cfg.raw.get("mail", {}))
     return conf
 
@@ -920,16 +922,56 @@ def mail_dir(cfg: Config) -> Path:
     return p if p.is_absolute() else (cfg.base / p).resolve()
 
 
-def open_mailbox(cfg: Config) -> ImapMailbox:
+USER_VAR, PASSWORD_VAR = "AFFUT_IMAP_USER", "AFFUT_IMAP_PASSWORD"
+_FILE_KEYS = {USER_VAR: (USER_VAR, "IMAP_USER"), PASSWORD_VAR: (PASSWORD_VAR, "IMAP_PASSWORD")}
+_warned_env_file: set = set()
+
+
+def imap_credentials(conf: dict, secret, base: Path) -> tuple[str | None, str | None, dict]:
+    """(user, password, origin) of the mailbox. `secret(name)`: the deploy's environment (deploy.Deploy.secret).
+    AFFUT_IMAP_USER / AFFUT_IMAP_PASSWORD from the environment first; then, deprecated, the `env_file` of
+    [sources.mail] (KEY=value; AFFUT_IMAP_* or the former IMAP_USER / IMAP_PASSWORD), variable by variable. No
+    default file. `origin`: {var: "env" | "env_file" | None}; nothing here ever prints a value."""
+    values = {v: secret(v) or None for v in _FILE_KEYS}
+    origin = {v: ("env" if values[v] else None) for v in _FILE_KEYS}
+    if conf.get("env_file") and not all(values.values()):
+        p = Path(conf["env_file"]).expanduser()
+        p = p if p.is_absolute() else Path(base) / p
+        if str(p) not in _warned_env_file:
+            _warned_env_file.add(str(p))
+            log.warning("[sources.mail] env_file is deprecated: put %s and %s in the secrets file of the deploy "
+                        "(environment) instead", USER_VAR, PASSWORD_VAR)
+        env = read_env(p)
+        for var, keys in _FILE_KEYS.items():
+            if not values[var]:
+                values[var] = next((env[k] for k in keys if env.get(k)), None)
+                origin[var] = "env_file" if values[var] else None
+    return values[USER_VAR], values[PASSWORD_VAR], origin
+
+
+def _secret_of(cfg: Config):
+    d = getattr(cfg, "deploy", None)
+    return d.secret if d is not None else (lambda name: os.environ.get(name) or None)
+
+
+def mask_user(user: str | None) -> str:
+    """A login shown without giving it away: "a***@example.org", "a***"."""
+    if not user:
+        return "-"
+    name, at, domain = user.partition("@")
+    return f"{name[:1]}***{at}{domain}"
+
+
+def open_mailbox(cfg: Config, factory=None) -> ImapMailbox:
     conf = mail_conf(cfg)
     if not conf.get("host"):
-        raise MailError("no [mail] host configured")
-    env_path = Path(conf["env_file"])
-    env = read_env(env_path if env_path.is_absolute() else cfg.base / env_path)
-    if not env.get("IMAP_USER") or not env.get("IMAP_PASSWORD"):
-        raise MailError("IMAP_USER / IMAP_PASSWORD missing in the credentials file")
-    return ImapMailbox(conf["host"], conf["port"], env["IMAP_USER"], env["IMAP_PASSWORD"],
-                       float(conf.get("timeout_seconds", 30)), tls_hostname=conf.get("tls_hostname"))
+        raise MailError("no [sources.mail] host configured")
+    user, password, _ = imap_credentials(conf, _secret_of(cfg), cfg.base)
+    missing = [v for v, x in ((USER_VAR, user), (PASSWORD_VAR, password)) if not x]
+    if missing:
+        raise MailError(f"{' and '.join(missing)} not set (secrets file of the deploy)")
+    return ImapMailbox(conf["host"], conf["port"], user, password, float(conf.get("timeout_seconds", 30)),
+                       factory=factory, tls_hostname=conf.get("tls_hostname"))
 
 
 # ---- ingestion -----------------------------------------------------------------------------------
@@ -1249,3 +1291,98 @@ def mail_status(conn, detail: bool = True) -> dict | None:
         out["other_from_sites"] = [dict(r) for r in conn.execute(
             f"SELECT id, date, sender, subject {base} AND kind='other' AND ({like}) ORDER BY id DESC LIMIT 5", params)]
     return out
+
+
+CHECK_LAST = 30                  # messages whose kind `mail check` shows
+
+
+def _authserv_ids(msg) -> list[str]:
+    """The authserv-id of each Authentication-Results header: what precedes the first ";" (auth_of compares it)."""
+    return [re.sub(r"\s+", " ", str(v)).split(";")[0].strip() for v in msg.get_all("Authentication-Results") or []
+            if str(v).strip()]
+
+
+def check_report(cfg: Config, mailbox=None, factory=None, last: int = CHECK_LAST) -> dict:
+    """What `mail check` prints, as data. Read only: LOGIN, EXAMINE, UID SEARCH, UID FETCH BODY.PEEK[], LOGOUT;
+    nothing is written (no file, no database row). Raises MailError when the mailbox cannot be opened."""
+    conf = mail_conf(cfg)
+    user, _, origin = imap_credentials(conf, _secret_of(cfg), cfg.base) if mailbox is None else (None, None, {})
+    mb = mailbox or open_mailbox(cfg, factory=factory)
+    folders, seen = {}, []
+    try:
+        for folder in conf["folders"]:
+            try:
+                mb.open(folder)
+                uids = mb.uids()
+            except MailError as e:
+                folders[folder] = {"messages": None, "error": str(e)}
+                continue
+            folders[folder] = {"messages": len(uids), "error": None}
+            for uid in uids[-last:]:
+                try:
+                    msg = email.message_from_bytes(mb.fetch(uid), policy=email.policy.default)
+                    seen.append({"folder": folder, "uid": uid, "date": date_of(msg), "kind": classify_message(msg),
+                                 "sender_domain": sender_of(msg).rpartition("@")[2] or None,
+                                 "authserv_ids": _authserv_ids(msg)})
+                except MailError as e:
+                    seen.append({"folder": folder, "uid": uid, "date": None, "kind": None, "sender_domain": None,
+                                 "authserv_ids": [], "error": str(e)})
+    finally:
+        mb.logout()
+    seen.sort(key=lambda m: m["date"] or "", reverse=True)
+    seen = seen[:last]
+    ids = Counter(a for m in seen for a in dict.fromkeys(m["authserv_ids"]))
+    kinds = Counter(m["kind"] for m in seen if m["kind"])
+    return {"host": conf["host"], "port": conf["port"], "user": mask_user(user), "origin": origin,
+            "folders": folders, "messages": seen, "kinds": dict(kinds),
+            "authserv_ids": dict(ids.most_common()), "authserv_id": conf.get("authserv_id"),
+            "sites": {name: kinds.get(SITE_BY_NAME[name].kind, 0) for name in conf["sites"] if name in SITE_BY_NAME},
+            "verification": kinds.get("verification", 0)}
+
+
+def check(cfg: Config, mailbox=None, factory=None, out=print) -> int:
+    """`python -m appart mail check` (docs/ARCHITECTURE-K.md §12.3, step 3): open the mailbox read-only and print
+    the messages per folder, the authserv-id seen, the kind of the last 30 messages and the alerts recognised per
+    configured site. Stores nothing. Exit code 1 when the connection fails or a folder cannot be opened. Never
+    prints a secret (the user name is masked)."""
+    conf = mail_conf(cfg)
+    if getattr(cfg, "deal", "rent") == "buy":
+        out("note: this search is a purchase; the mail source collects rentals only (it is skipped by `collect`)")
+    if not conf.get("host"):
+        out("mail check: no [sources.mail] host in affut.toml")
+        return 1
+    try:
+        r = check_report(cfg, mailbox=mailbox, factory=factory)
+    except MailError as e:
+        out(f"mail check: {conf['host']}:{conf['port']}: connection failed: {e}")
+        return 1
+    via = {"env": "environment", "env_file": "env_file (deprecated)"}
+    origin = ", ".join(sorted({via[o] for o in r["origin"].values() if o})) or "given"
+    out(f"mail check: {r['host']}:{r['port']}, user {r['user']} (credentials from {origin}); read-only, "
+        "nothing stored")
+    out("folders")
+    for folder, f in r["folders"].items():
+        out(f"  {folder:<12} " + (f"{f['messages']} messages" if f["error"] is None else f"ERROR {f['error']}"))
+    out("authserv_id (Authentication-Results)")
+    if r["authserv_ids"]:
+        out("  seen        " + ", ".join(f"{k} ({n} messages)" for k, n in r["authserv_ids"].items()))
+    else:
+        out("  seen        none in the messages read")
+    top = next(iter(r["authserv_ids"]), None)
+    if not r["authserv_id"]:
+        out("  configured  none" + (f": copy it into [sources.mail] authserv_id = \"{top}\"" if top else ""))
+    elif top and r["authserv_id"].lower() not in {k.lower() for k in r["authserv_ids"]}:
+        out(f"  configured  {r['authserv_id']}: NOT seen in these messages, check [sources.mail] authserv_id")
+    else:
+        out(f"  configured  {r['authserv_id']}")
+    out(f"last {len(r['messages'])} messages (newest first)")
+    for m in r["messages"]:
+        out(f"  {(m['date'] or '-')[:16].replace('T', ' '):<16}  {m['folder']:<10} {m['kind'] or 'ERROR':<14} "
+            f"{m['sender_domain'] or m.get('error') or '-'}")
+    out("sites")
+    for name, n in r["sites"].items():
+        out(f"  {name:<12} " + (f"{n} alerts recognised" if n else "no alert received: check the alert on the site"))
+    if r["verification"]:
+        out(f"verification: {r['verification']} message(s) ask to confirm an alert or an account: the user opens it "
+            "in their own mail client and confirms it there (never from this server)")
+    return 1 if any(f["error"] for f in r["folders"].values()) else 0

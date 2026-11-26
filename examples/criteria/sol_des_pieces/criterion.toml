@@ -1,0 +1,26 @@
+# A category read on the photos, each value with its default note. No module: the single [[ask]] gives the value.
+schema = 1
+label = "Sol des pièces de vie"
+description = "Le revêtement de sol du séjour et des chambres, vu sur les photos."
+group = "Logement"
+answer = "enum"
+polarity = "good"
+mode = "weight"
+weight = 3
+state = "off"
+
+[values]                # value = default note 0..1; each member can set their own notes on the page
+parquet = 1.0
+carrelage = 0.5
+moquette = 0.3
+autre = 0.5
+
+[[ask]]
+id = "sol"
+analyzer = "photos"
+question = "Quel est le revêtement de sol du séjour et des chambres ?"
+guidance = "Choisir le revêtement le plus visible dans les pièces de vie. Sol invisible sur les photos : inconnu."
+answer = "enum"
+choices = ["parquet", "carrelage", "moquette", "autre"]   # exactly the keys of [values]
+select = "photos"
+max_photos = 4

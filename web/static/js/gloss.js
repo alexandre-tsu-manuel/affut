@@ -43,7 +43,7 @@ export const BASE_GLOSSARY = Object.freeze({
 });
 export const PACK_GLOSSARY = Object.freeze({
   fr: Object.freeze({
-    'DPE': "Diagnostic de performance énergétique, lettre de A (sobre) à G. Sert ici d'indice de confort d'été quand il n'y a pas de climatisation.",
+    'DPE': "Diagnostic de performance énergétique, lettre de A (sobre) à G.",
     'LLI': "Logement locatif intermédiaire : loyer hors charges plafonné au barème Pinel, réservé aux ménages sous un plafond de ressources.",
     'Pinel': "Dispositif fiscal : le loyer hors charges est plafonné selon la zone et la surface. Le LLI applique les mêmes plafonds.",
   }),

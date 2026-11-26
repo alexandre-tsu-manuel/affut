@@ -1,0 +1,15 @@
+# The case checks the value (the number); the curve is applied on the page.
+[[case]]
+name = "séjour de 25 m²"
+listing = { home = { living_m2 = 25 } }
+expect = 25
+
+[[case]]
+name = "séjour de 14,5 m²"
+listing = { home = { living_m2 = 14.5 } }
+expect = 14.5
+
+[[case]]
+name = "surface du séjour inconnue"
+listing = { home = {} }
+expect = "unknown"

@@ -151,7 +151,7 @@ class FeatureComputer:
         merged_bedrooms = _merged(l.get("bedrooms"), text["rooms"]["bedrooms"])
         merged_cellar = _merged(_b(l.get("cellar")), {"yes": True, "no": False}.get(text["cellar"]["value"]))
         return {
-            # real monthly cost and effective surface (features/home.py)
+            # real monthly cost, layout facts, outdoor space (features/home.py)
             "home": compute_home(l, ai, self.cfg.raw, {"bedrooms": merged_bedrooms, "cellar": merged_cellar}),
             "location": loc,
             "stations": self.finder.nearest(loc["lat"], loc["lon"], loc["precision_m"]) if has_loc else None,
@@ -270,7 +270,7 @@ def ai_sheets(conn, ids=None) -> dict:
 
 
 def refresh_home(conn, cfg: Config, listing_ids=None) -> int:
-    """Recompute only `features.home` (real cost, effective surface, layout, outdoor) of the listings that
+    """Recompute only `features.home` (real cost, layout facts, outdoor space) of the listings that
     already have features (all when None): what changes when an AI sheet is written or a coefficient of
     config.toml is tuned. No routing, no reference data; short transactions (live database)."""
     ids = None if listing_ids is None else sorted(set(listing_ids))

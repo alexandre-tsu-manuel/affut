@@ -8,7 +8,7 @@ import pytest
 from appart import criteria, deploy, household
 
 
-def hh(enabled=("parking", "office", "pets", "rent_cap", "employer_reserved", "energy_cost"), dests=None,
+def hh(enabled=("parking", "rent_cap", "employer_reserved", "energy_cost"), dests=None,
        weights=None) -> household.Household:
     s = household.default_settings(True)
     s["criteria"]["enabled"] = list(enabled)
@@ -29,13 +29,18 @@ def test_registry_is_valid_and_ids_unique():
     reg = criteria.registry()
     assert criteria.validate_registry(reg) == []
     ids = [c["id"] for c in reg]
-    assert len(ids) == len(set(ids)) == 17
-    assert {c["id"] for c in reg if c["kind"] == "optional"} == {
-        "parking", "office", "pets", "energy_cost", "rent_cap", "employer_reserved"}
+    assert len(ids) == len(set(ids)) == 12
+    assert {c["id"] for c in reg if c["kind"] == "optional"} == {"parking", "energy_cost", "rent_cap", "employer_reserved"}
+    # lot K: the first household's tastes are no registry entries any more (a household writes its own criterion)
+    assert not {"layout", "summer", "aesthetic", "office", "pets"} & set(ids)
     assert all(not c["id"].startswith("d_") for c in reg)
     keys = {c["weight_key"]: c["default_weight"] for c in reg if c["weight_key"]}
-    assert keys == {"cost": 17, "surface": 7, "layout": 6, "summer": 7, "outdoor": 3, "aesthetic": 4, "safety": 7,
-                    "supermarket": 4, "pharmacy": 2, "parking": 6, "capped": 2}
+    # lot K: neutral round defaults, not those of one household
+    assert keys == {"cost": 20, "surface": 20, "outdoor": 5, "safety": 5, "supermarket": 5, "pharmacy": 5, "parking": 5,
+                    "capped": 5}
+    by = {c["id"]: c for c in reg}
+    assert by["safety"]["pack"] == "fr"                              # French crime statistics (SSMSI)
+    assert by["surface"]["label"] == "Surface" and by["surface"]["features"] == ["surface", "rooms"]
     reg[0]["id"] = "changed"
     assert criteria.registry()[0]["id"] == "cost"                    # a copy each time
 
@@ -64,21 +69,20 @@ def test_resolved_adds_one_criterion_per_destination():
     assert drive["weight_key"] == "drive" and drive["weight"] == 17 and drive["cuts"] == ["drive"]
     assert paris["weight"] == 18 and paris["requires"] == ["journeys"]
     assert school["weight_key"] is None and school["weight"] is None and school["cuts"] == ["d_k3f9zq2m"]
-    assert by["cost"]["weight"] == 20 and by["surface"]["weight"] == 7          # household, else registry
+    assert by["cost"]["weight"] == 20 and by["surface"]["weight"] == 20         # household, else registry
     assert all(c["enabled"] and c["available"] for c in res if c["kind"] in ("base", "destination"))
     assert by["employer_reserved"]["params"] == {"eligible": False}
     assert [c["id"] for c in res][-3:] == ["drive", "paris", "d_k3f9zq2m"]       # position order
 
 
 def test_enabled_and_available():
-    h = hh(enabled=["parking", "pets", "energy_cost"])
+    h = hh(enabled=["parking", "energy_cost"])
     by = {c["id"]: c for c in criteria.resolved(h, dep())}
-    assert by["parking"]["enabled"] and not by["office"]["enabled"]
-    assert by["pets"]["enabled"] and not by["pets"]["available"]                  # enrichment off by default
-    by = {c["id"]: c for c in criteria.resolved(h, dep(enrich={"enabled": True}))}
-    assert by["pets"]["available"]
+    assert by["parking"]["enabled"] and not by["rent_cap"]["enabled"]
+    assert by["safety"]["enabled"] and by["safety"]["available"]
     no_fr = {c["id"]: c for c in criteria.resolved(h, dep(region={"packs": []}))}
     assert not no_fr["energy_cost"]["enabled"] and not no_fr["energy_cost"]["available"]
+    assert not no_fr["safety"]["enabled"] and not no_fr["safety"]["available"]      # pack fr
     assert not no_fr["rent_cap"]["available"] and no_fr["parking"]["available"]
     no_journeys = {c["id"]: c for c in criteria.resolved(h, dep(journeys={"enabled": False}))}
     assert not no_journeys["paris"]["available"] and no_journeys["drive"]["available"]
@@ -88,13 +92,14 @@ def test_enabled_function(monkeypatch):
     monkeypatch.setattr(deploy, "get", lambda: dep())
     h = hh(enabled=["parking"])
     assert criteria.enabled("cost", h) and criteria.enabled("parking", h)
-    assert not criteria.enabled("office", h) and not criteria.enabled("jacuzzi", h)
+    assert not criteria.enabled("rent_cap", h) and not criteria.enabled("jacuzzi", h)
+    assert not criteria.enabled("office", h) and not criteria.enabled("aesthetic", h)   # retired ids (lot K)
     assert criteria.enabled("drive", h) and not criteria.enabled("d_nothing", h)
     monkeypatch.setattr(deploy, "get", lambda: dep(region={"packs": []}))
     assert not criteria.enabled("rent_cap", hh(enabled=["rent_cap"]))
 
 
-@pytest.mark.parametrize("cid", ["parking", "office", "pets", "rent_cap", "employer_reserved"])
+@pytest.mark.parametrize("cid", ["parking", "rent_cap", "employer_reserved"])
 def test_optional_criteria_with_a_prompt_fragment(cid):
     c = next(x for x in criteria.registry() if x["id"] == cid)
     assert c["prompt"] == cid
