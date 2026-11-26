@@ -1,4 +1,6 @@
-// First-run wizard (lot G): five short steps that write the same settings as the Réglages page, then setup.done.
+// First-run wizard (lot G): it opens on the conversation with the household's assistant (assistantview.js,
+// docs/ARCHITECTURE.md §14); five short form steps that write the same settings as the Réglages page, then setup.done,
+// stay one link away (« Je préfère remplir les réglages moi-même ») and work without any agent.
 // Lot B opens it when api/household says setup.done is false and the member can change the settings:
 //   const m = await import('./setupview.js');
 //   if (m.shouldOpen(household, me)) m.mount(root, { household, me, reload, close });
@@ -130,6 +132,27 @@ export async function mount(root, { household = null, me = null, reload = null, 
     const first = card.querySelector('input, select, textarea');
     if (first && step > 0) first.focus({ preventScroll: true });
   };
-  draw();
+  // the conversation first; the form steps on request, or when the chat module is missing
+  let chat = null;
+  const showForm = () => { if (chat) { chat.destroy(); chat = null; } draw(); };
+  const talk = async () => {
+    let mod = null;
+    try { mod = await import('./assistantview.js'); } catch { mod = null; }
+    if (!mod || typeof mod.mountChat !== 'function') { draw(); return; }
+    const box = el('div', { class: 'setup-chat' });
+    const done = el('button', { type: 'button', class: 'btn ghost', id: 'setup-chat-done', text: 'J’ai fini avec l’assistant',
+      onclick: async () => {
+        done.disabled = true;
+        const r = await ctx.saveSettings(t => { t.setup.done = true; return []; });
+        done.disabled = false;
+        if (r.ok) await finish(false);
+      } });
+    const later = el('button', { type: 'button', class: 'setup-later', text: 'Je réglerai plus tard', onclick: () => { if (chat) chat.destroy(); finish(true); } });
+    fill(root, el('div', { class: 'setup', role: 'region', 'aria-label': 'Première installation' },
+      el('div', { class: 'setup-head' }, el('h1', { text: 'Bienvenue dans Affût' }), later),
+      box, el('div', { class: 'set-actions' }, el('span', { class: 'set-spacer' }), done)));
+    chat = mod.mountChat(box, { me, intro: true, fallback: { text: 'Je préfère remplir les réglages moi-même', onClick: showForm } });
+  };
+  await talk();
   return ctx;
 }

@@ -129,8 +129,14 @@ def wizard(browser, base, outside):
     check(h["setup"]["done"] is False and h["destinations"] == [], f"{S} base neuve : setup.done faux, aucune destination")
     opened = page.evaluate("window.__lotg.wizard()")
     check(opened is True, f"{S} shouldOpen() vrai pour le propriétaire d'un foyer non réglé")
+    # the wizard opens on the conversation with the assistant; the form steps are one link away
+    page.wait_for_selector(".setup-chat .as-chat")
+    check(page.locator(".setup-chat .as-title").inner_text() == "Parlez à votre assistant"
+          and page.locator(".setup-later").is_visible(), f"{S} ouvre sur « Parlez à votre assistant », « plus tard » visible")
+    page.locator(".setup-chat .as-fallback button", has_text="Je préfère remplir les réglages moi-même").click()
     page.wait_for_selector("[data-step=foyer]")
-    check(page.locator(".setup-later").is_visible(), f"{S} « Je réglerai plus tard » visible dès la première étape")
+    check(page.locator(".setup-chat").count() == 0 and page.locator(".setup-later").is_visible(),
+          f"{S} le lien « Je préfère remplir les réglages moi-même » mène aux étapes du formulaire")
     shot(page, "settings-wizard-1")
     page.fill("[data-step=foyer] input[name=name]", "Foyer d'essai")
     page.click("button:text-is('Suivant')")
@@ -201,7 +207,7 @@ def settings(browser, base, outside):
     page.evaluate("window.__lotg.settings()")
     page.wait_for_selector("#set-etat .set-dl", timeout=8000)
     ids = page.evaluate("[...document.querySelectorAll('.set-card')].map(c => c.dataset.section)")
-    check(ids == ["foyer", "recherche", "destinations", "criteres", "poids", "sources", "parcours", "deal", "etat"], f"{S} sections {ids}")
+    check(ids == ["foyer", "recherche", "destinations", "criteres", "poids", "sources", "parcours", "deal", "assistant", "etat"], f"{S} sections {ids}")
     check(page.locator("#set-foyer a[href='#compte']").count() == 1, f"{S} lien vers « Mon compte » pour les membres et invitations")
     n_map = [u for u in outside if MAP_HOSTS.match(u)]
     check(not n_map, f"{S} aucune requête vers la carte tant qu'on ne la demande pas")
@@ -321,6 +327,9 @@ def phone_dark(browser, base, outside):
     shot(page, "settings-phone-dark")
     page.screenshot(path=str(bc.SHOTS / "settings-phone-dark-full.png"), full_page=True)
     page.evaluate("window.__lotg.wizard()")
+    page.wait_for_selector(".setup-chat .as-chat")
+    check(overflow(page) <= 0, f"{S} conversation des premiers réglages sans débordement à 375 px")
+    page.locator(".setup-chat .as-fallback button").click()
     page.wait_for_selector("[data-step=foyer]")
     check(overflow(page) <= 0, f"{S} assistant sans débordement à 375 px")
     page.click("text=Je réglerai plus tard")

@@ -855,6 +855,7 @@ export async function mount(root, { household = null, me = null, reload = null }
   fill(root, el('div', { class: 'set-page' }, el('p', { class: 'dim', text: 'Chargement des réglages…' })));
   const ctx = await makeCtx({ household, me, reload });
   await import('./dealview.js').catch(() => {});        // lot H: section « Louer ou acheter », registered before « État »
+  await import('./assistantview.js').catch(() => {});   // section « Assistant » (owner only), registered before « État »
   const [ok] = await Promise.all([ctx.loadSettings(), household ? Promise.resolve(true) : ctx.loadHousehold(), ctx.loadStatus()]);
   if (!ok) { fill(root, el('div', { class: 'set-page' }, el('p', { class: 'set-status bad', text: ctx.error }))); return ctx; }
   if (!ctx.household) await ctx.loadHousehold();
