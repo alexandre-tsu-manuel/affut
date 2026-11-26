@@ -6,6 +6,7 @@ import { h } from './util.js';
 import { S, on, ratingOfGroup, setRating, profileName, initial, canWrite, memberClass, scorers } from './store.js';
 import { MAX_RATING, nextRating, stepRating, ratedWords } from './contact.js';
 import { toast } from './ui.js';
+import { t } from './i18n.js';
 
 const live = new Set();
 function syncAll(match) {
@@ -22,17 +23,18 @@ on('profile', () => syncAll());
 // shared) offers to undo it; the rating then comes back with its date (signed by the member who undoes: the server
 // takes the author from the session).
 // "pour vous deux", "pour tout le foyer", or nothing alone in the household.
-const forAll = () => { const n = scorers().length; return n > 2 ? ', pour tout le foyer' : n === 2 ? ', pour vous deux' : ''; };
-const commonTo = () => { const n = scorers().length; return n > 2 ? ', commune au foyer' : n === 2 ? ', commune à vous deux' : ''; };
+const together = () => { const n = scorers().length; return n > 2 ? 'all' : n === 2 ? 'two' : ''; };
+const forAll = () => (together() ? t(`ratingview.forAll.${together()}`) : '');
+const commonTo = () => (together() ? t(`ratingview.common.${together()}`) : '');
 export async function rate(g, value) {
   g = g.base || g;
   const before = ratingOfGroup(g), was = before ? before.rating : 0;
   if (value === was) return;
   if (!(await setRating(g, value))) return;
   if (was) {
-    const by = before.profile && before.profile !== S.me ? ` (${profileName(before.profile)} avait mis ${was})` : '';
-    toast(value ? `Note passée de ${was} à ${value} sur ${MAX_RATING}${forAll()}${by}.` : `Note effacée${forAll()}${by}.`,
-      { action: 'Annuler', onAction: () => setRating(g, was, { at: before.at }) });
+    const by = before.profile && before.profile !== S.me ? t('ratingview.hadGiven', { name: profileName(before.profile), n: String(was) }) : '';
+    toast(value ? t('ratingview.changed', { from: String(was), to: String(value), max: String(MAX_RATING), forAll: forAll(), by }) : t('ratingview.cleared', { forAll: forAll(), by }),
+      { action: t('ratingview.undo'), onAction: () => setRating(g, was, { at: before.at }) });
   }
 }
 
@@ -42,13 +44,13 @@ export function ratingControl(g, { full = false, fk = null } = {}) {
   g = g.base || g;
   const steps = [];
   for (let n = 1; n <= MAX_RATING; n++) {
-    const b = h('button', { class: 'rate-b', type: 'button', role: 'radio', 'data-n': n, 'data-fk': fk ? `${fk}:${n}` : null, 'aria-label': `${n} sur ${MAX_RATING}` }, h('span', { 'aria-hidden': 'true', text: '★' }));
+    const b = h('button', { class: 'rate-b', type: 'button', role: 'radio', 'data-n': n, 'data-fk': fk ? `${fk}:${n}` : null, 'aria-label': t('ratingview.step', { n: String(n), max: String(MAX_RATING) }) }, h('span', { 'aria-hidden': 'true', text: '★' }));
     b.addEventListener('click', e => { e.stopPropagation(); rate(g, nextRating(cur(), n)); });
     steps.push(b);
   }
   const ro = !canWrite();
   if (ro) for (const b of steps) { b.disabled = true; b.tabIndex = -1; }
-  const box = h('span', { class: 'rate-steps' + (ro ? ' ro' : ''), role: ro ? 'img' : 'radiogroup', 'aria-label': `Note de contact sur ${MAX_RATING}${commonTo()}` }, steps);
+  const box = h('span', { class: 'rate-steps' + (ro ? ' ro' : ''), role: ro ? 'img' : 'radiogroup', 'aria-label': t('ratingview.label', { max: String(MAX_RATING), common: commonTo() }) }, steps);
   const who = full ? h('span', { class: 'rate-who' }) : h('i', { class: 'ini rate-ini', 'aria-hidden': 'true' });
   const el = h('span', { class: 'rate' + (full ? ' full' : '') }, box, who);
   const cur = () => { const r = ratingOfGroup(g); return r ? r.rating : 0; };
@@ -77,16 +79,16 @@ export function ratingControl(g, { full = false, fk = null } = {}) {
       b.classList.toggle('on', n <= v);
       b.setAttribute('aria-checked', n === v ? 'true' : 'false');
       b.tabIndex = ro ? -1 : (v ? n === v : n === 1) ? 0 : -1;
-      b.title = ro ? '' : n === v ? `${n} sur ${MAX_RATING} : cliquer pour effacer la note` : `Noter ${n} sur ${MAX_RATING}${commonTo() ? ` (note${commonTo().slice(1)})` : ''}`;
+      b.title = ro ? '' : n === v ? t('ratingview.clickClear', { n: String(n), max: String(MAX_RATING) }) : t('ratingview.rate', { n: String(n), max: String(MAX_RATING), common: together() ? t(`ratingview.noteCommon.${together()}`) : '' });
     });
-    box.title = v ? `Note de contact : ${words}` : '';
-    if (full) { who.textContent = v ? words : 'pas encore notée'; who.className = `rate-who${v && r.profile ? ` by-member ${memberClass(r.profile)}` : ''}`; }
+    box.title = v ? t('ratingview.title', { words }) : '';
+    if (full) { who.textContent = v ? words : t('contact.notRated'); who.className = `rate-who${v && r.profile ? ` by-member ${memberClass(r.profile)}` : ''}`; }
     else {
       who.textContent = v && r.profile ? initial(r.profile) : '';
       who.className = `ini rate-ini${v && r.profile ? ` ${memberClass(r.profile)}` : ''}`;
       who.classList.toggle('me', !!v && r.profile === S.profile);
       who.classList.toggle('none', !(v && r.profile));
-      who.title = v ? `Note de contact : ${words}` : '';
+      who.title = v ? t('ratingview.title', { words }) : '';
     }
   };
   const c = { el, g, sync, born: Date.now() };

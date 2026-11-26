@@ -7,7 +7,9 @@
 // entry of the LAST unbroken run of entries in X (its current streak): who made that entry put the flat in X, at that
 // time. A flat whose last entry is not its current status (or that never had one) has no such date (null).
 
-const ms = at => { const t = at ? Date.parse(at) : NaN; return Number.isFinite(t) ? t : null; };
+import { t } from './i18n.js';
+
+const ms = at => { const v = at ? Date.parse(at) : NaN; return Number.isFinite(v) ? v : null; };
 
 // Merged entries of a flat, oldest first: [{status, profile, at, key}]. history: {"source:source_id": [entries]}.
 export function flatLog(memberKeys, history) {
@@ -45,10 +47,10 @@ export function applyChange(history, key, from, to, profile, at, undo = false) {
 
 const p2 = n => String(n).padStart(2, '0');
 // "20/11 14:02"
-export const shortStamp = at => { const t = ms(at); if (t == null) return ''; const d = new Date(t); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+export const shortStamp = at => { const v = ms(at); if (v == null) return ''; const d = new Date(v); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 // "20/11/2026 à 14:02"
-export const fullStamp = at => { const t = ms(at); if (t == null) return ''; const d = new Date(t); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} à ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+export const fullStamp = at => { const v = ms(at); if (v == null) return ''; const d = new Date(v); return t('statuslog.dateAt', { date: `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()}`, time: `${p2(d.getHours())}:${p2(d.getMinutes())}` }); };
 // "À contacter — Chloé, 20/11 14:02 ; Contacté — Bruno, 21/11 09:10". labels: status -> words; name: profile -> name.
 export function historyText(list, labels, name) {
-  return list.map(e => `${labels[e.status] || e.status} — ${e.profile ? name(e.profile) : 'auteur inconnu'}${e.at ? `, ${shortStamp(e.at)}` : ''}`).join(' ; ');
+  return list.map(e => `${labels[e.status] || e.status} — ${e.profile ? name(e.profile) : t('statuslog.unknownAuthor')}${e.at ? `, ${shortStamp(e.at)}` : ''}`).join(t('statuslog.sep'));
 }

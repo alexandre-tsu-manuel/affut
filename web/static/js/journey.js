@@ -12,6 +12,7 @@
 //         paris.wait ('average' by default, 'planned'), plus `avg` and `plan`: both times whatever the setting.
 //   l.paris.journeys = the full backend object (detail payload only): legs, paths, bus lines nearby
 import { region } from './household.js';
+import { t } from './i18n.js';
 
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const RAIL = /^(RER \w|Transilien \w|Métro \w+|T\d+\w?|TER)(?:\s+(.*))?$/;
@@ -133,17 +134,17 @@ export function shownJourney(journeys, period, mode) {
 //   { first: { line, unit, headway, wait, shared }, transfer: { wait, lines: [{ line, unit, headway }] } | null }
 // first.wait: the mean wait before the first departure (margin at the stop left out); shared: it is clearly shorter
 // than that line alone would give, because other lines or stops are used at other times of the window.
-const UNIT = { bus: 'un bus', tram: 'un tram', metro: 'un métro', rer: 'un train', transilien: 'un train', ter: 'un train' };
+const UNIT = { bus: 'bus', tram: 'tram', metro: 'metro', rer: 'train', transilien: 'train', ter: 'train' };
 export function waitInfo(j) {
   const rides = ((j && j.legs) || []).filter(l => l.kind === 'ride');
   if (!rides.length) return null;
-  const one = l => ({ line: l.line, unit: UNIT[l.mode] || 'un passage', headway: isNum(l.headway_min) ? l.headway_min : null });
+  const one = l => ({ line: l.line, unit: t(`journey.unit.${UNIT[l.mode] || 'other'}`), headway: isNum(l.headway_min) ? l.headway_min : null });
   const wait = Math.max(0, (j.wait_first_min ?? 0) - (j.margin_min ?? 0)), alone = rides[0].wait_avg_min;
   return { first: { ...one(rides[0]), wait, shared: isNum(alone) && wait < alone - 1.5 },
     transfer: rides.length > 1 ? { wait: j.wait_transfer_min ?? 0, lines: rides.slice(1).map(one) } : null };
 }
 // Rows of the detail table: one per access mode that has a journey.
-export const MODE_LABEL = { walk_only: 'À pied, bus possibles', walk_no_bus: 'À pied, sans bus', bike: 'À vélo jusqu\'à la gare' };
+export const MODE_LABEL = { walk_only: 'journey.mode.walk_only', walk_no_bus: 'journey.mode.walk_no_bus', bike: 'journey.mode.bike' };
 export function journeyRows(journeys, period) {
   const per = period === 'peak' ? 'peak' : 'offpeak', out = [];
   if (!journeys) return out;
@@ -152,7 +153,7 @@ export function journeyRows(journeys, period) {
     const j = (journeys[mode] || {})[per];
     if (!j) continue;
     if (mode === 'walk_no_bus' && (journeys.walk_only || {})[per] && !(journeys.walk_only[per].bus_legs > 0)) continue;      // same journey as the row above
-    out.push({ mode, label: mode === 'walk_only' && !(j.bus_legs > 0) ? 'À pied' : MODE_LABEL[mode], headline: !!head && head.mode === mode, j });
+    out.push({ mode, label: t(mode === 'walk_only' && !(j.bus_legs > 0) ? 'journey.mode.walk' : MODE_LABEL[mode]), headline: !!head && head.mode === mode, j });
   }
   if (head && !out.some(r => r.headline) && out.length) out[0].headline = head.mode !== 'bike' && out[0].mode !== 'bike';
   return out;
