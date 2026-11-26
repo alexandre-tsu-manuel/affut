@@ -77,8 +77,9 @@ class Listing:
     #                                     programme (lots: its flats, listings: its publications); None outside any
     legacy: Mapping[str, Any] | None = None               # frozen legacy data: what the former version computed
     #                                     and the current one no longer does, {"surface_eff": m², "office_room": bool,
-    #                                     "cat_safe": bool} (keys holding a value only), never refreshed; None for a
-    #                                     listing collected since (appart.db legacy_fields, ARCHITECTURE §2.4)
+    #                                     "cat_safe": bool} (keys holding a value only): a one-time copy at migration
+    #                                     time, never refreshed, possibly stale; None for a listing collected since.
+    #                                     Prefer the current facts; use it only as a fallback (ARCHITECTURE §2.4)
 
 
 @dataclass(frozen=True)

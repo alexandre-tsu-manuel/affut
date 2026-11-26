@@ -744,11 +744,16 @@ LEGACY_MAP = {"center": [2.2, 48.94], "zoom": 11, "emphasis_lines": ["RER A", "T
 LEGACY_DRIVE_MEMBERS = ["p1"]
 
 
-def _abs(base: Path, value) -> str | None:
-    if not value:
-        return None
+def absolute(base: Path, value) -> str:
+    """`value` made absolute against `base` without following symbolic links (os.path.abspath: `..` and `.` are
+    folded as text). Never Path.resolve(): the interpreter of a venv (`.venv/bin/python`) is a link to the system
+    interpreter, and running the link's target loses the venv and its packages."""
     p = Path(value).expanduser()
-    return str(p if p.is_absolute() else (base / p).resolve())
+    return os.path.abspath(p if p.is_absolute() else Path(base) / p)
+
+
+def _abs(base: Path, value) -> str | None:
+    return absolute(base, value) if value else None
 
 
 def _stops_point(gtfs_dir: Path | None, stations: Path | None, parents: list[str], label: str) -> tuple | None:

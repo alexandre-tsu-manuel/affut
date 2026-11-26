@@ -498,8 +498,10 @@ def consolidate(results, listings, params) -> dict        # optional: values tha
     new-build programme or residence.
   - `legacy`: frozen legacy data of an installation migrated from a former version, values that version computed
     and the current one no longer produces: `{"surface_eff": <m²>, "office_room": <bool>, "cat_safe": <bool>}`
-    (only the keys that held a value). Copied once at the migration, never refreshed; `None` for a listing
-    collected since, so a criterion reading it must also work without it ([MIGRATING.md](MIGRATING.md)).
+    (only the keys that held a value). A one-time copy, at migration time, of what the former version last stored:
+    never refreshed, possibly stale for a listing that changed shortly before that version stopped, `None` for a
+    listing collected since. Prefer computing from the listing's current facts (surface, rooms, plan, answers) and
+    read `legacy` only as a fallback when they say nothing ([MIGRATING.md](MIGRATING.md) §5).
 - `answers`: one `critapi.Answer` per `[[ask]]` id: `known`, `value`, `confidence`, `evidence`, `reason`
   (`unknown`, `no_text`, `no_photo`, `no_plan`, `model_off`, `failed`, `not_yet`).
 - `params`: the `[params]` table, one for the whole household (never per member).

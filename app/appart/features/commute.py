@@ -34,6 +34,25 @@ def bike_time(origin: tuple[float, float], dest: tuple[float, float], params: di
 
 
 COSTING = {"drive": "auto", "bike": "bicycle"}
+FALLBACK = "travel times fall back to the straight-line estimate"
+
+
+def engine_problem(conf: dict, base: Path) -> str | None:
+    """Why the routing engine of [routing] cannot run, or None (disabled counts as no problem: it is a choice).
+    Checked without starting it: the interpreter and the script exist, and the interpreter is the one of a venv
+    (`<venv>/bin/python` next to `<venv>/pyvenv.cfg`), not the system interpreter that a resolved link points to."""
+    if not conf.get("enabled"):
+        return None
+    python, script = Path(base) / conf["python"], Path(base) / conf["script"]
+    if not script.exists():
+        return f"routing script not found: {script}"
+    if not python.exists():
+        return f"routing interpreter not found: {python} (create routing/.venv, docs/INSTALL.md §4)"
+    if not (python.parent.parent / "pyvenv.cfg").is_file():
+        return (f"routing interpreter {python} is not the python of a venv (no pyvenv.cfg beside its bin/): it lacks "
+                "pyvalhalla unless installed system-wide; [advanced.routing] python must name <venv>/bin/python "
+                "itself, not the interpreter it links to")
+    return None
 
 
 def _route(points: list[tuple[float, float]], cfg, dest: tuple[float, float] | None = None,
@@ -44,7 +63,8 @@ def _route(points: list[tuple[float, float]], cfg, dest: tuple[float, float] | N
         return None
     python, script = (cfg.base / conf["python"]), (cfg.base / conf["script"]).resolve()
     if not python.exists() or not script.exists():
-        log.warning("routing engine not found (%s), straight-line estimate used", script)
+        log.warning("routing engine unusable: %s; %s (`python -m appart setup status`)",
+                    engine_problem(conf, cfg.base) or f"not found ({python}, {script})", FALLBACK)
         return None
     try:
         with tempfile.TemporaryDirectory(prefix="appart-route-") as tmp:
@@ -64,8 +84,10 @@ def _route(points: list[tuple[float, float]], cfg, dest: tuple[float, float] | N
             raise ValueError("unexpected answer of the routing engine")
         return rows
     except Exception as e:  # any failure of the engine must never break a collect
-        log.warning("routing engine failed (%s: %s), straight-line estimate used", type(e).__name__,
-                    str(e)[:200])
+        err = getattr(e, "stderr", None)
+        detail = (err.decode("utf-8", "replace") if isinstance(err, bytes) else str(err or e)).strip()[-300:]
+        log.warning("routing engine failed with %s (%s: %s); %s for these %d point(s) (`python -m appart setup "
+                    "status`)", python, type(e).__name__, detail, FALLBACK, len(points))
         return None
 
 
