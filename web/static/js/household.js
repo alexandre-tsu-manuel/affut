@@ -1,5 +1,5 @@
 // The household as the page knows it: the ONLY access of the page to members, destinations, thresholds and criteria
-// (docs/ARCHITECTURE.md §4 and §8.2). store.js loads GET api/me and GET api/household and hands them over with setMe /
+// (docs/ARCHITECTURE.md §4.1). store.js loads GET api/me and GET api/household and hands them over with setMe /
 // setHousehold; every other module only reads, through the functions below. Pure: no DOM, no network, no storage.
 
 let meResp = null;        // GET api/me: { member, via, provider, email, capabilities, token }
@@ -78,7 +78,7 @@ export function scoredDests() { return destinations().filter(d => d.role === 'sc
 // Thresholds of usage "display" (§5.3): the default cuts of a formula. null before api/household.
 export function thresholds() { return (hh && hh.thresholds) || null; }
 
-// The resolved criteria registry (§7), destination criteria included.
+// The resolved criteria registry (§8.1), destination criteria included.
 export function criteria() { return hh && Array.isArray(hh.criteria) ? hh.criteria : []; }
 
 // Whether a criterion applies: enabled and available. Before api/household everything applies (the page of before);
@@ -92,15 +92,15 @@ export function criterionOn(id) {
 // { id, label, timezone, packs, map: { center, zoom, emphasis_lines } }, or null.
 export function region() { return (hh && hh.region) || null; }
 
-// Rent or buy (docs/ARCHITECTURE-H.md §11.2): 'rent' | 'buy'; 'rent' before api/household and for a household that
+// Rent or buy (docs/ARCHITECTURE.md §10): 'rent' | 'buy'; 'rent' before api/household and for a household that
 // never chose.
 export function kind() { return hh && hh.search && hh.search.kind === 'buy' ? 'buy' : 'rent'; }
 
-// The household's loan settings in buy (§11.2.1: down_payment, rate_pct, years, insurance_pct, notary_pct,
+// The household's loan settings in buy (§5.3: down_payment, rate_pct, years, insurance_pct, notary_pct,
 // notary_pct_new), or null.
 export function finance() { return (hh && hh.finance && typeof hh.finance === 'object') ? hh.finance : null; }
 
-// The custom criteria of the registry (kind 'custom', §11.1.4), in their order: [] while there is none.
+// The custom criteria of the registry (kind 'custom', §8.1), in their order: [] while there is none.
 export function customCriteria() { return criteria().filter(c => c && c.kind === 'custom'); }
 
 // The sources of the installation and whether each collects the household's kind: [{id, enabled, supported, reason?}].

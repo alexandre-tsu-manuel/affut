@@ -1,4 +1,4 @@
-/* Page « Réglages » and first-run wizard (lot G): loaded by settingsview.js / setupview.js themselves.
+/* Page « Réglages » and first-run wizard: loaded by settingsview.js / setupview.js themselves.
    Only the variables of app.css and brand/tokens.css: light and dark themes follow them. */
 .set-page { max-width: 880px; margin: 0 auto; padding: var(--s4) var(--gutter-r, var(--s4)) var(--s6) var(--gutter-l, var(--s4)); display: grid; gap: var(--s4); color: var(--ink); background: var(--surface-2); min-width: 0; }
 .set-header h1 { margin: 0; font-size: var(--t-xl); }
@@ -7,6 +7,9 @@
 /* inside the side sheet the scrolling box is the sheet body: stick to its very top edge, over its top padding, so that
    nothing of the page scrolls above the menu */
 .sheet .set-nav { top: calc(-1 * var(--s5)); }
+/* in the account sheet the menu, once stuck at the top, would pass under the sheet's « Fermer » button (absolute, top
+   right): it ends before it (button about 80 px wide, plus its offset from the edge) */
+.sheet .set-nav { margin-right: 96px; }
 @media (max-width: 899px) { .sheet .set-nav { top: 0; } }          /* the sheet body has no top padding there */
 .set-nav a { flex: none; padding: var(--s1) var(--s3); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong); color: var(--ink-2); text-decoration: none; font-size: var(--t-s); font-weight: var(--fw-medium); white-space: nowrap; }
 .set-nav a:hover { background: var(--surface); color: var(--ink); }

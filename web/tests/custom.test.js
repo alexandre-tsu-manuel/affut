@@ -220,7 +220,7 @@ test('hiddenQuestions: the questions of a custom criterion off or unavailable ar
   assert.equal(hidden.has('c_drive'), false);
   const noSeed = hiddenQuestions(household(list).criteria, []);                // no seed destination scored
   assert.ok(noSeed.has('c_drive') && noSeed.has('c_paris') && noSeed.has('x_vue'));
-  assert.equal(hiddenQuestions(null).size, 0);
+  assert.deepEqual([...hiddenQuestions(null)], ['paris_walk']);                  // a region without hubs: the bike to the station is never scored
   setCustomCriteria([]);
 });
 
@@ -518,7 +518,7 @@ test('Réglages: a criterion written on the server is listed read-only, with its
     assert.equal(li(id).querySelectorAll('button').length, 0, id);
     assert.ok(li(id).textContent.includes('défini sur le serveur'), id);
   }
-  assert.ok(li('x_bureau').querySelector('code').textContent === `/srv/criteria/bureau${PWN}`);
+  assert.ok(li('x_bureau').querySelector('code').textContent === `…/criteria/bureau${PWN}/`);
   assert.ok(li('x_bureau').textContent.includes('des points en plus ou en moins'));
   assert.ok(li('x_sol').querySelector('.set-warn').textContent.includes('clé inconnue'));
   assert.ok(root.textContent.includes('8 critères actifs au plus ajoutés depuis cette page (1 actuellement)'));

@@ -3,9 +3,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CRITERIA, DEFAULTS, mergeSettings, score, hardCuts, costOf, rentCCOf } from '../static/js/scoring.js';
 import { RANGES, FLAGS, SORTS, VALUES, defaultView, sanitizeView, activeFilters, removeFilter, clearFilters, setBound, lastFilter, passes, filterGroups,
-  sortGroups, sortDef, dirWords, sortNote, valueOf, chateletMinutes, incomplete, incompleteFlat, approxPosition, pictureOf, unknownCount, syncOrder,
+  sortGroups, sortDef, dirWords, sortNote, valueOf, transitMinutes, incomplete, incompleteFlat, approxPosition, pictureOf, unknownCount, syncOrder,
   GROUPS, SEEN_PRESETS, cleanSeen, seenBounds, seenPasses, seenLabel, setSeen, toggleNews, visitStep, VISIT_GAP_MS, dayKey } from '../static/js/filters.js';
 
+import { setHousehold } from '../static/js/household.js';
+import { IDF_REGION } from './scoring_corpus.mjs';
+
+// The listings below carry minutes to the hubs of the idf preset: the page reads them for a region that has those hubs.
+setHousehold({ region: IDF_REGION });
 const NOW = new Date('2026-11-12T12:00:00Z');
 const hub = m => ({ walk: { offpeak: { min: { mid: m, lo: m, hi: m } }, peak: { min: { mid: m, lo: m, hi: m } } }, bike: null });
 const L = (o = {}) => ({ rent: 1500, rent_cc: 1500, rent_basis: 'cc', total_cost_month: 1600, total_cost_complete: true, energy_cost_month: 100, surface: 75,
@@ -134,10 +139,10 @@ test('DPE: the worst class accepted', () => {
   assert.ok(pass('G', 'G'));
 });
 
-test('Châtelet: the better of walking and cycling; known but out of reach is not "unknown"', () => {
-  assert.equal(chateletMinutes(L()), 35);
-  assert.equal(chateletMinutes(L({ paris: { complete: true, hubs: { 'Châtelet-les-Halles': { walk: hub(50).walk, bike: hub(31).walk } } } })), 31);
-  assert.equal(chateletMinutes(L({ paris: { complete: false, hubs: {} } })), null);
+test('door hub of the region: the better of walking and cycling; known but out of reach is not "unknown"', () => {
+  assert.equal(transitMinutes(L()), 35);
+  assert.equal(transitMinutes(L({ paris: { complete: true, hubs: { 'Châtelet-les-Halles': { walk: hub(50).walk, bike: hub(31).walk } } } })), 31);
+  assert.equal(transitMinutes(L({ paris: { complete: false, hubs: {} } })), null);
   const far = G({ paris: { complete: true, hubs: { 'Châtelet-les-Halles': { walk: null, bike: null } } } }, { key: 'far' });
   assert.equal(VALUES.paris(far, ctx), Infinity);
   assert.ok(!passes(far, view({ ranges: { paris: { max: 60, unk: true } } }), ctx));           // no station within reach: over any maximum

@@ -19,7 +19,7 @@ test('the vector of §10.2: 1 919,59 €, incomplete, the property tax missing; 
   const pb = deal.priceBlock(sale(), null, HH);
   assert.equal(pb.kind, 'buy');
   assert.equal(plain(pb.main), '≈ 1 920 € par mois');
-  assert.equal(plain(pb.sub), 'mensualité 1 595 € · assurance 79 € · charges 150 € · énergie 96 € · taxe foncière inconnue');
+  assert.equal(plain(pb.sub), 'mensualité 1 595 € · assurance 79 € · charges copro 150 € · énergie 96 € · taxe foncière non précisée');
   assert.equal(plain(pb.price), '349 000 €'); assert.equal(plain(pb.priceM2), '4 986 €/m²');
   // French numbers: no-break spaces only, never a plain space inside a number or before the unit
   for (const t of [pb.main, pb.sub, pb.price]) { assert.doesNotMatch(t, /\d \d|\d €/); }

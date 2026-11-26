@@ -1,4 +1,4 @@
-// Réglages, section « Louer ou acheter » (lot H, sub-lot H2, docs/ARCHITECTURE-H.md §11.2.1 and §11.2.6).
+// Réglages, section « Louer ou acheter » (docs/ARCHITECTURE.md §10.1 and §10.3).
 // Loaded by settingsview.js mount() (one dynamic import); registers itself before the section « État ».
 // The choice of the kind, with a confirmation at the switch that says what happens; in buy, the price budget, its
 // collection margin and the financing (no default rate). Every text goes through textContent / setAttribute.
@@ -7,7 +7,7 @@ import { registerSection, el, add, field, numInput, parseNum, SOURCE_TEXT } from
 import { FINANCE_HINTS, SALE_UNVALIDATED, SALE_SITE_TEXT } from './deal.js';
 
 export const KIND_TEXT = { rent: 'Louer', buy: 'Acheter' };
-// What a switch does (§11.2.6), said before it is saved: nothing is deleted, the listings of the other kind are no
+// What a switch does (§10.1), said before it is saved: nothing is deleted, the listings of the other kind are no
 // longer served nor collected, the formulas keep their settings, the budget and the financing must be entered.
 export function switchText(from, to) {
   if (from === to) return [];

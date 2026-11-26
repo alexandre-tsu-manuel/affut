@@ -138,8 +138,17 @@ export const CRIT_KEYS = CRITERIA.map(c => c[0]);
 // The colour of a criterion: its own (--c-cost, …); a destination of the household takes the colour of its mode
 // (settings: the effective formula, which knows the destinations).
 const MODE_COLOUR = { drive: 'drive', transit: 'paris', bike: 'drive' };
+// A household criterion (x_…) takes one of four colours of its own (--c-x0 … --c-x3), by its rank among the household's
+// active criteria, so that two of them side by side differ (the fifth shares the first one's colour).
+const CUSTOM_COLOURS = 4;
 export function critColor(key, settings) {
   if (CRIT_KEYS.includes(key)) return `var(--c-${key})`;
+  if (typeof key === 'string' && key.startsWith('x_')) {
+    const ids = settings && Array.isArray(settings._custom) ? settings._custom.map(c => c && c.id) : [];
+    let i = ids.indexOf(key);
+    if (i < 0) i = [...key].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 0);
+    return `var(--c-x${i % CUSTOM_COLOURS})`;
+  }
   const d = destsOf(settings).find(x => x.id === key);
   return `var(--c-${MODE_COLOUR[d && d.mode] || 'drive'})`;
 }

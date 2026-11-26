@@ -9,7 +9,7 @@ import { h, isNum, fmt0, dayFmt } from './util.js';
 import { isGone, splitGone, goneWords } from './listkeep.js';
 import { S, on, emit, stateOf, setFav, setStatus, fullOf, profileName, peer, initial, STATUS_LABELS, whenWhole, scorers, canWrite, memberClass } from './store.js';
 import { surfaceOf } from './scoring.js';
-import { makeRing, toast } from './ui.js';
+import { makeRing, toast, critColor } from './ui.js';
 import { menuSelect } from './menu.js';
 import { pictureOf } from './filters.js';
 import { photoBrowser, lineBadge, costText } from './cards.js';
@@ -413,7 +413,7 @@ let drag = null;
 // One row of the table. Every text is a text node; a mark is said in words for a screen reader.
 function rowEl(r, flats) {
   const long = r.cells.some(c => c.long), openLong = V.longOpen.has(r.id);
-  const th = h('th', { scope: 'row' }, r.crit ? (() => { const sw = h('i', { class: 'crit-sw', 'aria-hidden': 'true' }); sw.style.background = `var(--c-${r.crit})`; return sw; })() : null, h('span', { class: 'cmp-label', text: r.label }),
+  const th = h('th', { scope: 'row' }, r.crit ? (() => { const sw = h('i', { class: 'crit-sw', 'aria-hidden': 'true' }); sw.style.background = critColor(r.crit, S.settings); return sw; })() : null, h('span', { class: 'cmp-label', text: r.label }),
     r.crit ? h('small', { text: `poids ${String(Math.round((S.settings.weights[r.crit] || 0) * 10) / 10).replace('.', ',')}` }) : null,
     long ? h('button', { class: 'cmp-more', type: 'button', 'data-fk': `more:${r.id}`, 'aria-expanded': openLong ? 'true' : 'false', text: openLong ? 'réduire' : 'tout lire', onclick: () => { if (openLong) V.longOpen.delete(r.id); else V.longOpen.add(r.id); render(); } }) : null);
   return h('tr', { 'data-row': r.id, class: [r.equal ? 'equal' : '', long && !openLong ? 'clamp' : ''].filter(Boolean).join(' ') || null }, th, r.cells.map((c, i) => cellEl(c, r.marks[i], i)));
@@ -429,7 +429,7 @@ function cellEl(c, mark, i) {
     c.check === true ? h('b', { class: 'cmp-yes', 'aria-hidden': 'true', text: '✓ ' }) : c.check === false ? h('b', { class: 'cmp-no', 'aria-hidden': 'true', text: '✗ ' }) : null, c.t);
   if (c.letter) val.dataset.l = c.t;
   let bar = null;
-  if (isNum(c.bar)) { const fill = h('i', { class: 'cmp-bar-fill', 'data-v': Math.max(0, Math.min(1, c.bar)).toFixed(3) }); fill.style.background = `var(--c-${c.crit})`; bar = h('span', { class: 'cmp-barline' + (c.neutral ? ' neutral' : ''), 'aria-hidden': 'true' }, fill); }
+  if (isNum(c.bar)) { const fill = h('i', { class: 'cmp-bar-fill', 'data-v': Math.max(0, Math.min(1, c.bar)).toFixed(3) }); fill.style.background = critColor(c.crit, S.settings); bar = h('span', { class: 'cmp-barline' + (c.neutral ? ' neutral' : ''), 'aria-hidden': 'true' }, fill); }
   return h('td', { class: cls, 'data-col': i },
     h('div', { class: 'cmp-cell' }, h('div', { class: 'cmp-main' }, val,
       mark === 'best' ? [h('span', { class: 'cmp-mark', 'aria-hidden': 'true', text: '✓' }), h('span', { class: 'sr-only', text: ', le meilleur' })] : mark === 'worst' ? [h('span', { class: 'cmp-mark', 'aria-hidden': 'true', text: '▾' }), h('span', { class: 'sr-only', text: ', le moins bon' })] : null,

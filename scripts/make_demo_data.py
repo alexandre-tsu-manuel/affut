@@ -10,6 +10,7 @@ not anybody's address).
 
     cd app && uv run python ../scripts/make_demo_data.py --out ../demo            # reference files + config + databases
     cd app && uv run python ../scripts/make_demo_data.py --out /tmp/x --reference-only
+    cd app && uv run python ../scripts/make_demo_data.py --out ../demo/build-buy --kind buy   # a household that buys
     scripts/run_demo.sh                                                          # build in a temp dir and serve it
 
 Dates: the dataset is anchored to "now" (the last collection ran minutes ago, listings appear over the last three
@@ -23,21 +24,36 @@ Output (under --out):
     var/appart.db               a few hundred fictional listings with their computed features (unless --reference-only):
                                 per-destination features (features_dest) of the demo household's two destinations,
                                 `drive` (car, demo workplace) and `paris` (public transport, door to door), and the
-                                journey cache (journey_cache2)
+                                journey cache (journey_cache2); descriptions written from the structured fields (heating,
+                                cellar, parking, outdoor, floor and lift, building age, house or flat never contradict
+                                them); the evaluations of the household criteria (criteria_evals, analyzer_answers)
     household.toml              the demo household as an affut.toml [household] seed (same ids as web/tests/authkit.py)
     affut.toml                  a complete installation file for the demo web app: localhost on --port, demo mode
                                 allowed (AFFUT_AUTH_MODE=none), paths under this directory, the household seed with a
                                 budget and non-zero default weights for both destinations
+    criteria/<slug>/            the household's own criteria (unless --reference-only): two examples of
+                                examples/criteria/ (DEMO_CRITERIA: confort_ete and boulangerie_a_pied, both in the
+                                score), switched on, synced and evaluated by the real code (critlocal.sync,
+                                critrun.run) with no model call, so the page shows their values
     var/dashboard.db            the demo household (unless --reference-only): three members (owner Alice, member
-                                Bruno, viewer Chloé), favourites, shared statuses with their authors, a shared rating
+                                Bruno, viewer Chloé), Bruno's own scoring formula (Alice keeps the defaults),
+                                favourites and shared statuses with their authors on listings inside the household's
+                                cuts and well ranked (ranked_listings), a shared rating, the criteria (local_criteria)
     var/captures/photos/        placeholder pictures of every listing (scripts/demo/photos.py: flat-colour interiors
                                 drawn in code, one floor plan for some listings), in the layout of uploaded pictures
-                                (app/appart/photosrc.py), served at api/capture/photo/<site>/<id>/<file>
+                                (app/appart/photosrc.py), served at api/capture/photo/<site>/<id>/<file>. A listing
+                                with a plan opens on it (features/gallery.py arrange puts plans first, by design); the
+                                others open on their living room
     data/gtfs/                  GTFS of the FICTIONAL network: the rail lines of reference.json (branches drawn from
                                 their stations), an extra regional train ("Train V") and two bus routes per commune
                                 where listings are drawn; invented colours, timetables derived from distances
     data/transit/               timetable and profile of `paris`, built by the real code (features/journeys.py)
     data/lines.geojson, data/bus_lines.geojson   map courses of the rail and bus lines (shapes of data/build/)
+
+--kind buy: the same drawn dwellings as FICTIONAL sales (deal "buy": price with agency fees, fees payer, co-ownership
+charges per year and lots of a flat, property tax unknown for some, DPE; a few viager or sold with a tenant, read by
+features/buyrules.py into sale_kinds) for a household that buys (search.kind "buy", budget price_max, finance with a
+rate); favourites and statuses on plain sales inside the price cut. Without --kind, the rental demo, unchanged.
 
 The journeys go through the real pipeline: journeys.build on the generated GTFS, then compute.refresh_journeys
 (walking times: straight-line estimates, no routing engine). Same --seed, same database content.
@@ -233,9 +249,12 @@ def build_context(data: Path, communes: list[dict]) -> None:
         _dump(data / name, {"type": "FeatureCollection", "features": []})     # optional layers: empty in the demo
 
 
-def write_config(out: Path) -> Path:
-    """The demo's former config.toml (demo/legacy_config.toml) with every path pointing into `out`, and the parts that need the network off."""
+def write_config(out: Path, kind: str = "rent") -> Path:
+    """The demo's former config.toml (demo/legacy_config.toml) with every path pointing into `out`, and the parts that need the network off.
+    In buy, the collection scope of a purchase (scope.kind, scope.price_max: docs/ARCHITECTURE.md §10.1)."""
     text = (REFERENCE.parent / "legacy_config.toml").read_text(encoding="utf-8")
+    if kind == "buy":
+        text = _set_key(_set_key(text, "scope", "price_max", COLLECT_PRICE_MAX), "scope", "kind", "buy")
     sets = {
         "paths": {"db": "var/appart.db", "log_dir": "var/log", "lock_file": "var/collect.lock", "cache_dir": "var/cache",
                   "workplace": "data/workplace.json", "stations": "data/stations.json",
@@ -624,9 +643,90 @@ EXTRAS = ["une cuisine équipée", "une cuisine séparée", "une salle d'eau ave
           "un parquet en chêne", "une terrasse de 10 m²", "un cellier", "de grands placards"]
 CLOSERS = ["Disponible rapidement.", "Libre au 1er du mois prochain.", "Visites sur rendez-vous.",
            "Dossier complet demandé.", "Chauffage individuel au gaz.", "Chauffage collectif compris dans les charges."]
+HEATING_TXT = {"gaz individuel": "Chauffage individuel au gaz.", "électrique": "Chauffage électrique.",
+               "collectif": "Chauffage collectif compris dans les charges."}
+# Openers that state a fact, with the facts they need (the others fit any dwelling, `None`: any flat or house).
+TOP_OLD, SMALL_RECENT, TOWNHOUSE = OPENERS[7], OPENERS[4], OPENERS[6]
+FLAT_ONLY = (OPENERS[0], OPENERS[5], SMALL_RECENT, TOWNHOUSE, TOP_OLD)
+ANY_OPENER = (OPENERS[1], OPENERS[2], OPENERS[3])
+THROUGH_TXT = ("Appartement traversant.", "Séjour en double exposition.")   # keywords of examples/criteria/confort_ete
+COOLING_TXT = "Climatisation réversible dans le séjour."
+TOP_FLOOR_SHARE, THROUGH_SHARE, COOLING_SHARE = 0.22, 0.3, 0.12
 
 
-def _listing(rng: random.Random, n: int, commune: dict) -> dict:
+def _opener_fits(opener: str, r: dict) -> bool:
+    """Whether an opener says nothing the structured fields contradict."""
+    house, floor, year = r["property_type"] == "house", r["floor"], r["year_built"]
+    if opener in ANY_OPENER:
+        return True
+    if house:
+        return False
+    if opener == SMALL_RECENT:
+        return year is not None and year >= 2000 and floor <= 3
+    if opener == TOWNHOUSE:
+        return (year is None or year < 1950) and floor <= 2 and not r["elevator"]
+    if opener == TOP_OLD:
+        return (year is None or year < 1950) and floor >= 1
+    return True
+
+
+def _ordinal(k: int) -> str:
+    return "1er" if k == 1 else f"{k}e"
+
+
+def _describe(r: dict, drawn_opener: str, drawn_closer: str, extras: list[str], commune: dict,
+              aux: random.Random) -> None:
+    """The description of a drawn listing, written from its structured fields so that the two never disagree
+    (heating, cellar, parking, balcony and terrace, floor and lift, building age, house or flat), and the facts the
+    text alone carries (through flat, air conditioning: structured as `air_conditioning`). The opener and the closer
+    drawn by the main generator are kept when they fit, otherwise replaced; `aux` draws everything added, so the
+    main generator's sequence (hence every other field) stays the same."""
+    house = r["property_type"] == "house"
+    if house and r["heating"] == "collectif":
+        r["heating"] = "gaz individuel"                    # no collective heating in a house
+    fits = [o for o in OPENERS if _opener_fits(o, r)]
+    opener = drawn_opener if drawn_opener in fits else aux.choice(fits)
+    floors = None
+    if not house:
+        floor = r["floor"]
+        if opener == TOP_OLD or (floor >= 1 and aux.random() < TOP_FLOOR_SHARE):
+            floors = floor
+        else:
+            floors = max(floor + 1, floor + aux.randint(1, 4))
+            if opener in (SMALL_RECENT, TOWNHOUSE):
+                floors = min(floors, 4 if opener == SMALL_RECENT else 3)
+    r["floors_in_building"] = floors
+    words = [("un garage" if house and e == "une place de parking en sous-sol" else e) for e in extras]
+    sentences = []
+    if not house:
+        lift = "avec ascenseur" if r["elevator"] else "sans ascenseur"
+        if r["floor"] == 0:
+            sentences.append(f"En rez-de-chaussée d'un immeuble de {floors} étage{'s' if floors > 1 else ''}.")
+        elif floors == r["floor"]:
+            sentences.append(f"Au {_ordinal(r['floor'])} et dernier étage, {lift}.")
+        else:
+            sentences.append(f"Au {_ordinal(r['floor'])} étage sur {floors}, {lift}.")
+    if r["year_built"] is not None:
+        sentences.append(f"{'Maison construite' if house else 'Immeuble construit'} en {r['year_built']}.")
+    if aux.random() < THROUGH_SHARE:
+        sentences.append("Pièces de vie en double exposition." if house else aux.choice(THROUGH_TXT))
+    r["air_conditioning"] = True if aux.random() < COOLING_SHARE else None
+    if r["air_conditioning"]:
+        sentences.append(COOLING_TXT)
+    if drawn_closer in HEATING_TXT.values():
+        closer = HEATING_TXT.get(r["heating"]) or aux.choice([c for c in CLOSERS if c not in HEATING_TXT.values()])
+    else:
+        closer = drawn_closer
+    kind = "maison" if house else "appartement"
+    r["description"] = (f"{opener} de {commune['name']}, {kind} de {int(r['surface'])} m² comprenant "
+                        f"{ROOMS_TXT[r['rooms']]}, {', '.join(words)}. {' '.join(sentences + [closer])} "
+                        "Annonce fictive de démonstration.")
+
+
+def _listing(rng: random.Random, n: int, commune: dict, aux: random.Random | None = None) -> dict:
+    """One fictional listing. `rng` draws the fields (its sequence is that of the first version of the demo: the
+    same seed gives the same listings), `aux` the wording of the description (_describe)."""
+    aux = aux or random.Random(f"listing-text-{n}")
     rooms = rng.choices([2, 3, 4, 5], weights=[2, 5, 4, 1])[0]
     surface = round(rng.uniform(18, 26) * rooms + rng.uniform(-6, 8), 1 if rng.random() < 0.3 else 0)
     house = rng.random() < 0.12
@@ -640,9 +740,8 @@ def _listing(rng: random.Random, n: int, commune: dict) -> dict:
     floor = None if house else rng.choice([0, 1, 1, 2, 2, 3, 4, 5, 6])
     extras = rng.sample(EXTRAS, k=rng.randint(2, 4))
     kind = "Maison" if house else "Appartement"
-    desc = (f"{rng.choice(OPENERS)} de {commune['name']}, {kind.lower()} de {int(surface)} m² comprenant "
-            f"{ROOMS_TXT[rooms]}, {', '.join(extras)}. {rng.choice(CLOSERS)} Annonce fictive de démonstration.")
-    return {
+    opener, closer = rng.choice(OPENERS), rng.choice(CLOSERS)      # kept when the fields allow (_describe)
+    rec = {
         "url": f"https://example.invalid/demo/annonce/{n}",
         "title": f"{kind} {rooms} pièces {int(surface)} m²",
         "rent_cc": rent_cc, "charges": charges, "charges_known": True,
@@ -651,18 +750,90 @@ def _listing(rng: random.Random, n: int, commune: dict) -> dict:
         "address": f"{rng.randint(1, 120)} {rng.choice(STREETS)}" if precision == 0 else None,
         "lat": lat, "lon": lon, "geo_precision_m": precision,
         "floor": floor, "elevator": None if house else rng.random() < 0.5,
-        "balcony": "balcon" in " ".join(extras), "terrace": "terrasse" in " ".join(extras),
-        "parking": "yes" if "parking" in " ".join(extras) else rng.choice(["no", None]),
-        "cellar": "cave" in extras, "furnished": False,
+        "balcony": "un balcon exposé sud" in extras, "terrace": "une terrasse de 10 m²" in extras,
+        "parking": "yes" if "une place de parking en sous-sol" in extras else rng.choice(["no", None]),
+        "cellar": "une cave" in extras, "furnished": False,
         "dpe": rng.choice("BCCDDDEEF"), "ges": rng.choice("ABCDEF"),
         "heating": rng.choice(["gaz individuel", "électrique", "collectif", None]),
         "year_built": rng.choice([None, 1932, 1958, 1968, 1975, 1989, 1998, 2008, 2016, 2021]),
         # the pictures drawn by write_photos (their original names are on a reserved domain, RFC 2606: never loaded)
-        "description": desc, "photos": [photo_rel(n, k) for k in range(rng.randint(3, 6))],
+        "description": None, "photos": [photo_rel(n, k) for k in range(rng.randint(3, 6))],
         "property_type": "house" if house else "flat",
         "agency_name": rng.choice(["Agence Démo", "Cabinet Exemple", "Particulier", "Immobilière Fictive"]),
         "reference": f"DEMO-{n:05d}",
     }
+    _describe(rec, opener, closer, extras, commune, aux)
+    return rec
+
+
+# ----------------------------------------------------------------------------------------------- fictional sales
+# --kind buy: the same drawn dwellings, sold instead of let (docs/ARCHITECTURE.md §10.1). The price per m² follows
+# the rent per m² at a gross yield of 3.6 to 4.6 % (about 4 200 to 6 900 €/m² in the demo area); most sales are plain,
+# a few are a viager or sold with a tenant (features/buyrules.py reads it in the description, the page's sale_kind cut).
+DEMO_BUDGET_BUY = {"price_max": 560000, "surface_min": 65, "rooms_min": 3}
+DEMO_FINANCE = {"down_payment": 80000, "rate_pct": 3.4, "years": 25, "insurance_pct": 0.3, "notary_pct": 7.5,
+                "notary_pct_new": 2.5}
+COLLECT_PRICE_MAX = 620000          # collection scope of the purchase: a margin above the budget (like rent_max 2200)
+VIAGER_SHARE, OCCUPIED_SHARE = 0.02, 0.025
+TAX_KNOWN_SHARE, CONDO_FEES_KNOWN_SHARE, CONDO_LOTS_KNOWN_SHARE = 0.7, 0.85, 0.7
+PRICE_DROP = 250                    # a rent change of the rental draw, in euros, becomes this many times a price drop
+# rental wording of the closers, and their sale wording (sold with a tenant or in viager: never "free")
+SALE_CLOSERS = {"Dossier complet demandé.": "Visites sur rendez-vous.",
+                "Libre au 1er du mois prochain.": "Libre à la signature de l'acte."}
+OCCUPIED_CLOSERS = ("Disponible rapidement.", "Libre à la signature de l'acte.")
+
+
+def _euros(x: float) -> str:
+    return f"{int(round(x)):,}".replace(",", " ") + " €"
+
+
+def _as_sale(r: dict, srng: random.Random) -> None:
+    """Turn a drawn rental into a sale, in place: price (agency fees included), fees, co-ownership charges and lots of a
+    flat, property tax (unknown for some), new build, kind of sale, and the sentences of the description that state
+    them. The rent keys are emptied (a rent is never stored on a sale). `srng` draws everything."""
+    house = r["property_type"] == "house"
+    value = (r["rent_cc"] - r["charges"]) * 12 / srng.uniform(0.036, 0.046)
+    u = srng.random()
+    kind = "viager" if u < VIAGER_SHARE else "occupied" if u < VIAGER_SHARE + OCCUPIED_SHARE else "standard"
+    price = value * (srng.uniform(0.25, 0.35) if kind == "viager" else 0.85 if kind == "occupied" else 1.0)
+    price = float(round(price, -3))
+    payer, pct = (None, None) if r["agency_name"] == "Particulier" else \
+        ("seller", None) if srng.random() < 0.55 else ("buyer", srng.choice([4.0, 4.5, 5.0]))
+    condo_fees = lots = None
+    if not house:
+        if srng.random() < CONDO_FEES_KNOWN_SHARE:
+            condo_fees = float(round(r["charges"] * 12 * srng.uniform(0.8, 1.1), -1))
+        if srng.random() < CONDO_LOTS_KNOWN_SHARE:
+            lots = srng.choice([8, 12, 18, 24, 36, 48, 60, 85, 120])
+    tax = float(round(r["surface"] * srng.uniform(13, 22), -1)) if srng.random() < TAX_KNOWN_SHARE else None
+    words = []
+    if kind == "viager":
+        words.append(f"Vente en viager occupé, rente de {_euros(value * srng.uniform(0.0015, 0.0025))} par mois.")
+    elif kind == "occupied":
+        words.append(f"Bien vendu loué, locataire en place (loyer de {_euros(r['rent_cc'])} par mois).")
+    words.append(f"Honoraires de {pct:g} % TTC à la charge de l'acquéreur." if payer == "buyer" else
+                 "Honoraires à la charge du vendeur." if payer == "seller" else "Vente de particulier à particulier.")
+    if lots and condo_fees:
+        words.append(f"Copropriété de {lots} lots, charges annuelles de {_euros(condo_fees)}.")
+    elif lots:
+        words.append(f"Copropriété de {lots} lots.")
+    elif condo_fees:
+        words.append(f"Charges de copropriété : {_euros(condo_fees)} par an.")
+    if tax:
+        words.append(f"Taxe foncière : {_euros(tax)} par an.")
+    d = r["description"]
+    for old, new in SALE_CLOSERS.items():
+        d = d.replace(old, new)
+    if kind != "standard":
+        for old in OCCUPIED_CLOSERS:
+            d = d.replace(old, "Visites sur rendez-vous.")
+    tail = " Annonce fictive de démonstration."
+    r["description"] = d[:-len(tail)] + " " + " ".join(words) + tail
+    r.update({"rent_cc": None, "charges": None, "charges_known": None, "deal": "buy", "price": price,
+              "price_kind": "sale", "fees_payer": payer, "fees_pct": pct,
+              "price_excl_fees": float(round(price / (1 + pct / 100))) if pct else None,
+              "condo_fees_year": condo_fees, "property_tax_year": tax, "condo_lots": lots,
+              "new_build": False if r["year_built"] is not None else None})
 
 
 # ----------------------------------------------------------------------------------------------- placeholder photos
@@ -760,15 +931,36 @@ DEMO_MEMBERS = [("m_demaaaaaaa", "Alice", "owner", 0, 30), ("m_dembbbbbbb", "Bru
 DEMO_BUDGET = {"rent_max": 2000, "surface_min": 65, "rooms_min": 3}
 DEMO_WEIGHTS = {"drive": 17, "paris": 18}
 DEFAULT_PORT = 8800
+SCORING_VERSION = 6                 # web/static/js/scoring.js DEFAULTS.version
+# Bruno's formula: the car and the cost first, transit and the neighbourhood far behind, more weight on the household's
+# summer-comfort criterion, a cellar liked and a ground floor disliked. Alice has no stored formula (the defaults).
+BRUNO_FORMULA = {
+    "version": SCORING_VERSION,
+    "weights": {"drive": 32, "paris": 4, "cost": 28, "surface": 12, "parking": 14, "outdoor": 3, "capped": 2,
+                "safety": 3, "supermarket": 2, "pharmacy": 1, "x_confort_ete": 14, "x_boulangerie_a_pied": 2},
+    "cost": {"full": 900, "zero": 2100},
+    "likes": {"cellar": 4, "ground_floor": -6},
+}
+# Household criteria of the demo: examples of examples/criteria/ installed in <out>/criteria/, switched on, and
+# evaluated by the real code (critrun, no model). Changes to the installation's own copy of criterion.toml. The other
+# examples need a model or the AI sheet (home.*, enrichments): without one, surface_ponderee would count every
+# terrace as "+ 0 m² d'extérieur", so it is not installed.
+DEMO_CRITERIA = {"confort_ete": {"weight": 8}, "boulangerie_a_pied": {"weight": 6}}
+FAVOURITE_POOL = 14                 # favourites and statuses are drawn among the best ranked listings
 
 
-def write_affut_toml(out: Path, port: int = DEFAULT_PORT) -> Path:
-    """affut.toml of the demo installation: localhost only (the demo mode needs it), paths relative to this file."""
+def write_affut_toml(out: Path, port: int = DEFAULT_PORT, kind: str = "rent") -> Path:
+    """affut.toml of the demo installation: localhost only (the demo mode needs it), paths relative to this file.
+    In buy, a household that buys: search.kind, the price budget and its loan (finance)."""
     lines = ["# DEMO installation written by scripts/make_demo_data.py: fictional data, localhost only.",
              "schema = 1", "[server]", f'public_url = "http://localhost:{port}/"', 'host = "127.0.0.1"', f"port = {port}",
              "[paths]", 'var_dir = "var"', 'data_dir = "data"', 'routing_dir = "data"',
+             'criteria_dir = "criteria"',
              "[household.setup]", "done = true", "[household.budget]"]
-    lines += [f"{k} = {_toml(v)}" for k, v in DEMO_BUDGET.items()]
+    lines += [f"{k} = {_toml(v)}" for k, v in (DEMO_BUDGET_BUY if kind == "buy" else DEMO_BUDGET).items()]
+    if kind == "buy":
+        lines += ["[household.finance]"] + [f"{k} = {_toml(v)}" for k, v in DEMO_FINANCE.items()]
+        lines += ["[household.search]", 'kind = "buy"']
     lines += ["[household.default_weights]"] + [f"{k} = {_toml(v)}" for k, v in DEMO_WEIGHTS.items()]
     # the search area: a disc around the demo workplace, the one of the synthetic driving zones
     lines += ["[household.search.zone]", 'kind = "radius"', f"lat = {WORKPLACE['lat']}", f"lon = {WORKPLACE['lon']}",
@@ -791,10 +983,94 @@ def _load_web_module(name: str):
     return mod
 
 
-def build_household(out: Path, affut_toml: Path, conn, seed: int, now: datetime) -> dict:
+def _falling(x, full, zero) -> float:
+    return 1.0 if x <= full else 0.0 if x >= zero else (zero - x) / (zero - full)
+
+
+def ranked_listings(conn, kind: str = "rent") -> list[str]:
+    """Active demo listings, best first by a proxy of the page's default score (static/js/scoring.js): those inside
+    the household's cuts first (DEMO_BUDGET rent, surface and rooms; not furnished; at most the drive cut's 45
+    minutes; rent per m² of a whole flat; in buy DEMO_BUDGET_BUY price, surface and rooms, a plain sale), each part
+    ordered by the notes of the cost (rent or price), the surface and the two journeys with the demo weights. Ties
+    broken by source id."""
+    from appart.customcrit import _minutes_of
+    mins: dict = {}
+    for lid, did, data in conn.execute("SELECT listing_id, destination_id, data FROM features_dest"):
+        mins.setdefault(lid, {})[did] = _minutes_of(json.loads(data or "null"))
+    buy = kind == "buy"
+    b, top = (DEMO_BUDGET_BUY, "price_max") if buy else (DEMO_BUDGET, "rent_max")
+    plain = {lid for (lid,) in conn.execute("SELECT listing_id FROM sale_kinds WHERE kind = 'standard'")} if buy else set()
+    out = []
+    for lid, sid, rent, surface, rooms, furnished in conn.execute(
+            f"SELECT id, source_id, {'price' if buy else 'rent_cc'}, surface, rooms, furnished FROM listings "
+            "WHERE source = 'demo' AND status = 'active' ORDER BY source_id"):
+        drive, paris = mins.get(lid, {}).get("drive"), mins.get(lid, {}).get("paris")
+        inside = (rent is not None and rent <= b[top] and surface is not None and surface >= b["surface_min"]
+                  and rooms is not None and rooms >= b["rooms_min"] and not furnished
+                  and drive is not None and drive <= 45 and (lid in plain if buy else rent / surface >= 9))
+        notes = (20 * _falling(rent or 9e9, b[top] * 0.5, b[top] * 1.1)
+                 + 20 * (1 - _falling(surface or 0, b["surface_min"], b["surface_min"] * 1.25))
+                 + DEMO_WEIGHTS["drive"] * (_falling(drive, 10, 45) if drive is not None else 0)
+                 + DEMO_WEIGHTS["paris"] * (_falling(paris, 25, 60) if paris is not None else 0.3))
+        out.append((not inside, -round(notes, 6), sid))
+    return [sid for *_, sid in sorted(out)]
+
+
+def _demo_cfg(affut_toml: Path):
+    """The configuration of the demo installation as the commands load it (appart.config.load_config), without the
+    caller's environment, the model off."""
+    from appart import deploy as deploy_mod, household as household_mod
+    from appart.config import APP_DIR as APP, Config, layered_raw
+    d = deploy_mod.load(affut_toml, env={})
+    h = household_mod.load(d)
+    raw = layered_raw(d, h)
+    raw["enrich"] = {**(raw.get("enrich") or {}), "enabled": False}
+    return Config(raw=raw, base=APP, deploy=d, household=h)
+
+
+def install_criteria(out: Path, affut_toml: Path, stamp: str) -> dict:
+    """The household's own criteria of the demo: the examples of DEMO_CRITERIA copied from examples/criteria/ into
+    <out>/criteria/<slug>/ (folders 750, files 640, as examples/criteria/README.md asks), switched on, then synced to
+    dashboard.db (local_criteria) and evaluated by the real run (critrun.run: field, keyword and poi analyzers and
+    the modules, no model), which writes analyzer_answers and criteria_evals in appart.db. Times are `stamp`."""
+    import shutil
+
+    from appart import analyzers, critlocal, critrun, customcrit
+    cdir = out / "criteria"
+    shutil.rmtree(cdir, ignore_errors=True)
+    cdir.mkdir(parents=True)
+    for slug, changes in DEMO_CRITERIA.items():
+        folder = cdir / slug
+        shutil.copytree(REPO / "examples" / "criteria" / slug, folder, ignore=shutil.ignore_patterns("__pycache__"))
+        toml = folder / "criterion.toml"
+        text = toml.read_text(encoding="utf-8")
+        for key, value in {"state": "active", **changes}.items():
+            text, n = re.subn(rf"^{key} = .*$", f"{key} = {_toml(value)}", text, count=1, flags=re.M)
+            assert n == 1, f"{slug}: no {key} in criterion.toml"
+        toml.write_text(text, encoding="utf-8")
+        for p in [folder, *folder.rglob("*")]:
+            p.chmod(0o750 if p.is_dir() else 0o640)
+    cdir.chmod(0o750)
+    cfg = _demo_cfg(affut_toml)
+    clocks = [(m, m._now) for m in (critlocal, critrun, customcrit, analyzers)]
+    for m, _ in clocks:
+        m._now = lambda: stamp
+    try:
+        res = critrun.run(cfg)
+    finally:
+        for m, f in clocks:
+            m._now = f
+    errors = {**res["errors"], **((res.get("synced") or {}).get("errors") or {})}
+    if errors or res["calls"]:
+        raise RuntimeError(f"demo criteria: {errors or res}")
+    return {"criteria": sorted(res["by_criterion"]), "evaluated": res["evaluated"]}
+
+
+def build_household(out: Path, affut_toml: Path, conn, seed: int, now: datetime, kind: str = "rent") -> dict:
     """var/dashboard.db of the demo: the household settings and destinations of the seed (by the dashboard's own
-    migration, web/dash/schema.py), the three members, favourites, shared statuses with their history (who, when)
-    and one shared contact rating. Every time is relative to `now`; the listings are drawn with `seed`."""
+    migration, web/dash/schema.py), the three members, Bruno's formula (BRUNO_FORMULA), favourites and shared
+    statuses with their history (who, when) on well-ranked listings inside the cuts (ranked_listings), and one shared
+    contact rating. Every time is relative to `now`; the listings are drawn with `seed`."""
     import sqlite3
 
     from appart import deploy as deploy_mod
@@ -817,11 +1093,15 @@ def build_household(out: Path, affut_toml: Path, conn, seed: int, now: datetime)
                 t = ago(days=days)
                 db.execute("INSERT INTO members(id, display_name, role, color, email, created_at, updated_at, disabled_at) "
                            "VALUES (?, ?, ?, ?, NULL, ?, ?, NULL)", (mid, name, role, color, t, t))
-            active = [r[0] for r in conn.execute("SELECT source_id FROM listings WHERE source = 'demo' AND status = 'active' "
-                                                 "ORDER BY source_id")]
+            # favourites and statuses on listings a household would keep: inside its cuts, among the best ranked
+            ranked = ranked_listings(conn, kind)
             rng = random.Random(f"household-{seed}")
-            pick = rng.sample(active, min(10, len(active)))
+            pick = rng.sample(ranked[:max(FAVOURITE_POOL, 10)], min(10, len(ranked)))
             alice, bruno, _ = (m[0] for m in DEMO_MEMBERS)
+            # Bruno's own formula (Alice keeps the page's defaults): stored partial, merged over the defaults by the
+            # page (static/js/scoring.js mergeSettings)
+            db.execute("INSERT INTO formulas(profile, settings, base, state, updated_at) VALUES (?, ?, NULL, 'settled', ?)",
+                       (bruno, json.dumps(BRUNO_FORMULA, ensure_ascii=False, sort_keys=True), ago(days=5, hours=5)))
             favs = {alice: pick[0:4], bruno: pick[2:6]}           # two in common
             for member, sids in favs.items():
                 for i, sid in enumerate(sids):
@@ -847,7 +1127,7 @@ def build_household(out: Path, affut_toml: Path, conn, seed: int, now: datetime)
 
 
 def build_database(out: Path, cfg_path: Path, n_listings: int, seed: int, ref: dict, journeys: bool = True,
-                   now: datetime | None = None, affut_toml: Path | None = None) -> dict:
+                   now: datetime | None = None, affut_toml: Path | None = None, kind: str = "rent") -> dict:
     sys.path.insert(0, str(APP_DIR))
     from appart.collect import run_source
     from appart.config import load_config
@@ -868,7 +1148,9 @@ def build_database(out: Path, cfg_path: Path, n_listings: int, seed: int, ref: d
     run_at = lambda d: now - timedelta(days=days - 1 - d, minutes=LAST_RUN_MIN)     # start of the collection of day d
     plan = []
     for n in range(1, n_listings + 1):
-        rec = _listing(rng, n, rng.choice(scope))
+        rec = _listing(rng, n, rng.choice(scope), random.Random(f"listing-text-{seed}-{n}"))
+        if kind == "buy":
+            _as_sale(rec, random.Random(f"sale-{seed}-{n}"))
         appear = rng.randint(0, days - 1)
         gone = appear + rng.randint(3, 12) if rng.random() < 0.25 else None
         rent_change = (appear + rng.randint(1, 6), -rng.choice([20.0, 30.0, 50.0, 100.0])) if rng.random() < 0.12 else None
@@ -883,7 +1165,11 @@ def build_database(out: Path, cfg_path: Path, n_listings: int, seed: int, ref: d
             for sid, rec, appear, gone, change in plan:
                 if appear <= self.day and (gone is None or self.day < gone):
                     r = dict(rec)
-                    if change and self.day >= change[0]:
+                    if change and self.day >= change[0] and r.get("deal") == "buy":     # a price drop
+                        r["price"] = r["price"] + change[1] * PRICE_DROP
+                        if r["fees_pct"]:
+                            r["price_excl_fees"] = float(round(r["price"] / (1 + r["fees_pct"] / 100)))
+                    elif change and self.day >= change[0]:
                         r["rent_cc"] = r["rent_cc"] + change[1]
                     r["published_at"] = _iso(run_at(appear))
                     sc, reason = scope_check(self.cfg, r)
@@ -909,7 +1195,9 @@ def build_database(out: Path, cfg_path: Path, n_listings: int, seed: int, ref: d
         counts["journeys"] = build_journeys(out, cfg, conn, ref, stamp)
     counts["photos"] = write_photos(out, conn, seed, stamp)
     if affut_toml is not None:
-        counts["household"] = build_household(out, affut_toml, conn, seed, now)
+        counts["household"] = build_household(out, affut_toml, conn, seed, now, kind)
+        conn.commit()
+        counts["criteria"] = install_criteria(out, affut_toml, stamp)
     conn.close()
     return counts
 
@@ -933,18 +1221,21 @@ def main(argv=None) -> int:
     ap.add_argument("--no-journeys", action="store_true", help="no transit network nor door-to-door journeys (faster)")
     ap.add_argument("--now", type=parse_now, default=None,
                     help="anchor of the dataset's dates, ISO UTC (default: the current time); fixed for reproducible output")
+    ap.add_argument("--kind", choices=("rent", "buy"), default="rent",
+                    help="rent: a household that rents, rental listings (default); buy: a household that buys, sales")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT,
                     help=f"port written in affut.toml (public_url http://localhost:PORT/, default {DEFAULT_PORT})")
     args = ap.parse_args(argv)
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     ref = build_reference(out)
-    cfg_path = write_config(out)
-    affut_toml = write_affut_toml(out, args.port)
+    cfg_path = write_config(out, args.kind)
+    affut_toml = write_affut_toml(out, args.port, args.kind)
     print(f"reference files and configuration: {out}")
     if not args.reference_only:
         now = args.now or _default_now()
-        counts = build_database(out, cfg_path, args.listings, args.seed, ref, not args.no_journeys, now, affut_toml)
+        counts = build_database(out, cfg_path, args.listings, args.seed, ref, not args.no_journeys, now, affut_toml,
+                                args.kind)
         print(f"database: {out / 'var' / 'appart.db'} {counts} (dates anchored to {_iso(now)})")
     return 0
 

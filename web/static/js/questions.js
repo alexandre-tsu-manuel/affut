@@ -47,6 +47,7 @@
 import { DEFAULTS, CRITERIA, subScores, clone, curveAt, outdoorOf, surfaceOf, featuresOf, destDefaults } from './scoring.js';
 import * as custom from './custom.js';
 import { kind as householdKind } from './household.js';
+import { regionHubs } from './journey.js';
 
 // ---- the destinations in the texts ---------------------------------------------------
 const destOf = (c, id) => (c && c.dest ? (typeof c.dest === 'function' ? c.dest(id) : c.dest[id]) : null) || null;
@@ -124,8 +125,11 @@ export function thresholds(crit, settings = DEFAULTS) {
 
 // ---- the two situations of an item, as patches of a blank listing ----------------
 const BASE = { rent: 1500, rent_basis: 'cc', surface: 75, summer: {}, capped: { kind: null }, cap: null, area: {}, paris: null, drive: null };
+// The seed's transit destination at `min` minutes: the same time to every hub the formula knows (older station model)
+// and, on foot, as a computed door-to-door journey (what a formula without region hubs reads, journey.js doorOf).
 const parisAt = (min, mode = 'walk') => s => { const o = { min: { mid: min, lo: min, hi: min } }, way = { offpeak: o, peak: o }, none = { offpeak: null, peak: null };
-  return { paris: { complete: true, stations: [], hubs: Object.fromEntries(Object.keys(s.paris.hubs).map(hub => [hub, { walk: mode === 'walk' ? way : none, bike: mode === 'bike' ? way : none }])) } }; };
+  const hubs = Object.fromEntries(Object.keys((s.paris && s.paris.hubs) || {}).map(hub => [hub, { walk: mode === 'walk' ? way : none, bike: mode === 'bike' ? way : none }]));
+  return { paris: { complete: true, stations: [], hubs, door: mode === 'walk' ? { offpeak: { min }, peak: { min } } : null } }; };
 const AT = { drive: x => () => ({ drive: { mid: x, estimate: true } }), paris: x => parisAt(x), surface: x => () => ({ surface: x }),
   supermarket: x => () => ({ area: { supermarket: { walk_min: x, kind: 'supermarket' } } }), pharmacy: x => () => ({ area: { pharmacy: { walk_min: x } } }) };
 const span = crit => ({ a: s => AT[crit](thresholds(crit, s).bother)(s), b: s => AT[crit](thresholds(crit, s).comfort)(s) });
@@ -230,13 +234,13 @@ export function setDestinations(dests) {
   ITEM_IDS.splice(0, ITEM_IDS.length, ...ITEMS.map(i => i.id));
   linkRows();
 }
-// The household's custom criteria (docs/ARCHITECTURE-H.md §11.1.4): one row and one item `<id>` each, marked `dynamic`
+// The household's custom criteria (docs/ARCHITECTURE.md §8.2): one row and one item `<id>` each, marked `dynamic`
 // and `custom`, rebuilt on each call. list: the custom criteria of the registry (household.customCriteria());
 // custom.questionDefs({criteria: list}) says which get questions: [{id, label, phrase, group, polarity, itemLabel?,
 // vs?, answer, mustText}]. Row: label, description = phrase, group (`Prix` under `Logement`). Item: b = {custom:
 // {[id]: 1}} and a = {custom: {[id]: 0}} for `good`, the other way round for `bad`; f = 1. "Indispensable" offers the
 // cut, worded by polarity ("où c'est le cas" for `bad`) and answer (scale: "trop mal notées sur ce point").
-// For lot B (the questions page): after api/household, call
+// For the questions page: after api/household, call
 //   setDestinations(...); setCustomCriteria(household.customCriteria());   // rows `x_…` (group, label, phrase)
 //   const hidden = hiddenQuestions(household.criteria, household.destinations);  // Set of row / item ids not to ask
 // The rest of the page reads custom.js (hh: the household of api/household) and customview.js:
@@ -253,7 +257,7 @@ export function setCustomCriteria(list) {
   for (let i = FEATURES.length - 1; i >= 0; i--) if (FEATURES[i].custom) { delete FEATURE[FEATURES[i].id]; FEATURES.splice(i, 1); }
   for (const q of custom.questionDefs({ criteria: Array.isArray(list) ? list : [] }) || []) {
     if (!q || typeof q.id !== 'string' || !q.id.startsWith('x_') || ITEM[q.id] || ROW[q.id]) continue;
-    // a criterion of mode "like" is a line of the likes track, not a weighted row (docs/ARCHITECTURE-K.md §12.2.7)
+    // a criterion of mode "like" is a line of the likes track, not a weighted row (docs/ARCHITECTURE.md §9.2)
     if (q.mode === 'like') { if (!FEATURE[q.id]) { const f = { id: q.id, label: String(q.label || q.id), must: null, dynamic: true, custom: true }; FEATURES.push(f); FEATURE[q.id] = f; } continue; }
     const id = q.id, good = q.polarity !== 'bad', label = String(q.label || id);
     const group = GROUP_NAMES.includes(q.group) ? q.group : 'Logement';
@@ -267,9 +271,12 @@ export function setCustomCriteria(list) {
   linkRows();
 }
 // Question ids (rows and items) to hide: those of the criteria off or unavailable (registry entries of api/household,
-// field `questions`), and those of a seed destination the household does not score.
-export function hiddenQuestions(criteria, dests = null) {
+// field `questions`), and those of a seed destination the household does not score. `hubs`: the hubs of the region
+// (journey.js regionHubs); without any, the bike to the station is never scored (computed journeys only): its
+// question (paris_walk, the bike factor of the station model) is hidden.
+export function hiddenQuestions(criteria, dests = null, hubs = regionHubs()) {
   const hide = new Set();
+  if (!hubs.length) hide.add('paris_walk');
   for (const c of Array.isArray(criteria) ? criteria : []) if (c && (c.enabled === false || c.available === false)) for (const q of c.questions || []) hide.add(q);
   if (Array.isArray(dests)) {
     const scored = new Set(dests.filter(d => d && d.role === 'score').map(d => d.id));
@@ -304,7 +311,7 @@ export const likeStored = x => 16 + Math.round(clampN(x, -4, 4) * 4);
 // read as those of the new id. Applied to the answers of a profile when they are loaded; an answer already given under
 // the new id wins; idempotent (nothing left to rename). aliases (optional) receives {new key: former key} for every
 // key renamed or shadowed, so that the page removes the former key from the server the first time it writes the new
-// one (store.js, setAnswer). Empty since the removal of the first household's tastes (lot K): the only rename was of a
+// one (store.js, setAnswer). Empty since the removal of the first household's tastes: the only rename was of a
 // row that no longer exists. The answers of a removed row stay stored and are never read (resolve() knows only ROWS,
 // ITEMS and FEATURES).
 export const RENAMED = {};
@@ -639,7 +646,7 @@ export function scenarioPrices(base, gap, settings = DEFAULTS) {
   return { a: b + g, b };
 }
 // The items of the scenarios: the example of each of the `n` criteria that weigh most in the formula in force.
-// Lot H, buy: the price scenarios are worded in rent per month (the euro of the rent cost); a household that buys gets none.
+// Buy: the price scenarios are worded in rent per month (the euro of the rent cost); a household that buys gets none.
 const buying = settings => (settings && settings._kind === 'buy') || householdKind() === 'buy';
 export function priceItems(settings = DEFAULTS, n = 4) {
   if (buying(settings)) return [];

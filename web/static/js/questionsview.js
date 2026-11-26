@@ -13,6 +13,7 @@ import { h, fmt0, fmt1, euro, dayFmt } from './util.js';
 import { isGone, goneWords } from './listkeep.js';
 import { S, api, stateOf, setAnswer, applySettings, profileName, peer, peers, otherFormula, canScore, memberClass } from './store.js';
 import { dest as hhDest, destinations, criteria, kind as householdKind } from './household.js';
+import { regionHubs } from './journey.js';
 import { LIKES, score, clone, costOf, effective, criteriaOf } from './scoring.js';
 import { ROWS, ITEMS, GROUP_NAMES, LEVELS, POS_MAX, NUDGE, PAIR_ANSWERS, CURVES, CURVE_G, FAMILIES, itemOf, rowOf, itemsOf, resolve, rowState, levelOf, positionText, positionOf, pairKey, curvePoints, shapeAt, thresholds,
   deriveWeights, valuesOf, manualMarks, setWeight, FEATURES, BIPOLAR, likeText, likeStored, pointsOf, setPoint, positionsOfPoints, bisect, encodeChoices, decodeChoices, priceItems, basePrice, costSuggestion, startGap, scenarioOf, scenarioEuros, scenarioPrices, CHOICES, CHOICES_MAX, PROMPTS, catalog, nudgeWrite, suggestionWrite, suggestionText, chipsOf, APPEAL, appealText, chipCycle, reactionOf, sessionNudges, quarterWrite, targetLabel, implicitAppeal, agreement, pickMix, familyShares, shareFamilies, nextQuestions, precision, lanes, mustSuggestions, applyMust, rankChanges, sayings, euroEquivalent, setDestinations, hiddenQuestions, visibleRows } from './questions.js';
@@ -35,7 +36,10 @@ const LINES = () => criteriaOf(S.settings);
 const CRIT_LABEL = new Proxy({}, { get: (_, k) => (LINES().find(l => l[0] === k) || [k, String(k)])[1] });
 const STATE_TEXT = { none: 'sans réponse', old: 'à confirmer', skipped: 'courbe passée', refine: 'courbe à régler', done: 'réglé' };
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
-const low = s => (/^Châtelet/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
+// Lower-case first letter, except for a label that starts with a proper name (a destination of the household, a hub
+// of the region).
+const properNames = () => [...destinations().map(d => d && d.label), ...regionHubs().flatMap(x => [x.name, x.short])].filter(n => typeof n === 'string' && n);
+const low = s => (properNames().some(n => s.startsWith(n)) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 const rather = vs => (/^[aeiouyhéèà]/i.test(vs) ? `plutôt qu'${vs}` : `plutôt que ${vs}`);
 const pool = () => S.groups.filter(g => !g.result.cut && g.status !== 'removed' && stateOf(g).status !== 'ecarte');
 const SVG = 'http://www.w3.org/2000/svg';
@@ -546,7 +550,7 @@ export function renderQuestions(root, ctx) {
       if (k === 'outdoor') out.push(`Extérieur : balcon ${pc(n.outdoor.balcony)}, terrasse ${pc(n.outdoor.terrace)}, jardin ${pc(n.outdoor.garden)} de la note.`);
       if (k === 'parking') out.push(`Parking : place incluse 100 %, place en option ${pc(n.parking.optional)}, stationnement facile dans la rue ${pc(n.parking.nearby)}.`);
       if (k === 'safety') out.push(`Sécurité : les violences comptent pour ${pc(n.safety.w_violence)}, les vols pour ${pc(1 - n.safety.w_violence)}.`);
-      if (k === 'paris' && !n.paris.curve) out.push('Accès Paris : le temps compté est celui à pied, bus et transports compris ; le vélo est affiché, jamais noté.');
+      if (k === 'paris' && !n.paris.curve) out.push(`${CRIT_LABEL.paris} : le temps compté est celui à pied, bus et transports compris ; le vélo est affiché, jamais noté.`);
     }
     for (const [k, label] of LIKES) if (d.likes && k in d.likes) out.push(`${label.charAt(0).toUpperCase()}${label.slice(1)} : ${d.likes[k] > 0 ? '+' : d.likes[k] < 0 ? '−' : ''}${fmt1(Math.abs(d.likes[k]))} point${Math.abs(d.likes[k]) >= 2 ? 's' : ''} sur la note de l'annonce.`);
     void c; return out;

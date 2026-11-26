@@ -1,11 +1,13 @@
 """The demo data (scripts/make_demo_data.py): door-to-door journeys and map lines of the FICTIONAL network, placeholder
-photos, dates anchored to --now, and the demo household.
+photos, dates anchored to --now, the demo household (Bruno's formula, favourites inside the cuts, household criteria
+installed and evaluated) and descriptions that agree with the structured fields.
 
 The generator runs three times in a subprocess (same seed; twice with the same --now, once three days later): the
 database holds per-destination features for the two demo destinations, the transit one with journeys in the shape
 web/dash/adapter.py reads, the map files are in the shape of data/build/, every listing has local pictures where the
 dashboard serves them from, the dates follow --now, dashboard.db holds three members and their traces, and the two
-runs with the same --now give the same content.
+runs with the same --now give the same content. One more run with --kind buy: fictional sales (price, co-ownership
+charges, property tax unknown for some, kinds of sale) for a household that buys, served by the adapter.
 """
 import hashlib
 import json
@@ -152,8 +154,13 @@ def _digest(out: Path) -> str:
         h.update((out / "data" / name).read_bytes())
     for sql in ("SELECT * FROM members ORDER BY id", "SELECT * FROM favourites ORDER BY profile, source_id",
                 "SELECT * FROM status_history ORDER BY id", "SELECT * FROM listing_state ORDER BY source_id",
-                "SELECT * FROM contact_ratings", "SELECT * FROM household_settings", "SELECT * FROM destinations ORDER BY id"):
+                "SELECT * FROM contact_ratings", "SELECT * FROM household_settings", "SELECT * FROM destinations ORDER BY id",
+                "SELECT * FROM formulas ORDER BY profile", "SELECT * FROM local_criteria ORDER BY id"):
         h.update(json.dumps(_rows(out / "var" / "dashboard.db", sql)).encode())
+    for sql in ("SELECT * FROM criteria_evals ORDER BY listing_id, version",
+                "SELECT * FROM analyzer_answers ORDER BY listing_id, ask_fp",
+                "SELECT id, description, floors_in_building, air_conditioning, heating FROM listings ORDER BY id"):
+        h.update(json.dumps(_rows(out / "var" / "appart.db", sql)).encode())
     photos = out / "var" / "captures" / "photos"
     for p in sorted(photos.rglob("*")):
         if p.is_file():
@@ -281,3 +288,183 @@ def test_affut_toml_allows_the_demo_mode(runs):
     assert d.raw["server"]["port"] != 8767
     assert d.path("dashboard_db") == (runs["a"] / "var" / "dashboard.db").resolve()
     assert d.path("captures_dir") == (runs["a"] / "var" / "captures").resolve()
+
+
+# ---------------------------------------------------------------------------------------------- household criteria
+CRITERIA = {"x_confort_ete": "weight", "x_boulangerie_a_pied": "weight"}
+
+
+def test_household_criteria_are_installed_active_and_valid(runs):
+    from appart import critlocal
+    cdir = runs["a"] / "criteria"
+    found = critlocal.discover(cdir)                       # the checks of the real sync: schema, module, permissions
+    assert {f["id"]: (f["state"], f["def"]["mode"]) for f in found} == {k: ("active", m) for k, m in CRITERIA.items()}
+    assert all(f["version"] and not f["errors"] for f in found), [f["errors"] for f in found]
+    rows = _rows(runs["a"] / "var" / "dashboard.db", "SELECT id, version, state, error, removed_at FROM local_criteria")
+    assert {r[0]: (r[1], r[2], r[3], r[4]) for r in rows} == {f["id"]: (f["version"], "active", None, None) for f in found}
+
+
+def test_household_criteria_have_values_on_every_active_listing(runs):
+    db = runs["a"] / "var" / "appart.db"
+    versions = dict(_rows(runs["a"] / "var" / "dashboard.db", "SELECT id, version FROM local_criteria"))
+    active = {r[0] for r in _rows(db, "SELECT id FROM listings WHERE status = 'active'")}
+    for cid, mode in CRITERIA.items():
+        rows = _rows(db, f"SELECT listing_id, status, value, score, num FROM criteria_evals WHERE version = '{versions[cid]}'")
+        assert {r[0] for r in rows} == active and all(r[1] == "ok" for r in rows), cid
+        known = [r for r in rows if r[2] != "unknown"]
+        assert len(known) >= 0.6 * len(rows), cid
+        if mode == "weight":                               # a spread of notes, not one value for everybody
+            assert len({r[3] for r in known}) >= 2 and len({r[2] for r in known}) == 2, cid
+        else:
+            assert len({r[4] for r in known}) >= 5 and all(r[4] > 0 for r in known), cid
+    assert not _rows(db, "SELECT COUNT(*) FROM analyzer_calls WHERE n > 0")[0][0]      # no model call
+
+
+# ---------------------------------------------------------------------------------------------- formulas, favourites
+def test_bruno_has_his_own_formula_alice_the_defaults(runs):
+    dash = runs["a"] / "var" / "dashboard.db"
+    rows = {p: json.loads(s) for p, s, state in _rows(dash, "SELECT profile, settings, state FROM formulas") if state == "settled"}
+    names = dict(_rows(dash, "SELECT display_name, id FROM members"))
+    assert set(rows) == {names["Bruno"]}                    # Alice: no stored formula, the page's defaults
+    bruno = rows[names["Bruno"]]
+    js = (REPO / "web" / "static" / "js" / "scoring.js").read_text(encoding="utf-8")
+    assert bruno["version"] == int(re.search(r"DEFAULTS = Object\.freeze\(\{\s*version: (\d+)", js).group(1))
+    w = bruno["weights"]
+    household = json.loads(_rows(dash, "SELECT data FROM household_settings")[0][0])["default_weights"]
+    assert w["drive"] >= 1.5 * household["drive"] and w["paris"] <= household["paris"] / 3    # visibly another formula
+    assert set(CRITERIA) - {k for k, m in CRITERIA.items() if m == "info"} <= set(w)
+    assert any(v for v in bruno["likes"].values())
+
+
+def test_favourites_and_statuses_are_inside_the_household_cuts(runs):
+    dash, db = runs["a"] / "var" / "dashboard.db", runs["a"] / "var" / "appart.db"
+    budget = json.loads(_rows(dash, "SELECT data FROM household_settings")[0][0])["budget"]
+    traced = {r[0] for r in _rows(dash, "SELECT source_id FROM favourites UNION SELECT source_id FROM listing_state")}
+    rows = _rows(db, "SELECT l.source_id, l.status, l.rent_cc, l.surface, l.rooms, l.furnished, f.data FROM listings l "
+                     "JOIN features_dest f ON f.listing_id = l.id AND f.destination_id = 'drive'")
+    for sid, status, rent, surface, rooms, furnished, drive in rows:
+        if sid in traced:
+            assert status == "active" and rent <= budget["rent_max"] and surface >= budget["surface_min"], sid
+            assert rooms >= budget["rooms_min"] and not furnished and json.loads(drive)["minutes"] <= 45, sid
+    assert len(traced) >= 6
+
+
+# ---------------------------------------------------------------------------------------------- descriptions
+HEATING = {"gaz individuel": "Chauffage individuel au gaz.", "électrique": "Chauffage électrique.",
+           "collectif": "Chauffage collectif compris dans les charges."}
+
+
+def test_descriptions_agree_with_the_fields(runs):
+    rows = _rows(runs["a"] / "var" / "appart.db",
+                 "SELECT source_id, description, property_type, floor, floors_in_building, elevator, year_built, heating, "
+                 "cellar, parking, balcony, terrace, air_conditioning FROM listings")
+    seen = set()
+    for sid, d, ptype, floor, floors, lift, year, heating, cellar, parking, balcony, terrace, ac in rows:
+        house = ptype == "house"
+        assert (", maison de " in d) == house and (", appartement de " in d) == (not house), sid
+        for h, text in HEATING.items():
+            assert text not in d or heating == h, (sid, heating)
+        assert not (house and heating == "collectif"), sid
+        assert ("une cave" in d) == bool(cellar), sid
+        assert ("parking" in d or "garage" in d) <= (parking == "yes"), sid
+        assert ("balcon" in d) == bool(balcony) and ("terrasse" in d) == bool(terrace), sid
+        assert ("Climatisation" in d) == bool(ac), sid
+        if year is not None:
+            assert f"construit{'e' if house else ''} en {year}." in d, sid
+        if "petit immeuble récent" in d:
+            assert not house and year is not None and year >= 2000, sid
+        if "immeuble ancien" in d or "maison de ville divisée" in d:
+            assert not house and (year is None or year < 1950), sid
+        if "Au dernier étage" in d:
+            assert floor is not None and floor >= 1 and floors == floor, sid
+        if house:
+            assert floor is None and floors is None and "étage" not in d, sid
+        else:
+            assert floors is not None and floors >= max(floor, 1), sid
+            assert ("rez-de-chaussée" in d) == (floor == 0), sid
+            if floor:
+                assert (f"et dernier étage" in d) == (floor == floors), sid
+                assert ("avec ascenseur" in d) == bool(lift) and ("sans ascenseur" in d) == (not lift), sid
+        seen |= {k for k, on in (("through", "traversant" in d or "double exposition" in d), ("ac", ac),
+                                 ("top", not house and floor and floor == floors), ("house", house)) if on}
+    assert seen == {"through", "ac", "top", "house"}         # each case of the criteria occurs in the demo
+
+
+# ---------------------------------------------------------------------------------------------- photo order
+def test_only_the_plans_look_like_plans_and_other_listings_open_on_a_room(runs):
+    from appart import readlayer
+    from appart.features import photokind
+    out = runs["a"]
+    plans = {r[0] for r in _rows(out / "var" / "appart.db", "SELECT url FROM photo_gallery WHERE kind = 'plan'")}
+    for _, urls in _photo_rows(out):
+        for u in urls:
+            if u not in plans:
+                m = photokind.measures(out / "var" / "captures" / "photos" / u.split("api/capture/photo/", 1)[1])
+                assert photokind.by_rule(m) != "plan", u   # the backend's rule never takes a room for a plan
+    # the backend shows a dwelling's plan first by design (features/gallery.py arrange); the others keep their order,
+    # the living room first (scripts/demo/photos.py listing_pictures)
+    for l in readlayer.load_listings(out / "var" / "appart.db"):
+        first = l["photos_kinds"][0]
+        assert first == ("plan" if set(l["photos"]) & plans else None), l["source_id"]
+
+
+# ---------------------------------------------------------------------------------------------- --kind buy
+@pytest.fixture(scope="module")
+def buy(tmp_path_factory):
+    out = tmp_path_factory.mktemp("demo-buy")
+    subprocess.run([sys.executable, str(SCRIPT), "--out", str(out), "--listings", str(LISTINGS), "--seed", str(SEED),
+                    "--now", _iso(NOW), "--kind", "buy"], check=True, cwd=REPO / "app", capture_output=True, timeout=300)
+    return out
+
+
+def test_buy_listings_are_sales_with_a_price(buy):
+    rows = _rows(buy / "var" / "appart.db",
+                 "SELECT l.source_id, l.deal, l.price, l.price_kind, l.rent_cc, l.charges, l.surface, l.property_type, "
+                 "l.condo_fees_year, l.condo_lots, l.property_tax_year, l.fees_payer, l.fees_pct, l.price_excl_fees, "
+                 "l.dpe, l.description, s.kind FROM listings l JOIN sale_kinds s ON s.listing_id = l.id")
+    assert len(rows) == _rows(buy / "var" / "appart.db", "SELECT COUNT(*) FROM listings")[0][0] > 20
+    for (sid, deal, price, pkind, rent, charges, surface, ptype, condo, lots, tax, payer, pct, excl, dpe, d,
+         kind) in rows:
+        assert deal == "buy" and pkind == "sale" and price > 0 and rent is None and charges is None and dpe, sid
+        if kind == "standard":
+            assert 3500 <= price / surface <= 8000, (sid, price / surface)          # the demo area's price per m²
+        assert ptype == "flat" or (condo is None and lots is None), sid             # no co-ownership in a house
+        # the description states what the fields say
+        assert ("Taxe foncière" in d) == (tax is not None) and ("charges annuelles" in d or "Charges de copropriété"
+                                                                  in d) == (condo is not None), sid
+        assert (payer == "buyer") == (pct is not None) == (excl is not None) == ("à la charge de l'acquéreur" in d), sid
+        assert "Dossier complet" not in d and "Libre au 1er" not in d, sid
+    assert any(r[8] is not None for r in rows) and any(r[10] is None for r in rows)    # some charges, some tax unknown
+    assert {r[16] for r in rows} == {"standard", "viager", "occupied"}                  # the sale_kind cut has work
+    assert sum(r[16] == "standard" for r in rows) >= 0.9 * len(rows)
+
+
+def test_buy_household_buys_and_keeps_plain_sales_inside_its_budget(buy):
+    dash, db = buy / "var" / "dashboard.db", buy / "var" / "appart.db"
+    settings = json.loads(_rows(dash, "SELECT data FROM household_settings")[0][0])
+    assert settings["search"]["kind"] == "buy" and settings["finance"]["rate_pct"] > 0
+    b = settings["budget"]
+    assert b["price_max"] and b["rent_max"] is None
+    traced = {r[0] for r in _rows(dash, "SELECT source_id FROM favourites UNION SELECT source_id FROM listing_state")}
+    rows = _rows(db, "SELECT l.source_id, l.status, l.price, l.surface, l.rooms, s.kind, f.data FROM listings l "
+                     "JOIN sale_kinds s ON s.listing_id = l.id "
+                     "JOIN features_dest f ON f.listing_id = l.id AND f.destination_id = 'drive'")
+    for sid, status, price, surface, rooms, kind, drive in rows:
+        if sid in traced:
+            assert status == "active" and price <= b["price_max"] and kind == "standard", sid
+            assert surface >= b["surface_min"] and rooms >= b["rooms_min"] and json.loads(drive)["minutes"] <= 45, sid
+    assert len(traced) >= 6
+
+
+def test_the_adapter_serves_the_sales(buy):
+    sys.path.insert(0, str(REPO / "web"))
+    from appart import readlayer
+    from dash import adapter
+    dests = [{"id": "drive", "label": "Bureau", "mode": "drive", "role": "score", "geo_rev": 1},
+             {"id": "paris", "label": "Centre", "mode": "transit", "role": "score", "geo_rev": 1}]
+    ctx = {"dests": dests, "drive": dests[0], "transit": dests[1], "hub": None}
+    out = [adapter.adapt(l, ctx) for l in readlayer.load_listings(buy / "var" / "appart.db", kind="buy")]
+    assert out and all(l["deal"] == "buy" and l["price"] > 0 and l["price_kind"] == "sale" and l["price_m2"]
+                       and l["rent"] is None and l["sale_kind"] in adapter.SALE_KINDS for l in out)
+    assert any(l["sale_kind_reason"] for l in out if l["sale_kind"] != "standard")
+    assert any(l["condo_fees_year"] for l in out) and any(l["property_tax_year"] is None for l in out)

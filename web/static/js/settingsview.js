@@ -1,6 +1,6 @@
-// Page « Réglages » (owner only, docs/ARCHITECTURE.md §4.7, lot G). Lot B mounts it from the menu:
+// Page « Réglages » (owner only, docs/ARCHITECTURE.md §4.3). The page (app.js) mounts it from the menu:
 //   const m = await import('./settingsview.js'); m.mount(root, { household, me, reload });
-// `household` is the answer of api/household, `me` the one of api/me, `reload()` lot B's refresh of both (called after
+// `household` is the answer of api/household, `me` the one of api/me, `reload()` the page's refresh of both (called after
 // every saved change). The page is a table of independent sections, each saved on its own:
 //   { id, title, intro?, render(ctx, body), save?(ctx, body) }
 // `render` draws the section into `body`; `save` (optional: a read-only section has none) writes and resolves to
@@ -8,11 +8,12 @@
 // Another lot adds a section with registerSection({ id, title, render, save }, { before: 'etat' }).
 // Every text goes through textContent / setAttribute (never as HTML). The stylesheet is loaded by this module.
 // Nothing touches the DOM at import time: the pure helpers are tested under node (web/tests/settings.test.js).
+import { WORDS } from './deal.js';
 
 const CSS_ID = 'settings-css';
 export const MAP_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/';
 const MAP_STYLES = { light: 'https://tiles.openfreemap.org/styles/positron', dark: 'https://tiles.openfreemap.org/styles/dark' };
-export const ACCOUNT_HREF = '#compte';                  // lot B's « Mon compte » page
+export const ACCOUNT_HREF = '#compte';                  // the page's « Mon compte » dialog
 export const MAX_DESTINATIONS = 6;
 
 // ------------------------------------------------------------------------------------------------ words
@@ -36,7 +37,7 @@ export const ZONE_TEXT = {
   radius: "Rayon autour d'un point",
 };
 export const SOURCE_TEXT = { bienici: "Bien'ici", inli: 'In’li', cdchabitat: 'CDC Habitat', jinka: 'Jinka', mail: 'Alertes par courriel', captures: "Captures de l'extension" };
-export const JOB_TEXT = { 'transit-profile': 'Profil des transports', 'dest-features': 'Temps de trajet des annonces', 'scope-build': 'Zone de recherche', 'region-build': 'Données de la région' };
+export const JOB_TEXT = { 'transit-profile': 'Profil des transports', 'dest-features': 'Temps de trajet des annonces', 'scope-build': 'Zone de recherche' };
 export const JOB_STATE = { pending: 'en attente', running: 'en cours', done: 'terminé', failed: 'échec' };
 export const AUTOPILOT_TEXT = "Je déclare disposer de l'autorisation de ce site pour une consultation automatisée et j'en assume la responsabilité";
 const STATUS_TEXT = {
@@ -225,7 +226,7 @@ export async function makeCtx({ household = null, me = null, reload = null, api 
   // A write is done: refresh what the other sections show (they redraw if the person did not start editing them).
   ctx.changed = async (what) => {
     await ctx.loadHousehold();
-    try { if (typeof ctx.reload === 'function') await ctx.reload(); } catch { /* lot B's refresh: never blocks */ }
+    try { if (typeof ctx.reload === 'function') await ctx.reload(); } catch { /* the page's refresh: never blocks */ }
     for (const fn of ctx.listeners) { try { fn(what); } catch { /* one section never breaks another */ } }
   };
   // Settings write: `mutate(settings)` changes a copy and returns client-side errors ([] to send). On a stale revision
@@ -289,7 +290,7 @@ function numberInto(errs, path, text, opts, set) {
   if (r.error) errs.push({ path, message: r.error }); else set(r.value);
 }
 
-// `rent: false` (lot H, a household that buys): the rent fields are not shown and the stored values are left as they are.
+// `rent: false` (a household that buys): the rent fields are not shown and the stored values are left as they are.
 export function budgetEditor(ctx, s, { withPpm = true, rent = true } = {}) {
   const b = s.budget || {};
   const rentIn = numInput(b.rent_max, { name: 'rent_max' }), surf = numInput(b.surface_min, { name: 'surface_min' });
@@ -454,13 +455,23 @@ export function zoneEditor(ctx, s) {
   };
 }
 
+// The criteria a household of this kind is offered (§10.3): a criterion with `deals` counts only for those kinds (the
+// furnished, rent cap and employer housing criteria are rent only); its label in the household's words (the cost
+// criterion of a household that buys is a monthly cost estimate, not the "total cost" of a rent).
+export const dealKind = s => (s && s.search && s.search.kind === 'buy' ? 'buy' : 'rent');
+export const offered = (c, kind) => !(Array.isArray(c.deals) && c.deals.length && !c.deals.includes(kind));
+export const critLabel = (c, kind) => (c.id === 'cost' && kind === 'buy' ? WORDS.buy.cost : c.label);
+
 // Optional criteria, on or off, with their description (and the employer's `eligible` parameter).
 export function criteriaEditor(ctx, s) {
   const on = new Set(s.criteria.enabled);
   const params = s.criteria.params || {};
   const rows = [];
   const node = el('div', { class: 'set-crit' });
-  for (const c of ctx.criteria().filter(c => c.kind === 'optional')) {
+  // a household that buys: the rent-only criteria (rent cap, employer housing: `deals: ["rent"]`, §10.3) are not offered;
+  // their stored state is kept as it is (apply() leaves the ids it does not show untouched)
+  const kind = dealKind(s);
+  for (const c of ctx.criteria().filter(c => c.kind === 'optional' && offered(c, kind))) {
     const box = check(c.label, on.has(c.id), { value: c.id, name: 'criterion' });
     const extra = [];
     let eligible = null;
@@ -469,7 +480,7 @@ export function criteriaEditor(ctx, s) {
       extra.push(el('div', { class: 'set-sub' }, eligible.box));
     }
     const notes = [];
-    if (c.available === false) notes.push('indisponible sur cette installation' + (c.requires && c.requires.length ? ` (service ${c.requires.join(', ')} arrêté)` : ''));
+    if (c.available === false && c.unavailable_reason !== 'rent_only') notes.push('indisponible sur cette installation' + (c.requires && c.requires.length ? ` (service ${c.requires.join(', ')} arrêté)` : ''));
     if (c.pack) notes.push(`pack « ${c.pack} »`);
     rows.push({ c, box, eligible });
     add(node, el('div', { class: 'set-crit-row', 'data-path': `criteria.enabled.${c.id}` }, box.box,
@@ -601,7 +612,7 @@ registerSection({
   id: 'recherche', title: 'Recherche',
   intro: 'La zone, le budget et les seuils servent à la collecte, à l’analyse et à l’affichage des annonces.',
   render(ctx, body) {
-    const s = ctx.settings, buy = !!(s.search && s.search.kind === 'buy');      // lot H: the price is set in « Louer ou acheter »
+    const s = ctx.settings, buy = !!(s.search && s.search.kind === 'buy');      // buy: the price is set in « Louer ou acheter »
     const zone = zoneEditor(ctx, s), budget = budgetEditor(ctx, s, { rent: !buy });
     const depts = ctx.departments();
     const excl = new Set(s.search.exclude_departments || []);
@@ -690,10 +701,10 @@ registerSection({
   intro: 'Les critères de base comptent toujours. Ceux-ci s’ajoutent si le foyer le souhaite.',
   render(ctx, body) {
     const ed = criteriaEditor(ctx, ctx.settings);
-    const base = ctx.criteria().filter(c => c.kind === 'base');
+    const kind = dealKind(ctx.settings), base = ctx.criteria().filter(c => c.kind === 'base' && offered(c, kind));
     add(body, ed.el, base.length ? el('details', { class: 'set-details' }, el('summary', { text: `Critères toujours actifs (${base.length})` }),
-      el('p', { class: 'set-hint', text: base.map(c => c.label).join(' · ') })) : null);
-    // custom criteria (lot H, docs/ARCHITECTURE-H.md §11.4): customview.js draws its block here (nothing until H1)
+      el('p', { class: 'set-hint', text: base.map(c => critLabel(c, kind)).join(' · ') })) : null);
+    // custom criteria (docs/ARCHITECTURE.md §8.3): customview.js draws its block here
     const box = el('div', { class: 'set-custom' });
     add(body, box);
     import('./customview.js').then(m => m.mountSettings(box, ctx)).catch(() => {});
@@ -707,9 +718,9 @@ registerSection({
   intro: 'Les poids de départ d’un nouveau membre (de 0 à 100) ; chacun règle ensuite les siens. Vide : la valeur proposée par Affût.',
   render(ctx, body) {
     const dw = ctx.settings.default_weights || {};
-    const rows = ctx.criteria().filter(c => c.weight_key && c.enabled !== false);
+    const kind = dealKind(ctx.settings), rows = ctx.criteria().filter(c => c.weight_key && c.enabled !== false && offered(c, kind));
     const inputs = rows.map(c => ({ c, i: numInput(dw[c.weight_key], { name: 'w_' + c.weight_key, placeholder: String(c.default_weight ?? 0), inputmode: 'numeric' }) }));
-    add(body, el('div', { class: 'set-grid' }, inputs.map(({ c, i }) => field(c.kind === 'destination' ? `Trajet : ${c.label}` : c.label, i, { path: `default_weights.${c.weight_key}` }))));
+    add(body, el('div', { class: 'set-grid' }, inputs.map(({ c, i }) => field(c.kind === 'destination' ? `Trajet : ${c.label}` : critLabel(c, kind), i, { path: `default_weights.${c.weight_key}` }))));
     body._apply = t => {
       const errs = [];
       t.default_weights ||= {};
@@ -795,16 +806,20 @@ registerSection({
     if (reg.error) items.push(['Données de la région', reg.error]);
     else {
       items.push(['Région', `${reg.label || reg.id || '—'}${reg.packs && reg.packs.length ? ' · packs ' + reg.packs.join(', ') : ''}`]);
-      items.push(['Horaires des transports valables', tt.validity && tt.validity.from ? `du ${fmtDate(tt.validity.from)} au ${fmtDate(tt.validity.to)}` : 'horaires absents']);
+      items.push(['Horaires des transports valables', tt.validity && tt.validity.from ? `du ${fmtDate(tt.validity.from)} au ${fmtDate(tt.validity.to)}${Number.isInteger(tt.days_left) && tt.days_left >= 0 ? ` (encore ${tt.days_left} jour${tt.days_left > 1 ? 's' : ''})` : ''}` : 'horaires absents']);
       items.push(['Tableau des horaires construit', tt.built_at ? fmtDate(tt.built_at) : 'pas encore']);
       for (const [f, at] of Object.entries(reg.files || {})) items.push([`Fichier ${f}`, at ? fmtDate(at) : 'absent']);
     }
     const en = st.services.enrich || {};
     items.push(['Analyse par le modèle', en.enabled ? `en marche${en.model ? ' (' + en.model + ')' : ''}` : 'arrêtée']);
     if (st.legacy_basic && st.legacy_basic.enabled) items.push(['Ancien accès par mot de passe', st.legacy_basic.last_used ? `dernier usage le ${fmtDate(st.legacy_basic.last_used)}` : 'jamais utilisé']);
+    // the server's advice on the timetable (expired, or about to): its own sentence, with the command to run; an older
+    // server without it: the page's own sentence once the calendar has ended
     const stale = tt.validity && tt.validity.to && new Date(tt.validity.to + 'T23:59:59Z') < new Date();
+    const advice = typeof tt.advice === 'string' && tt.advice.trim() ? tt.advice.trim()
+      : stale ? 'Les horaires des transports ont expiré : reconstruisez les données de la région sur le serveur.' : null;
     add(body, el('h3', { text: 'Fraîcheur des données' }), el('dl', { class: 'set-dl' }, items.map(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
-      stale ? el('p', { class: 'set-warn', text: 'Les horaires des transports ont expiré : reconstruisez les données de la région (python -m appart region build).' }) : null);
+      advice ? el('p', { class: 'set-warn', 'data-advice': 'timetable', text: advice }) : null);
   },
 });
 
@@ -854,7 +869,7 @@ export async function mount(root, { household = null, me = null, reload = null }
   loadStyle();
   fill(root, el('div', { class: 'set-page' }, el('p', { class: 'dim', text: 'Chargement des réglages…' })));
   const ctx = await makeCtx({ household, me, reload });
-  await import('./dealview.js').catch(() => {});        // lot H: section « Louer ou acheter », registered before « État »
+  await import('./dealview.js').catch(() => {});        // rent or buy: section « Louer ou acheter », registered before « État »
   await import('./assistantview.js').catch(() => {});   // section « Assistant » (owner only), registered before « État »
   const [ok] = await Promise.all([ctx.loadSettings(), household ? Promise.resolve(true) : ctx.loadHousehold(), ctx.loadStatus()]);
   if (!ok) { fill(root, el('div', { class: 'set-page' }, el('p', { class: 'set-status bad', text: ctx.error }))); return ctx; }

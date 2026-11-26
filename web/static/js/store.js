@@ -3,7 +3,7 @@ import { DEFAULTS, mergeSettings, score, clone, effective, defaultsFor } from '.
 import { defaultView, sanitizeView, syncOrder, passes, sortGroups, visitStep, setLines, setKind } from './filters.js';
 import { migrateFormula, migrateAnswers, setDestinations, setCustomCriteria, hiddenQuestions } from './questions.js';
 import { otherResult } from './duo.js';
-import { DOOR_HUB } from './journey.js';
+import { usesHubModel } from './journey.js';
 import { parseDate, isNum, fmt0, euro, sourceName } from './util.js';
 import { parseQuery, matchGroup } from './search.js';
 import { ratingOf as ratingIn } from './contact.js';
@@ -57,7 +57,7 @@ const readContact = c => { S.contactOff = !c || !c.ratings || typeof c.ratings !
 // (a server without api/formula yet: the former shared formula, 'none', for everybody)
 const formulaKey = (id = S.profile) => (!S.formulaOff && id && S.formulas[id] ? id : 'none');
 // The keys effective() adds belong to the effective formula only: a formula given back to be kept loses them.
-const EFFECTIVE_KEYS = ['_dests', '_lines', '_off'];
+const EFFECTIVE_KEYS = ['_dests', '_lines', '_off', '_doorHub'];
 export function storable(f) { const out = clone(f); for (const k of EFFECTIVE_KEYS) delete out[k]; return out; }
 // The effective formula of a stored-shape one, computed once per (object, change): every card reads it many times.
 let formulaRev = 0;
@@ -194,8 +194,10 @@ export async function renameMember(id, name) {
 // Take the answers of api/me and api/household (loadAll, reloadHousehold; the tests give their own household).
 export function adopt(meR, hh) {
   S.meResp = meR || null; S.household = hh || null; setMe(meR); setHousehold(hh); touchFormula();
+  // the last step of a purchase is an offer, not an application for a lease: same stored status, the household's word
+  STATUS_LABELS.candidate = deal.kindOf(hh) === 'buy' ? 'Offre faite' : 'Candidaté';
   S.me = me() ? me().id : null;
-  // what the household changes in the page (lot H): its destinations and custom criteria in the questions, the
+  // what the household changes in the page: its destinations and custom criteria in the questions, the
   // questions it leaves out, the ranges, chips and sort keys of its kind (rent or buy) in the filters
   setDestinations(destinations()); setCustomCriteria(customCriteria());
   S.hiddenQuestions = hiddenQuestions(S.household ? S.household.criteria : null, S.household ? S.household.destinations : null);
@@ -294,7 +296,7 @@ function mergeMembers(members) {
     }
   }
   // the household's criteria (l.custom): completed key by key from the other publications, unless a criterion says
-  // [merge].publications = "none" (docs/ARCHITECTURE-K.md §12.2.7)
+  // [merge].publications = "none" (docs/ARCHITECTURE.md §9.3)
   custom.fillCustom(l, members, S.household);
   // Merged gallery (server: union of the photos of every publication of the flat, one per distinct picture, best
   // copy kept): the card's photos. The full listing has it whole (`photos_merged`; `photos_sources[i]` = positions in
@@ -395,10 +397,10 @@ function index() {
 // left out (`shape` lists the keys to put back), each listing has its first photos only, the minutes to the hubs of
 // the older station model are not in it (`hubs: 'lazy'`), and the flats no profile sees by default come in a second
 // answer (`rest: {count, tag}`), asked right after the first paint. A server that does not know the lean list answers
-// with every listing in full: nothing below changes anything then. v=3 (§6.3): the listings carry `dest`, the value
+// with every listing in full: nothing below changes anything then. v=3 (docs/ARCHITECTURE.md §6.2): the listings carry `dest`, the value
 // of each destination of the household (null: not computed yet). The server answers the lean list to any v at least
 // its own version, so a server still at version 2 answers this request the same way (without `dest`: the page then
-// reads the aliases l.drive and l.paris, scoring.js destValue). v=4 (lot K): no field of the first household's tastes;
+// reads the aliases l.drive and l.paris, scoring.js destValue). v=4: no field of the first household's tastes;
 // `renovated_or_recent` at the top level of a listing.
 const LIST = 'api/listings?v=4';
 function fill(o, shape, path) {
@@ -472,11 +474,11 @@ async function loadRest(rest, shape) {
   }
   S.pending = 'failed'; settled(); emit('more', { failed: true });      // the page says so and offers to try again (a reload of the data)
 }
-// ---- minutes to every hub (older station model): only read by a formula that weighs a destination other than
-// Châtelet alone (the computed journeys go to Châtelet). The lean list leaves them out; they are fetched once, the
-// first time such a formula scores, and put back on the listings.
+// ---- minutes to every hub of the region (older station model): only read by a formula that weighs a hub other than
+// the region's door hub alone (journey.js usesHubModel: the computed journeys stand for that hub). The lean list leaves
+// them out; they are fetched once, the first time such a formula scores, and put back on the listings.
 let hubsLazy = false, hubsData = null, hubsJob = null, hubsRetry = 0;
-const usesHubs = s => { if (!s || !s.paris) return false; const ws = Object.entries(s.paris.hubs || {}).filter(e => e[1] > 0); return !(ws.length === 1 && ws[0][0] === DOOR_HUB); };
+const usesHubs = s => !!(s && s.paris) && usesHubModel(s);
 const needHubs = () => hubsLazy && (usesHubs(S.settings) || usesHubs(otherFormula()));
 function applyHubs(listings) { if (hubsData) for (const l of listings) { const hb = hubsData[l.key]; if (hb && l.paris) l.paris.hubs = hb; } }
 const fetchHubs = () => api(`${LIST}&part=hubs`).then(r => r.hubs || {});

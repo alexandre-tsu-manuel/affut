@@ -1,4 +1,4 @@
-// The household's criteria in the page (docs/ARCHITECTURE-H.md §11.1.4, §11.1.5; docs/ARCHITECTURE-K.md §12.2.7): pure,
+// The household's criteria in the page (docs/ARCHITECTURE.md §8.2, §8.9, §9.3): pure,
 // no DOM, no network. Without any household criterion every function leaves the formula and the notes as they are
 // (scoring snapshot).
 //
@@ -112,7 +112,7 @@ export function info(c) {
   };
 }
 
-// What the formula carries of a criterion (s._custom, and the criteria last seen): the lot H shape, plus `mode` when
+// What the formula carries of a criterion (s._custom, and the criteria last seen): the base shape, plus `mode` when
 // it is not `weight`, `unit` and `curve` for number, `values` for enum.
 function brief(d) {
   const b = { id: d.id, label: d.label, group: d.group, answer: d.answer, polarity: d.polarity };
@@ -287,7 +287,7 @@ export function unrated(l, s) {
   return defs.filter(d => !has(l, d.id)).map(d => ({ key: d.id, label: d.label }));
 }
 
-// Points of the household criteria of mode "like" (docs/ARCHITECTURE-K.md §12.2.7): [{key, label, points}] for the
+// Points of the household criteria of mode "like" (docs/ARCHITECTURE.md §9.2): [{key, label, points}] for the
 // criteria whose value is yes on this listing and that the member gave points (s.likes[x_id], within −30..+30). The
 // weights and the lines are untouched; an unknown or absent value gives nothing.
 export function likes(l, s) {
@@ -490,7 +490,7 @@ export function fillCustom(l, members, hh) {
   return l;
 }
 
-// ---- method suggestion (§11.1.7 step 3) ------------------------------------------------------------------------------
+// ---- method suggestion (docs/ARCHITECTURE.md §8.3) -------------------------------------------------------------------
 const fold = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const NEG = /\b(pas|jamais|hors|eviter|evite|sans|aucun|aucune|ni)\b/;
 const minutesIn = t => { const m = t.match(/\b(\d{1,3}) ?(min|mn|minute|minutes)\b/); return m ? Math.min(120, Math.max(1, +m[1])) : null; };

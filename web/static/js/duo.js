@@ -71,7 +71,7 @@ const CUT_TEXT = {
   ground_floor: () => 'pas de rez-de-chaussée sans jardin', top_floor: () => 'pas de dernier étage', high_floor: () => "pas d'étage élevé (4e ou plus)",
   employer: () => 'pas de logement réservé Action Logement', employer_probable: () => 'pas de barème Foncière Logement',
 };
-// The cut of a destination (cuts[<id>], §6.4): "Travail en voiture : au plus 45 min", "Gare : au plus 40 min".
+// The cut of a destination (cuts[<id>], docs/ARCHITECTURE.md §9.2): "Travail en voiture : au plus 45 min", "Gare : au plus 40 min".
 const destCutText = d => c => `${d.mode === 'drive' ? `${d.label || 'voiture'} en pointe` : d.mode === 'bike' ? `${d.label || 'vélo'} à vélo` : destTitle(d)} : au plus ${c.max} min`;
 // The cut keys of a formula and their words: its destinations first (scoring.js destsOf), then the others.
 // A household that buys: the cuts of a sale (deal.cutLabels) in place of the rent ones; its custom criteria last

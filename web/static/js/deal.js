@@ -1,6 +1,6 @@
-// Rent or buy in the page (docs/ARCHITECTURE-H.md §11.2.3): pure, no DOM, no network. Sub-lot H0 delivers kindOf,
-// monthlyPayment and buyCost (the formula of §11.2.3, which the household's settings drive: changing the rate needs no
-// recomputation on the server); sub-lot H2 fills WORDS and wires them into the cards, the comparison and the scoring.
+// Rent or buy in the page (docs/ARCHITECTURE.md §10.2): pure, no DOM, no network. It delivers kindOf,
+// monthlyPayment and buyCost (the formula of §10.2, which the household's settings drive: changing the rate needs no
+// recomputation on the server), and WORDS, wired into the cards, the comparison and the scoring.
 
 // The kind a household searches: 'rent' | 'buy' (GET api/household `search.kind`; absent = 'rent').
 export const kindOf = hh => (hh && hh.search && hh.search.kind === 'buy' ? 'buy' : 'rent');
@@ -19,7 +19,7 @@ function payment(capital, ratePct, years) {               // unrounded: buyCost 
   return r === 0 ? capital / n : capital * r / (1 - (1 + r) ** -n);
 }
 
-// Estimated monthly cost of a flat for sale (§11.2.3): {total, price, fees, capital, loan, insurance, condo, tax, energy,
+// Estimated monthly cost of a flat for sale (§10.2): {total, price, fees, capital, loan, insurance, condo, tax, energy,
 // complete, missing}. An unknown part counts 0 and is named in `missing`; without `finance` or its rate, total is null.
 // `s`: the effective formula; with the criterion energy_cost off (s._off), the energy part is left out.
 export function buyCost(l, finance, s) {
@@ -44,13 +44,13 @@ export function buyCost(l, finance, s) {
   return out;
 }
 
-// ---- sub-lot H2: words, numbers and descriptors of a SALE for the page --------------------------------------------
+// ---- words, numbers and descriptors of a SALE for the page --------------------------------------------------------
 // Everything below is pure (no DOM) and reads only its arguments. `s` is the effective formula of scoring.js
 // (effective(saved, hh)): in buy it carries `_kind` 'buy', `_finance` (hh.finance) and `_priceMax` (thresholds.price_max).
 // `hh` is GET api/household, read only when `s` has no `_finance`. In rent, or for a rental, every function below
 // returns `{kind: 'rent'}` or null: the caller keeps its own code, so an installation that rents sees no change.
 //
-// What the page rewritten by lot B calls (shapes in the comment of each function):
+// What the page calls (shapes in the comment of each function):
 //   priceBlock(l, s, hh)   cards, detail: the main figure "≈ 1 920 € par mois" and its parts on one line
 //   compareRows(kind)      compare.js: the rows of the group 'cout' in buy (replace the rent rows cost … capped)
 //   filterDefs(kind)       filters.js: ranges and flags of the group 'prix' in buy, and the rent ids to hide
@@ -89,7 +89,7 @@ const priceMaxOf = (s, hh) => {
 // Price per m² of a sale: the server's, else price / stated surface; null when unknown.
 export const priceM2Of = l => (isNum(l.price_m2) ? l.price_m2 : isNum(l.price) && isNum(l.surface) && l.surface > 0 ? Math.round(l.price / l.surface) : null);
 
-// The default scale of the criterion "Coût par mois estimé" (§11.2.3): 0 at the monthly cost of a flat bought at
+// The default scale of the criterion "Coût par mois estimé" (§10.2): 0 at the monthly cost of a flat bought at
 // price_max (loan and insurance only: its other parts are unknown), 100 % at half of it. null without rate or price_max.
 export function costScale(finance, priceMax) {
   if (!isNum(priceMax) || priceMax <= 0) return null;
@@ -105,21 +105,23 @@ export function priceNote(price, priceMax) {
   return price <= full ? 1 : price >= priceMax ? 0 : (priceMax - price) / (priceMax - full);
 }
 
-// The parts of a monthly cost in words: [{key, label, value, text}], value null for an unknown part.
-const PARTS = [['loan', 'mensualité', null], ['insurance', 'assurance', null], ['condo', 'charges', 'charges inconnues'],
-  ['energy', 'énergie', 'énergie inconnue'], ['tax', 'taxe foncière', 'taxe foncière inconnue']];
+// The parts of a monthly cost in words: [{key, label, value, text, unknown}], value null for an unknown part (`unknown`:
+// its words then, "taxe foncière non précisée").
+// An unknown part reads "non précisé(e)", the word the comparison uses for a value the listing does not give.
+const PARTS = [['loan', 'mensualité', null], ['insurance', 'assurance', null], ['condo', 'charges copro', 'charges copro non précisées'],
+  ['energy', 'énergie', 'énergie non précisée'], ['tax', 'taxe foncière', 'taxe foncière non précisée']];
 export function costParts(c, s) {
   const energyOn = !(s && Array.isArray(s._off) && s._off.includes('energy_cost'));
   return PARTS.filter(([k]) => k !== 'energy' || energyOn).map(([key, label, unknown]) => {
     const v = c[key];
-    return { key, label, value: isNum(v) ? v : null, text: isNum(v) ? `${label} ${euros(v)}` : unknown || `${label} inconnue` };
+    return { key, label, value: isNum(v) ? v : null, text: isNum(v) ? `${label} ${euros(v)}` : unknown || `${label} non précisé` };
   });
 }
 
 // Cards and detail. Rental (or no sale): {kind: 'rent'}, keep the rent code. Sale:
 //   {kind: 'buy', main, sub, parts, price, priceM2, total, complete, missing, reason}
 //   main  "≈ 1 920 € par mois" (rate entered), else the price "349 000 €", else "prix inconnu"
-//   sub   "mensualité 1 595 € · assurance 79 € · charges 150 € · énergie 96 € · taxe foncière inconnue", or the reason
+//   sub   "mensualité 1 595 € · assurance 79 € · charges copro 150 € · énergie 96 € · taxe foncière non précisée", or the reason
 //         of a missing monthly cost ("taux d'emprunt non saisi : coût par mois non calculé"); null when nothing to add
 //   price "349 000 €" | null, priceM2 "4 986 €/m²" | null; total: the number behind main (null without rate)
 export function priceBlock(l, s, hh) {

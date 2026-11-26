@@ -1,5 +1,5 @@
 // Door-to-door journeys to a transit destination of the household (backend feature `door_to_door`, docs/ARCHITECTURE.md
-// §6.3): pure helpers, no DOM and no map (node tests).
+// §6.2): pure helpers, no DOM and no map (node tests).
 //   l.dest[<id>].door = l.paris.door (alias of the main transit destination)
 //                    = { approx?, offpeak: P | null, peak: P | null }   (list and detail payloads)
 //     P = { min, plan?, scored?, bus?, bike?, via? }      (whole minutes)
@@ -11,21 +11,53 @@
 //         doorOf() below returns P with every key filled, `min`, `scored` and `bike` being those of the setting
 //         paris.wait ('average' by default, 'planned'), plus `avg` and `plan`: both times whatever the setting.
 //   l.paris.journeys = the full backend object (detail payload only): legs, paths, bus lines nearby
+import { region } from './household.js';
+
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
-// The hub of the older station model that the seed's journeys go to (Île-de-France preset). Read only for the seed's
-// destination `paris` while a formula weighs the hubs (§6.4); other destinations never look at it.
-export const DOOR_HUB = 'Châtelet-les-Halles';
 const RAIL = /^(RER \w|Transilien \w|Métro \w+|T\d+\w?|TER)(?:\s+(.*))?$/;
 
+// ---- hubs of the region preset (older station model, §6.2: a fallback of the seed's destination `paris` only) -----
+// GET api/household `region.hubs` = [{ name, weight, short? }] in the order of the preset: `name` is the key of
+// l.paris.hubs, `weight` its default weight in a formula, `short` an optional short label. A region without hubs
+// (absent, null, empty) gives [] and the page stays neutral: no hub weight, no hub slider, no hub name anywhere.
+// `r`: a region object ({ hubs }), by default the one of the household loaded last (household.js region()).
+export function regionHubs(r = region()) {
+  const out = [], seen = new Set();
+  for (const x of (r && Array.isArray(r.hubs) ? r.hubs : [])) {
+    if (!x || typeof x.name !== 'string' || !x.name.trim() || seen.has(x.name)) continue;
+    seen.add(x.name);
+    out.push({ name: x.name, weight: isNum(x.weight) && x.weight > 0 ? x.weight : 0, short: typeof x.short === 'string' && x.short.trim() ? x.short : x.name });
+  }
+  return out;
+}
+// The hub the seed's computed journeys stand for: the region hub of highest default weight (the first one in the
+// preset's order on a tie), or null when no hub has a positive weight (or the region has none).
+export function doorHub(hubs = regionHubs()) {
+  let best = null;
+  for (const x of hubs) if (x.weight > 0 && (!best || x.weight > best.weight)) best = x;
+  return best ? best.name : null;
+}
+// The short label of a hub ("short" of the region, else its name).
+export function hubShort(name, hubs = regionHubs()) { const x = hubs.find(y => y.name === name); return x ? x.short : name; }
+// The weight inputs of the settings panel: one per region hub, in the preset's order. [] without region hubs.
+export const hubWeightInputs = (hubs = regionHubs()) => hubs.map(x => ({ hub: x.name, label: `Poids ${/^[aeiouyhéèêàâîôûœ]/i.test(x.short) ? "d'" : 'de '}${x.short}` }));
+// Whether a formula scores the seed's destination with the older station model: some hub weighs, and not the door
+// hub alone. The door hub is the one of the effective formula (`_doorHub`, scoring.js effective), else the region's.
+export function usesHubModel(s) {
+  const ws = Object.entries((s && s.paris && s.paris.hubs) || {}).filter(e => e[1] > 0);
+  if (!ws.length) return false;
+  const door = s && '_doorHub' in s ? s._doorHub : doorHub();
+  return !(ws.length === 1 && door != null && ws[0][0] === door);
+}
+
 // The journey numbers of the seed's destination `paris` for a listing with these settings, or null: no computed journey,
-// or another hub weighs in the settings (the older station model then applies).
+// or the formula weighs other hubs (usesHubModel: the older station model then applies).
 export function doorOf(l, s) {
   const d = l && l.paris && l.paris.door; if (!d) return null;
-  const ws = Object.entries((s.paris && s.paris.hubs) || {}).filter(e => e[1] > 0);
-  if (ws.length !== 1 || ws[0][0] !== DOOR_HUB) return null;
-  return doorFrom(d, s.paris);
+  if (usesHubModel(s)) return null;
+  return doorFrom(d, s && s.paris);
 }
-// The journey numbers of a door object (`door` of §6.3) with the settings `p` of its destination (period, wait).
+// The journey numbers of a door object (`door` of §6.2) with the settings `p` of its destination (period, wait).
 export function doorFrom(d, p) {
   if (!d || typeof d !== 'object') return null;
   p = p || {};
@@ -52,11 +84,11 @@ export const linesOfVia = via => viaParts(via).filter(p => p.line).map(p => p.li
 // The option object of the scoring for a journey: what the cards, the comparison and the map read. The keys of the
 // older station option are filled as far as they mean something (line, station, access, a change or not); the
 // whole journey is in `door.via`.
-// `hub`: the destination's label (the seed's hub when none is given).
+// `hub`: the destination's label (the region's door hub when none is given, else null).
 export function doorOption(d, mode, hub) {
   const parts = viaParts(d.via), rides = parts.filter(p => p.line || p.bus), rail = parts.filter(p => p.line);
   const m = mode === 'walk' ? d.min : d.bike, acc = /^(\d+) min/.exec((parts[0] || {}).text || '');
-  const base = { hub: hub || DOOR_HUB, door: d, access_mode: mode, min: { lo: m, mid: m, hi: m } };
+  const base = { hub: hub || doorHub(), door: d, access_mode: mode, min: { lo: m, mid: m, hi: m } };
   if (mode !== 'walk') return { ...base, line: null, legs: [] };
   return { ...base, line: rail.length ? rail[0].line : null, station: rail.length ? rail[0].text || null : null, access: acc ? Number(acc[1]) : null,
     transfer: rides.length > 1 ? { line: rail.length > 1 ? rail[rail.length - 1].line : null, via: null } : null, legs: rail.map(p => ({ line: p.line, mode: 'rail' })) };

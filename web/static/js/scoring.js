@@ -2,19 +2,19 @@
 // No DOM, no network, no dates: score(listing, settings) -> {score, cut, cuts, flags, lines, capHint}.
 // Fields the backend does not give yet (energy cost, outdoor) are null: every reader here falls back on what is known
 // and never treats an unknown as a "no".
-// No taste of any household lives here (docs/ARCHITECTURE-K.md §12.1 C): the scored lines are facts (cost, surface,
+// No taste of any household lives here: the scored lines are facts (cost, surface,
 // journeys, parking, outdoor, neighbourhood) read through curves each member sets. A household's own criteria come
 // from custom.js. The defaults below are neutral round numbers; defaultsFor() derives them from the household's budget.
 // A listing has the dashboard shape produced by dash/adapter.py.
 // The household (GET api/household: destinations, thresholds, criteria registry) shapes the formula through
-// effective(settings, household): one criterion per destination (docs/ARCHITECTURE.md §6.4), the criteria the household
-// turned off removed and the others renormalised (§7). The stored formula is never modified.
+// effective(settings, household): one criterion per destination (docs/ARCHITECTURE.md §6.1), the criteria the household
+// turned off removed and the others renormalised (§9.1). The stored formula is never modified.
 
-import { doorOf, doorFrom, doorOption } from './journey.js';
-// Lot H hooks (docs/ARCHITECTURE-H.md §11.4): custom criteria (custom.js, H1) and rent or buy (deal.js, H2).
+import { doorOf, doorFrom, doorOption, regionHubs, doorHub, hubShort } from './journey.js';
+// Hooks: custom criteria (custom.js, §9.3) and rent or buy (deal.js, §10).
 // Neutral while the household has no custom criterion and rents: the notes stay those of before, exactly.
 import * as custom from './custom.js';
-import * as deal from './deal.js';                   // used by H2: cost, cuts and words by kind
+import * as deal from './deal.js';                   // buy: cost, cuts and words by kind
 // Neutral fallback of a formula without household: plain round numbers, no household's figures. With a household,
 // defaultsFor() replaces the rent, surface and rooms cuts and the cost and surface notes by what its budget says, and
 // the weights by those of its criteria registry (api/household).
@@ -34,12 +34,12 @@ export const DEFAULTS = Object.freeze({
     // 'reserved'; `employer_probable`: 'probable' (Foncière Logement's barème, where the condition may not be strict).
     employer: { on: true }, employer_probable: { on: true },
     // Off by default. The Questions page proposes them when an answer is "indispensable"; never switched on alone.
-    // `drive` and `paris` are the cuts of the two destinations of the seed (§6.4: one cut per destination, `cuts[<id>]`).
+    // `drive` and `paris` are the cuts of the two destinations of the seed (§9.2: one cut per destination, `cuts[<id>]`).
     paris: { on: false, max: 45 }, parking: { on: false }, outdoor: { on: false }, supermarket: { on: false, max: 15 },
     ground_floor: { on: false }, top_floor: { on: false }, high_floor: { on: false },
-    // Lot H, buy (docs/ARCHITECTURE-H.md §11.2.1): read for a SALE only (l.deal 'buy'), never for a rental, so a formula
+    // Buy (§10.3): read for a SALE only (l.deal 'buy'), never for a rental, so a formula
     // that rents scores as before. max 0 = no amount yet: in buy, effective() takes thresholds.price_max. sale_kind on
-    // by default: viager, vendu loué, nue-propriété, enchères and ventes de parts are cut (a plain or unknown kind passes).
+    // by default: life annuity (viager), sold with a tenant, bare ownership, auctions and sales of shares are cut (a plain or unknown kind passes).
     price: { on: false, max: 0 }, price_m2: { on: false, max: 0 }, sale_kind: { on: true },
   },
   // Out of 100, the same for every line (neutral). With a household: the weights of its registry (defaultsFor); then
@@ -52,14 +52,15 @@ export const DEFAULTS = Object.freeze({
   // transfer), off-peak by default. 1 up to `full` minutes, 0 at `zero`; unknown = neutral-low.
   // With a computed door-to-door journey (l.paris.door, journey.js), the note is ALWAYS the journey on foot, buses and
   // every public transport allowed: the bike time is shown, never scored. `hubs` and `bike_factor`: the older station
-  // model of the region's hubs (§6.4: a fallback for `paris` only, when the journey is missing).
+  // model of the region's hubs (§6.2: a fallback for `paris` only, when the journey is missing). `hubs` is
+  // { <hub name>: weight }: empty here (no region), filled by defaultsFor() from the region preset (region.hubs).
   // `access` is kept for stored formulas and is always 'walk' (mergeSettings and the server reset 'walk_bike').
   // `bus_penalty`: the minutes of a bus-dependent journey are counted with the backend's penalty (false: plain minutes).
   paris: { full: 25, zero: 60, curve: null, period: 'offpeak', bike_factor: 0.75, unknown: 0.3, access: 'walk', bus_penalty: true,
     // `wait`: which door-to-door time is displayed and scored. 'average' = the mean time of a rider who leaves without
     // looking at a timetable (average wait of every line included); 'planned' = the first leg timed with the timetable.
     wait: 'average',
-    hubs: { 'Châtelet-les-Halles': 1, 'La Défense': 0, 'Charles de Gaulle-Étoile': 0, 'Auber/Saint-Lazare': 0, 'Gare du Nord': 0 } },
+    hubs: {} },
   // Coût total = rent + charges + estimated energy, per month. Linear between the two amounts: inside that range
   // one euro is always worth the same share of the note, which makes this criterion the currency of the Questions page.
   // Fallback 1000 to 2000 €; with a budget: COST_FULL and COST_ZERO times its rent_max (defaultsFor).
@@ -93,7 +94,7 @@ export const GROUPS = [['Trajets', ['drive', 'paris']], ['Logement', ['surface',
 const BASE_KEYS = ['cost', 'surface', 'parking', 'outdoor', 'capped', 'safety', 'supermarket', 'pharmacy'];
 const LABEL = Object.fromEntries(CRITERIA);
 
-// ---- destinations (§6.4) ------------------------------------------------------
+// ---- destinations (§6.1) ------------------------------------------------------
 // Curve parameters of a new destination, by mode. `drive` and `paris` of DEFAULTS are those of the seed.
 export function destDefaults(mode) {
   if (mode === 'transit') return { full: 25, zero: 60, curve: null, period: 'offpeak', wait: 'average', bus_penalty: true, unknown: 0.3 };
@@ -132,8 +133,8 @@ export function groupsOf(s) {
   return [['Trajets', trips], ...GROUPS.slice(1).map(([g, ks]) => [g, ks.filter(k => keys.has(k))])].filter(g => g[1].length);
 }
 
-// ---- household → formula (§5.3, §6.4, §7) ----------------------------------------
-// The notes of the cost and of the surface, derived from the budget (docs/ARCHITECTURE-K.md, open question 5):
+// ---- household → formula (§5.3, §6.1, §9.3) --------------------------------------
+// The notes of the cost and of the surface, derived from the budget (§9.3):
 // cost: 100 % at COST_FULL x rent_max (half of the budget, as the buy scale of deal.costScale), 0 at COST_ZERO x
 // rent_max (a tenth above the budget: the rent cut leaves a margin for the charges and the energy). Rounded to 10 €.
 // surface: 0 at surface_min (the smallest surface the household accepts), 100 % at SURFACE_FULL x surface_min (a
@@ -148,6 +149,8 @@ export const DEST_WEIGHT = 20;
 export function defaultsFor(hh) {
   const d = clone(DEFAULTS);
   if (!hh || typeof hh !== 'object') return d;
+  // the hubs of the region preset and their default weights (§6.2); none: the formula stays without hub
+  d.paris.hubs = Object.fromEntries(regionHubs(hh.region).map(x => [x.name, x.weight]));
   const t = (hh.thresholds && typeof hh.thresholds === 'object') ? hh.thresholds : {};
   const cut = (key, field, v) => { if (v === undefined) return; d.cuts[key] = v == null ? { ...d.cuts[key], on: false } : { ...d.cuts[key], on: true, [field]: v }; };
   cut('rent', 'max', t.rent_max); cut('surface', 'min', t.surface_min); cut('rooms', 'min', t.rooms_min); cut('ppm', 'min', t.ppm_min);
@@ -182,7 +185,7 @@ export function defaultsFor(hh) {
 // The formula really applied for this household: the stored one merged over defaultsFor(household), then each
 // criterion off (not enabled, or unavailable) taken out: its weight (the others renormalise), its cuts, its share in
 // its parent. `saved` is never modified, so turning a criterion back on gives the formula as it was.
-// Added keys (`_dests`, `_lines`, `_off`) belong to the effective formula only: never store it, store `saved`.
+// Added keys (`_dests`, `_lines`, `_off`, `_doorHub`) belong to the effective formula only: never store it, store `saved`.
 export function effective(saved, hh) {
   if (!hh || typeof hh !== 'object') return mergeSettings(saved);
   const s = mergeSettings(saved, defaultsFor(hh));
@@ -201,13 +204,14 @@ export function effective(saved, hh) {
   const destOff = new Set(crit.filter(c => c && c.kind === 'destination' && c.enabled === false).map(c => c.id));
   s._dests = dests.filter(d => !destOff.has(d.id));
   s._off = off;
+  s._doorHub = doorHub(regionHubs(hh.region));          // the hub the seed's computed journeys stand for (journey.js)
   const label = s._kind === 'buy' ? k => (k === 'cost' ? deal.WORDS.buy.cost : LABEL[k]) : k => LABEL[k];
   s._lines = [...s._dests.filter(d => d.role === 'score').map(d => [d.id, destLineLabel(d)]),
     ...BASE_KEYS.filter(k => !offWeights.has(k)).map(k => [k, label(k)])];
   custom.applyEffective(s, hh, off);
   return s;
 }
-// Buy (§11.2.1, §11.2.3), in the effective formula only: the rental criteria and cuts are inoperative (the stored
+// Buy (§10.2, §10.3), in the effective formula only: the rental criteria and cuts are inoperative (the stored
 // formula keeps its rent keys as they are), the price cut defaults to thresholds.price_max, and the cost criterion
 // reads `cost_buy` {full, zero, curve}: stored ones when set (a pair with zero > full, or a curve), else 0 at the monthly
 // cost of a flat bought at price_max and 100 % at half of it (deal.costScale; both null without rate or price_max).
@@ -260,11 +264,11 @@ export function mergeSettings(saved, base = DEFAULTS) {
     }
   };
   walk(out, saved);
-  // keys of a destination the base does not know (archived): kept as they are, never scored (§6.4)
+  // keys of a destination the base does not know (archived): kept as they are, never scored (§6.1)
   if (saved && typeof saved === 'object') {
     const keep = (dst, src) => { for (const k of Object.keys(src || {})) if ((k.startsWith('d_') || custom.keepKey(k)) && !(k in dst) && src[k] != null) dst[k] = clone(src[k]); };
     keep(out, saved);
-    // buy (lot H): the scale of the monthly cost, not in DEFAULTS (a formula that rents never gets it); read in buy only
+    // buy: the scale of the monthly cost, not in DEFAULTS (a formula that rents never gets it); read in buy only
     if (saved.cost_buy && typeof saved.cost_buy === 'object' && !('cost_buy' in out)) out.cost_buy = clone(saved.cost_buy);
     for (const part of ['weights', 'cuts', 'likes']) if (out[part] && saved[part] && typeof saved[part] === 'object') keep(out[part], saved[part]);
   }
@@ -342,7 +346,7 @@ export function rentCCOf(l) {
 // The rent the cuts and the cost fall back on: with charges when known or estimated, else the bare rent as before.
 const rentOf = l => (l.rent_basis !== 'hc' && isNum(l.rent) ? l.rent : rentCCOf(l).value ?? (isNum(l.rent) ? l.rent : null));
 // With the effective formula `s` of a household whose criterion energy_cost is off: cost = rent + charges.
-// A SALE (lot H, l.deal 'buy'): deal.buyCost with the household's finance ({total, price, loan, …, complete, missing}),
+// A SALE (l.deal 'buy'): deal.buyCost with the household's finance ({total, price, loan, …, complete, missing}),
 // plus kind 'buy', rent null; total null while the rate is not entered.
 export function costOf(l, s) {
   if (deal.isSale(l)) return { ...deal.buyCost(l, s && s._finance, s), kind: 'buy', basis: 'sale', rent: null };
@@ -395,7 +399,7 @@ export function hardCuts(l, s) {
   const es = employerCut(l, s);
   if (es) cuts.push(es);
   if (c.ppm.on && isNum(rent) && isNum(l.surface) && l.surface > 0 && rent / l.surface < c.ppm.min) cuts.push(`${(rent / l.surface).toFixed(1).replace('.', ',')} €/m² < ${c.ppm.min} €/m² (chambre en colocation ?)`);
-  // one cut per destination of role score or cut (§6.4); a value not computed yet or being recomputed never cuts
+  // one cut per destination of role score or cut (§9.2); a value not computed yet or being recomputed never cuts
   for (const d of destsOf(s)) {
     const dc = c[d.id];
     if (d.role === 'info' || !dc || !dc.on) continue;
@@ -404,7 +408,7 @@ export function hardCuts(l, s) {
     if (d.mode === 'transit') {
       let m;
       if (d.id === 'paris' && v.legacy) {                // the seed's transit destination: journey, else the hubs model
-        if (!l.paris.complete) continue;
+        if (!l.paris.complete || noTransitData(l, s)) continue;
         m = parisOptions(l, s).map(o => o.minutes);
       } else {
         const dd = v.door ? doorFrom(v.door, s[d.id] || destDefaults('transit')) : null;
@@ -432,7 +436,7 @@ export function hardCuts(l, s) {
   return { cuts, flags };
 }
 
-// The cuts of a SALE (lot H §11.2.1): price, price per m², kind of sale. "prix 360 000 € > 350 000 €".
+// The cuts of a SALE (§10.3): price, price per m², kind of sale. "prix 360 000 € > 350 000 €".
 function saleCuts(l, c, cuts) {
   const p = c.price, pm = c.price_m2, sk = c.sale_kind, m2 = deal.priceM2Of(l);
   if (p && p.on && isNum(p.max) && p.max > 0 && isNum(l.price) && l.price > p.max) cuts.push(`prix ${deal.euros(l.price)} > ${deal.euros(p.max)}`);
@@ -444,7 +448,6 @@ function saleCuts(l, c, cuts) {
 // ---- sub-scores ------------------------------------------------------------
 const fmtMin = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
 
-export const HUB_SHORT = { 'Châtelet-les-Halles': 'Châtelet', 'La Défense': 'La Défense', 'Charles de Gaulle-Étoile': 'Étoile', 'Auber/Saint-Lazare': 'Saint-Lazare', 'Gare du Nord': 'Gare du Nord' };
 // Minutes of one hub option for the chosen period (offpeak | peak | average) and end of the range.
 function hubMinutes(modeData, period, rangeMode) {
   if (!modeData) return null;
@@ -452,12 +455,12 @@ function hubMinutes(modeData, period, rangeMode) {
   if (period === 'average') { const a = one(modeData.offpeak), b = one(modeData.peak); return isNum(a) && isNum(b) ? (a + b) / 2 : null; }
   return one(modeData[period] || null);
 }
-// Door-to-Paris minutes of a listing for an access mode: the average over the destinations, weighted as set.
+// Door-to-hubs minutes of a listing for an access mode: the average over the region's hubs, weighted as set.
 // null when a weighted destination cannot be reached that way.
 export function parisMinutes(l, s, mode) {
   const hubs = l.paris && l.paris.hubs; if (!hubs) return null;
   let sum = 0, wsum = 0;
-  for (const [hub, w] of Object.entries(s.paris.hubs)) {
+  for (const [hub, w] of Object.entries(s.paris.hubs || {})) {
     if (!(w > 0)) continue;
     const m = hubMinutes(hubs[hub] && hubs[hub][mode], s.paris.period, s.range);
     if (!isNum(m)) return null;
@@ -465,10 +468,13 @@ export function parisMinutes(l, s, mode) {
   }
   return wsum > 0 ? sum / wsum : null;
 }
+// The seed's destination has no computed journey and the formula weighs no hub (a region without hubs): unknown,
+// never "no station in reach".
+const noTransitData = (l, s) => !doorOf(l, s) && !Object.values(s.paris.hubs || {}).some(w => w > 0);
 // The option to show: the one of the destination with the largest weight, for a mode.
 export function parisOption(l, s, mode) {
   const hubs = l.paris && l.paris.hubs; if (!hubs) return null;
-  const hub = Object.entries(s.paris.hubs).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]).map(e => e[0])[0];
+  const hub = Object.entries(s.paris.hubs || {}).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]).map(e => e[0])[0];
   const md = hub && hubs[hub] && hubs[hub][mode]; if (!md) return null;
   const opt = md[s.paris.period === 'peak' ? 'peak' : 'offpeak'];
   return opt ? { hub, ...opt } : null;
@@ -489,7 +495,7 @@ export function parisOptions(l, s) {
   return out;
 }
 
-// The value of a destination for a listing (§6.3): l.dest[id], else for the main destination of its mode the aliases
+// The value of a destination for a listing (§6.2): l.dest[id], else for the main destination of its mode the aliases
 // l.drive and l.paris. {missing: true}: not computed yet; {stale: true}: being recomputed; null: nothing known.
 // `legacy`: the seed's transit destination `paris`, read from l.paris (door-to-door journey, else the hubs model).
 export function destValue(l, d) {
@@ -497,7 +503,7 @@ export function destValue(l, d) {
   const all = l.dest;
   if (all && typeof all === 'object' && Object.prototype.hasOwnProperty.call(all, d.id)) {
     const v = all[d.id];
-    // §6.4: the hubs model stays the fallback of `paris` while its door-to-door journey is absent (not computed yet)
+    // §6.2: the hubs model stays the fallback of `paris` while its door-to-door journey is absent (not computed yet)
     if (v == null || typeof v !== 'object') return d.id === 'paris' && d.mode === 'transit' && l.paris ? { legacy: true, door: l.paris.door || null, complete: !!l.paris.complete } : { missing: true };
     if (v.stale) return { stale: true };
     return d.id === 'paris' && d.mode === 'transit' && l.paris ? { ...v, legacy: true } : v;
@@ -519,10 +525,11 @@ function destSub(l, s, d) {
     if (v && v.legacy) {
       // the seed's transit destination: the journey; else the station model of the region's hubs
       if (!l.paris.complete && !doorOf(l, s)) return { sub: s.paris.unknown, raw: 'inconnu (hors des gares recensées)', unknown: true, options: [] };
+      if (noTransitData(l, s)) return { sub: s.paris.unknown, raw: 'inconnu', unknown: true, options: [] };
       const opts = parisOptions(l, s);
       if (!opts.length) return { sub: 0, raw: 'aucune gare à portée', options: [] };
       const best = opts.reduce((a, b) => (b.sub > a.sub ? b : a));
-      const names = d.label || Object.entries(s.paris.hubs).filter(e => e[1] > 0).map(e => HUB_SHORT[e[0]] || e[0]).join(', ');
+      const names = d.label || Object.entries(s.paris.hubs || {}).filter(e => e[1] > 0).map(e => hubShort(e[0])).join(', ') || 'Destination';
       return { sub: best.sub, raw: `${names} en ${best.label}`, options: opts, best };
     }
     const dd = v && v.door ? doorFrom(v.door, p) : null;
@@ -540,7 +547,7 @@ function destSub(l, s, d) {
 
 export function subScores(l, s) {
   const r = {};
-  // Destinations (one criterion each, §6.4)
+  // Destinations (one criterion each, §6.1)
   for (const d of destsOf(s)) if (d.role === 'score') r[d.id] = destSub(l, s, d);
   // Coût total: rent + charges + estimated energy; the rent alone while the energy is unknown
   const co = costOf(l, s);
@@ -599,7 +606,7 @@ export function subScores(l, s) {
   return r;
 }
 
-// "Coût par mois estimé" of a sale (§11.2.3). Rate entered: the monthly cost on the scale `cost_buy` of the effective
+// "Coût par mois estimé" of a sale (§10.2). Rate entered: the monthly cost on the scale `cost_buy` of the effective
 // formula (unknown when there is none: price_max not entered). No rate: the PRICE, 1 at half of price_max, 0 at price_max
 // (thresholds, else the price cut of the formula), said so in the text. Neither: unknown, with the reason.
 function saleCost(l, s, co) {
@@ -633,7 +640,7 @@ export function score(l, settings) {
   });
   // likes and dislikes: points on top of (or off) the weighted note, kept within 0..100
   const ft = featuresOf(l), likes = LIKES.map(([key, label]) => ({ key, label, points: ft[key] === true && s.likes ? +s.likes[key] || 0 : 0 })).filter(x => x.points);
-  likes.push(...custom.likes(l, s));                  // household criteria of mode "like" (docs/ARCHITECTURE-K.md §12.2.7)
+  likes.push(...custom.likes(l, s));                  // household criteria of mode "like" (§9.2)
   const withLikes = clamp(total + likes.reduce((a, x) => a + x.points, 0), 0, 100);
   return { score: withLikes, base: total, likes, cut: cuts.length > 0, cuts, flags, lines, capHint: capHint(l, s), subs, unrated: custom.unrated(l, s) };
 }

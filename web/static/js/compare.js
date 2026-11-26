@@ -8,6 +8,7 @@ import { isNum, fmt0, fmt1, euro, pct, range, parseDate, ago, dayFmt, dateFmt, s
 import { DEFAULTS, criteriaOf, destsOf, costOf, rentCCOf, surfaceOf, outdoorOf, parisOption, bandWords } from './scoring.js';
 import { incompleteFlat, approxPosition } from './filters.js';
 import { destFact, destTitle, modeWords } from './dests.js';
+import { hubShort } from './journey.js';
 import * as deal from './deal.js';
 import * as custom from './custom.js';
 
@@ -70,15 +71,15 @@ const PARKING = { yes: ['oui', 3], optional: ['en option ou en supplément', 2],
 const DPE = 'ABCDEFG';
 const PUB_STATUS = { active: 'en ligne', missing: 'introuvable au dernier passage', removed: 'retirée' };
 // The main transit destination in words: its label in the household; for the seed's destination without one, the
-// one hub the settings weigh, else "Paris".
+// short name of the one region hub the settings weigh, else "la destination".
 export function destName(settings) {
   const t = destsOf(settings).find(d => d.mode === 'transit' && d.primary);
   if (t && t.label) return t.label;
   const ws = Object.entries((settings.paris && settings.paris.hubs) || {}).filter(e => e[1] > 0);
-  return ws.length === 1 ? ws[0][0] : 'Paris';
+  return ws.length === 1 ? hubShort(ws[0][0]) : 'la destination';
 }
 const WORD = { walk: 'à pied', bike: 'à vélo' };
-// "11 min à pied, RER A Gare Ouest, puis Métro 14 à Saint-Lazare": the best door-to-door route, in words.
+// "11 min à pied, RER A Gare Ouest, puis Métro 14 à Exemple-Nord": the best door-to-door route, in words.
 export function routeText(o, mode) {
   if (!o || !o.line) return null;
   return `${isNum(o.access) ? `${Math.round(o.access)} min ` : ''}${WORD[o.access_mode] || WORD[mode] || ''}, ${o.line} ${o.station || 'gare ?'}`
@@ -112,7 +113,7 @@ function destRow(d) {
   const label = d.mode === 'transit' ? `${title}, porte à porte` : d.mode === 'drive' ? `${title}${mode}, en heure de pointe` : `${title}${mode}`;
   return R(d.id, 'trajets', label + (d.role === 'info' ? ' (pour information)' : ''), 'low', (f, env) => {
     const x = destFact(f.l, d, env.settings);
-    // said as such, never "non précisé": the time will come (null) or is being recomputed (stale, §6.3)
+    // said as such, never "non précisé": the time will come (null) or is being recomputed (stale, docs/ARCHITECTURE.md §6.2)
     if (x.state === 'missing') return { ...unk('le serveur calcule les trajets des nouvelles destinations'), t: 'pas encore calculé' };
     if (x.state === 'stale') return { ...unk(x.note), t: 'recalcul en cours' };
     if (x.legacy) return legacyParis(f, env, d);
@@ -126,6 +127,7 @@ function destRow(d) {
 function legacyParis(f, env, d) {
   const p = f.r.subs[d.id];
   if (!f.l.paris || !f.l.paris.complete || !p) return unk('hors des gares recensées');
+  if (p.unknown) return unk(null);                        // no journey computed and no hub of the region weighed
   if (!p.best) return cell('aucune gare à portée', null, { note: 'ni à pied, ni à vélo' });
   const m = Math.round(p.best.minutes);
   return cell(`${approxPosition(f.l) ? 'environ ' : ''}${m} min`, m, { strong: true, route: p.best.option && p.best.option.line ? { ...p.best.option, mode: p.best.mode } : null,
@@ -246,9 +248,11 @@ export const ROWS = [
   }, { full: true }),
   // ---- Annonce
   R('pubs', 'annonce', 'Sources et prix', null, f => {
-    const ms = f.g.members, base = ms[0];
-    const lines = ms.map(m => { const gap = m !== base && isNum(m.rent) && isNum(base.rent) ? Math.round(m.rent - base.rent) : null;
-      return { text: `${sourceName(m.source)} : ${isNum(m.rent) ? euro(m.rent) : 'loyer ?'}${[ms.length > 1 && m === base ? 'prix affiché' : null, gap === null ? null : gap === 0 ? 'même prix' : `${gap > 0 ? '+' : '−'}${fmt0(Math.abs(gap))} €`,
+    const ms = f.g.members, base = ms[0], sale = deal.isSale(base);
+    // a sale: its price and the gap between prices (deal.pubDiff), never a rent
+    const amount = m => (sale ? (isNum(m.price) ? euro(m.price) : 'prix ?') : isNum(m.rent) ? euro(m.rent) : 'loyer ?');
+    const lines = ms.map(m => { const gap = m === base ? null : sale ? deal.pubDiff(m, base).gap : isNum(m.rent) && isNum(base.rent) ? Math.round(m.rent - base.rent) : null;
+      return { text: `${sourceName(m.source)} : ${amount(m)}${[ms.length > 1 && m === base ? 'prix affiché' : null, gap === null ? null : gap === 0 ? 'même prix' : `${gap > 0 ? '+' : '−'}${fmt0(Math.abs(gap))} €`,
         m.status !== 'active' ? PUB_STATUS[m.status] || null : null].filter(Boolean).map(x => `, ${x}`).join('')}`, url: m.url && /^https?:\/\//.test(m.url) ? m.url : null, source: sourceName(m.source) }; });
     return cell(ms.length > 1 ? `${ms.length} publications` : sourceName(base.source), null, { links: lines, eq: lines.map(x => x.text).join('|') });
   }),
@@ -323,11 +327,13 @@ export function rowEqual(cells) {
 // env.household (optional): a household that buys gets the cost rows of deal.compareRows in place of the rent ones;
 // its custom criteria (custom.compareRows) get one row each at the end of their group. A household that rents without
 // custom criterion: the rows above, unchanged.
-const RENT_ONLY = new Set(['cost', 'rent_cc', 'rent_hc', 'charges', 'energy', 'ppm', 'capped']);
+const RENT_ONLY = new Set(['cost', 'rent_cc', 'rent_hc', 'charges', 'energy', 'ppm', 'capped', 'furnished']);      // furnished: a rent criterion
 const groupId = label => { const k = String(label || '').toLowerCase(); const g = GROUPS.find(([id, lab]) => id === k || lab.toLowerCase() === k); return g ? g[0] : 'logement'; };
 const dealRow = d => R(d.id, d.group || 'cout', d.label, d.dir, (f, env) => {
   const v = d.get(f.l, env.settings, env.household || null) || {};
-  if (v.value == null) return d.dir ? unk(v.text || v.note || null) : cell(v.text || UNKNOWN, null);
+  // a bare "inconnu(e)" says nothing more than the grey « non précisé » of the cell: only a reason is kept as its note
+  const why = [v.text, v.note].find(t => t && !/^inconnue?s?$/.test(t)) || null;
+  if (v.value == null) return d.dir ? unk(why) : cell(v.text || UNKNOWN, null);
   return cell(v.text, Math.round(v.value), { note: v.note || null, strong: d.id === 'cost' });
 });
 // A household criterion's cell (custom.compareRows value(l, s) -> {text, note, evidence, unknown, missing}), under the

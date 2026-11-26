@@ -17,6 +17,17 @@ function mulberry32(a) {
 }
 
 export const HUBS = ['Châtelet-les-Halles', 'La Défense', 'Charles de Gaulle-Étoile', 'Auber/Saint-Lazare', 'Gare du Nord'];
+// The hubs of the region preset these notes were made with (regions/idf/region.toml, `[hubs."…"]` tables, in their
+// order), as GET api/household serves them in `region.hubs`: the page has no hub of its own any more, so a test of the
+// station model gives it these, through the household (defaultsFor, effective) or household.js setHousehold.
+export const IDF_HUBS = [
+  { name: 'La Défense', weight: 0, short: 'La Défense' },
+  { name: 'Charles de Gaulle-Étoile', weight: 0, short: 'Étoile' },
+  { name: 'Auber/Saint-Lazare', weight: 0, short: 'Saint-Lazare' },
+  { name: 'Châtelet-les-Halles', weight: 1, short: 'Châtelet' },
+  { name: 'Gare du Nord', weight: 0, short: 'Gare du Nord' },
+];
+export const IDF_REGION = { id: 'idf', hubs: IDF_HUBS };
 
 export function listings(n = 100, seed = 20261125) {
   const r = mulberry32(seed);
@@ -134,10 +145,12 @@ export function formulas() {
 // The household the snapshot scoring-v6.json is computed with (scoring_snapshot.mjs) and read back with (scoring.test.js):
 // frozen here, fictional, so that a change of the criteria registry (app/appart/data/criteria.json) or of the seed does
 // not move it. Two destinations (one by car, one by transit), a budget, the base criteria and the optional ones of the
-// `fr` pack; one criterion off (parking) to keep a renormalised formula in the snapshot.
+// `fr` pack; one criterion off (parking) to keep a renormalised formula in the snapshot. Its region has the hubs of the
+// idf preset (IDF_REGION), which the notes of the station model were computed with.
 export function household() {
   const crit = (id, weight_key, weight, cuts = [], over = {}) => ({ id, group: 'Logement', kind: 'base', weight_key, weight, cuts, enabled: true, available: true, ...over });
   return {
+    region: IDF_REGION,
     destinations: [
       { id: 'drive', label: 'Travail-Exemple', lat: 48.9, lon: 2.1, mode: 'drive', members: ['p1'], max_minutes: 45, role: 'score', position: 0 },
       { id: 'paris', label: 'Gare-Exemple', lat: 48.8, lon: 2.3, mode: 'transit', members: [], max_minutes: null, role: 'score', position: 1 },

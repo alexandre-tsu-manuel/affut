@@ -1,9 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { effective, defaultsFor, destDefaults, criteriaOf, groupsOf, isOff, DEFAULTS, CRITERIA, clone, mergeSettings, falling, rising, driveCurve, pick, capHint, hardCuts, subScores, score, rank, parisMinutes, GROUPS, bandWords, costOf, surfaceOf, outdoorOf, roomOnlyFlag, clamp, featuresOf, LIKES, COST_FULL, COST_ZERO, SURFACE_FULL, DEST_WEIGHT } from '../static/js/scoring.js';
+import { effective, defaultsFor, destDefaults, criteriaOf, groupsOf, isOff, DEFAULTS as NEUTRAL, CRITERIA, clone, mergeSettings, falling, rising, driveCurve, pick, capHint, hardCuts, subScores, score, rank, parisMinutes, GROUPS, bandWords, costOf, surfaceOf, outdoorOf, roomOnlyFlag, clamp, featuresOf, LIKES, COST_FULL, COST_ZERO, SURFACE_FULL, DEST_WEIGHT } from '../static/js/scoring.js';
 import { kaplanMeier, survivalAt } from '../static/js/survival.js';
-import { listings as corpus, formulas as corpusFormulas, household as corpusHousehold } from './scoring_corpus.mjs';
+import { listings as corpus, formulas as corpusFormulas, household as corpusHousehold, IDF_HUBS, IDF_REGION } from './scoring_corpus.mjs';
+import { setHousehold } from '../static/js/household.js';
+import { regionHubs, doorHub } from '../static/js/journey.js';
+
+// An installation whose region preset provides the idf hubs (scoring_corpus.mjs IDF_REGION): the notes of the station
+// model below are those of such an installation. DEFAULTS here = the neutral defaults with the hubs of that region;
+// the household loaded in the page (household.js) has the same region, for the door hub and the short hub names.
+setHousehold({ region: IDF_REGION });
+const DEFAULTS = Object.freeze(defaultsFor({ region: IDF_REGION }));
 import * as await_km from '../static/js/survival.js';
 import { gloss, checkGloss, GLOSSARY, setGlossary, BASE_GLOSSARY } from '../static/js/gloss.js';
 
@@ -26,7 +34,7 @@ const S = () => clone(DEFAULTS);
 // A formula with a budget of its own (cost 1100 to 2200 €, surface 62 to 80 m², rent, surface and rooms cuts on): the
 // numbers of the tests below, set explicitly instead of read from the neutral defaults.
 const T = () => mergeSettings({ cost: { full: 1100, zero: 2200 }, surface: { zero: 62, full: 80 },
-  cuts: { rent: { on: true, max: 2000 }, surface: { on: true, min: 65 }, rooms: { on: true, min: 3 } } });
+  cuts: { rent: { on: true, max: 2000 }, surface: { on: true, min: 65 }, rooms: { on: true, min: 3 } } }, DEFAULTS);
 const T0 = T();
 const AREA = { safety: { violence: { ratio: 0.3 }, property: { ratio: 0.4 } }, supermarket: { walk_min: 4, kind: 'supermarket' }, superette: null, pharmacy: { walk_min: 5 } };
 const sub = (l, key, s = T0) => subScores(l, s)[key].sub;
@@ -64,7 +72,8 @@ test('transports (graine, modèle des pôles): door-to-hub minutes off-peak, 1 a
   const at = m => sub(listing({ paris: paris(m, null) }), 'paris');
   assert.equal(at(20), 1); assert.equal(at(25), 1); near(at(42.5), 0.5); assert.equal(at(60), 0); assert.equal(at(75), 0);
   assert.equal(DEFAULTS.paris.full, 25); assert.equal(DEFAULTS.paris.zero, 60); assert.equal(DEFAULTS.paris.period, 'offpeak'); assert.equal(DEFAULTS.paris.bike_factor, 0.75);
-  assert.deepEqual(Object.entries(DEFAULTS.paris.hubs).filter(e => e[1] > 0), [['Châtelet-les-Halles', 1]]);
+  assert.deepEqual(Object.entries(DEFAULTS.paris.hubs).filter(e => e[1] > 0), [['Châtelet-les-Halles', 1]]);      // the region's weights
+  assert.deepEqual(NEUTRAL.paris.hubs, {});                                                                     // none of its own
 });
 test('transports (graine, modèle des pôles): the bike option counts x 0.75, the better of walk and bike wins', () => {
   near(sub(listing({ paris: paris(null, 25) }), 'paris'), 0.75);                       // bike only
@@ -286,7 +295,7 @@ test('saved settings are merged over the defaults; the weights of an older formu
   const m = mergeSettings({ weights: { drive: 33, unknown_key: 9 }, cuts: { drive: { max: 40 } }, range: 'central', cost: { full: 'x' } });
   assert.equal(m.weights.drive, 33); assert.equal(m.weights.surface, 10); assert.equal(m.cuts.drive.max, 40); assert.equal(m.cuts.drive.on, true);
   assert.equal(m.range, 'central'); assert.equal(m.cost.full, 1000); assert.equal(m.weights.unknown_key, undefined);
-  assert.deepEqual(mergeSettings(null), clone(DEFAULTS));
+  assert.deepEqual(mergeSettings(null), clone(NEUTRAL)); assert.deepEqual(mergeSettings(null, DEFAULTS), clone(DEFAULTS));
   // what the live database held in version 2, with Loyer / Chambres / Cave
   const old = mergeSettings({ version: 2, weights: { drive: 20, paris: 20, rent: 20, surface: 8, bedrooms: 5, parking: 8, cellar: 2, summer: 10, capped: 2 }, cuts: { rent: { on: true, max: 1900 } }, rent: { full: 1000, zero: 2000 } });
   assert.deepEqual(old.weights, DEFAULTS.weights); assert.equal(old.cuts.rent.max, 1900); assert.equal(old.version, DEFAULTS.version); assert.equal(old.cuts.parking.on, false);
@@ -403,7 +412,7 @@ function seedHousehold({ off = [], dests = [DRIVE_D, TRANSIT_D], thresholds = {}
 
 test('continuity: the lines the removal kept give exactly the notes of v5, read with the v5 parameters (scoring-v5-core.json)', () => {
   const core = JSON.parse(readFileSync(new URL('./data/scoring-v5-core.json', import.meta.url), 'utf8'));
-  const ls = new Map(corpus().map(l => [l.id, l])), fs = corpusFormulas(), base = mergeSettings(core.base);
+  const ls = new Map(corpus().map(l => [l.id, l])), fs = corpusFormulas(), base = mergeSettings(core.base, DEFAULTS);
   assert.deepEqual(core.keys, ['drive', 'paris', 'cost', 'surface', 'parking', 'outdoor', 'capped', 'safety', 'supermarket', 'pharmacy']);
   assert.equal(core.results.length, fs.length * ls.size);
   assert.notDeepEqual([base.cost.full, base.surface.zero], [DEFAULTS.cost.full, DEFAULTS.surface.zero]);   // v5's own parameters, not the neutral ones
