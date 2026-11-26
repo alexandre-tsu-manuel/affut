@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import secrets
@@ -189,6 +190,7 @@ MIGRATIONS = (("captures", "seq", "INTEGER NOT NULL DEFAULT 0"), ("captures", "s
               ("capture_gone", "member_id", "TEXT"), ("capture_walk_start", "member_id", "TEXT"))
 
 router = APIRouter()
+log = logging.getLogger("affut.capture")
 _lock = threading.Lock()
 _photo_lock = threading.Lock()              # one index.json is read, changed and rewritten at a time
 _listings_cache: dict = {"at": 0.0, "key": None, "items": [], "direct_groups": {}}
@@ -228,6 +230,16 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
         from . import schema
         schema.migrate(conn, path)                           # capture_members_v1, now that the columns exist
     return conn
+
+
+def startup() -> None:
+    """At server start-up (create_app): the capture tables and their member_id columns are made sure of (additive,
+    created empty when the installation never captured) and capture_members_v1 runs with the other migrations of
+    §2.4, not at the first capture. A failure is logged; the requests then meet it again."""
+    try:
+        connect().close()
+    except Exception:  # noqa: BLE001  the server still starts, as for the bootstrap invitation
+        log.exception("Affût: migration of the capture tables failed at start-up")
 
 
 def _private_dir(path: Path) -> None:

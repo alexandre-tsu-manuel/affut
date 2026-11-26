@@ -529,6 +529,7 @@ def create_app() -> FastAPI:
 
     from . import notes; app.include_router(notes.router)          # free-text answers of the Questions page: api/answer-notes* (dash/notes.py)
     from . import capture; app.include_router(capture.router)      # extension captures: api/capture*, ext/ (dash/capture.py)
+    app.router.on_startup.append(capture.startup)                 # capture tables, then capture_members_v1 (§2.4)
     from . import dups; app.include_router(dups.make_router(lambda: cache.update(data=None)))    # duplicates to review: api/dups/* (dash/dups.py)
     from . import members_api; app.include_router(members_api.router)    # api/me, api/household*, tokens, invitations
     from . import settings_api; app.include_router(settings_api.router)  # household settings, destinations, jobs
