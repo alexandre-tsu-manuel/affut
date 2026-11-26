@@ -17,7 +17,7 @@ const STYLES = { light: 'https://tiles.openfreemap.org/styles/positron', dark: '
 const WALK_ALPHA = 0.1;
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const dark = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
-const FONT = ['Noto Sans Bold'], FONT_R = ['Noto Sans Regular'];
+const FONT = ['Noto Sans Bold'], FONT_R = ['Noto Sans Regular'];   // i18n-ok: font names of the map style
 const fc = features => ({ type: 'FeatureCollection', features });
 // The household's words on the map: its destinations by their label, the lines its region puts forward.
 const regionMap = () => { const r = region(); return (r && r.map) || {}; };
