@@ -162,8 +162,8 @@ CREATE TABLE IF NOT EXISTS enrichments (
 # Columns added to `enrichments` after its creation (additive; see migrate).
 ENRICH_ADDED = [("home_version", "INTEGER"),   # HOME_VERSION of the `home` part of `data`; NULL = no home part
                 ("home_at", "TEXT"),           # when the home part was written
-                ("look_version", "INTEGER"),   # LOOK_VERSION of the floor_type / aesthetic-estimate part; NULL = sheet from before it
-                ("look_at", "TEXT")]           # when that part was written
+                ("look_version", "INTEGER"),   # former `look` part of the sheet (removed in lot K): no longer written
+                ("look_at", "TEXT")]           # nor read; both columns stay (migrations are additive only)
 
 
 DUEL_DDL = """

@@ -14,7 +14,7 @@ from pathlib import Path
 from .config import Config, load_config
 from .db import (BOOL_FIELDS, FIELD_NAMES, SCHEMA_VERSION, connect_readonly, dest_from_door, dest_from_workplace,
                  utcnow)
-from .features import adkind, employer, gallery, look, programme
+from .features import adkind, employer, gallery, programme
 from .features.home import ENERGY_DETAIL_KEYS, LAYOUT_KEYS, OUTDOOR_KEYS
 from .photosrc import CAPTURE_SOURCES, captures_dir, local_photos
 from . import deal, recheck
@@ -136,14 +136,11 @@ def _listing(row, feat, history: list[dict], with_raw: bool, enr=None, captures_
             state[h["field"]] = h["new"]
             points[h["at"]] = {"at": h["at"], **state}
     out["price_history"] = list(points.values())
-    # AI enrichment (optional): full sheet under "ai", three shortcuts at top level
+    # AI enrichment (optional): the sheet as stored under "ai" (an older sheet keeps its former fields: they are
+    # passed on, never interpreted here), one shortcut at top level
     ai, ai_status = _ai(enr)
     out["ai"], out["ai_status"] = ai, ai_status
-    out["aesthetic"] = ai["aesthetic"]["score"] if ai else None
-    out["parquet"] = ai["parquet"]["value"] if ai else None
-    out["renovated_or_recent"] = ai["renovated_or_recent"]["value"] if ai else None
-    # wood-look floor notion (`parquet` follows it) and the aesthetic estimate every listing carries, with its basis
-    look.attach(out, ai)
+    out["renovated_or_recent"] = (ai.get("renovated_or_recent") or {}).get("value") if ai else None
     home_ai = (ai or {}).get("home") or {}
     out["room_only"] = home_ai.get("room_only")
     out["room_only_reason"] = home_ai.get("room_only_reason") or None
@@ -162,9 +159,10 @@ def _listing(row, feat, history: list[dict], with_raw: bool, enr=None, captures_
 
 
 def _home(out: dict, home: dict, charges: ChargesModel | None = None) -> None:
-    """Real monthly cost and effective surface, at the top level of the listing (computed in `features.home`,
-    which is moved here). Every key is always present; with nothing computed yet the total is the rent with
-    charges, `total_cost_complete` is false and `surface_eff` is the stated surface.
+    """Real monthly cost, layout facts and outdoor space, at the top level of the listing (computed in
+    `features.home`, which is moved here). Every key is always present; with nothing computed yet the total is the
+    rent with charges and `total_cost_complete` is false. Features computed before lot K may still hold former keys
+    (effective surface, layout and outdoor judgements): only LAYOUT_KEYS and OUTDOOR_KEYS are kept.
 
     RENT STATED WITHOUT CHARGES ONLY (`rent_cc` and `charges` unknown, `rent_hc` known): the facts stay as they are
     and an estimate is added (`rentest.ChargesModel`): `rent_cc_estimate` (rent_hc + estimated charges),
@@ -192,10 +190,9 @@ def _home(out: dict, home: dict, charges: ChargesModel | None = None) -> None:
         rent = est["rent_cc"]
     out["total_cost_month"] = None if rent is None else round(rent + (month or 0))
     out["total_cost_complete"] = stated is not None and month is not None
-    out["surface_eff"] = home["surface_eff"] if "surface_eff" in home else out.get("surface")
-    out["surface_eff_detail"] = home.get("surface_eff_detail") or []
-    out["layout"] = {**{k: None for k in LAYOUT_KEYS}, **(home.get("layout") or {})}
-    out["outdoor"] = {**{k: None for k in OUTDOOR_KEYS}, **(home.get("outdoor") or {})}
+    lay, outd = home.get("layout") or {}, home.get("outdoor") or {}
+    out["layout"] = {k: lay.get(k) for k in LAYOUT_KEYS}
+    out["outdoor"] = {k: outd.get(k) for k in OUTDOOR_KEYS}
 
 
 # ---- duplicate publications ---------------------------------------------------------------
@@ -425,9 +422,9 @@ def load_listings(db_path: str | Path | None = None, cfg: Config | None = None, 
             out = [l for l in out if l["ad_kind"] != "wanted"]
         if not include_out_of_scope:
             out = [l for l in out if not is_out_of_scope(l)]
-        prog = programme.load_rows(conn)     # lots of one new-build programme: one aesthetic note, one floor
+        prog = programme.load_rows(conn)     # lots of one new-build programme: {id, lots, listings}
         for l in out:
-            programme.apply(l, prog.get(l["id"]))
+            l["programme"] = programme.of(prog.get(l["id"]))
         photo_rows = gallery.load_rows(conn)
         for l in out:                        # display order of each gallery: floor plans first (`photos_kinds`, `photos_pos`)
             gallery.arrange(l, (photo_rows or {}).get(l["id"]))
@@ -504,7 +501,7 @@ def export(db_path: str | Path | None = None, cfg: Config | None = None, statuse
 # ---- slim list view ---------------------------------------------------------------------
 SLIM_DROP = ("history", "raw", "photos_remote", "photos_pos", "last_check_at", "last_check_result", "detail_fetched_at", "updated_at",
              "features_computed_at", "heating", "address", "reference", "origin_id", "city_raw", "parking_rent",
-             "energy_cost_detail", "surface_eff_detail", "room_only_reason")
+             "energy_cost_detail", "room_only_reason")
 DESCRIPTION_CHARS = 200
 SLIM_PHOTOS = 3
 
@@ -600,14 +597,11 @@ def slim(listing: dict) -> dict:
         # transit: numbers only, as door_to_door above; drive / bike rows are small and travel as they are
         out["dest"] = {k: (dict(v, data=_brief_door(v["data"])) if v.get("mode") == "transit" and isinstance(v.get("data"), dict)
                            else v) for k, v in listing["dest"].items()}
-    est = listing.get("aesthetic_estimate")
-    if est and est.get("basis") != look.RULE_BASIS:     # the model's own words stay in ai.aesthetic.justification: not twice
-        out["aesthetic_estimate"] = {k: v for k, v in est.items() if k != "note"}
     ai = listing.get("ai")
     if ai:
         a = {}
         for k, v in ai.items():
-            if k in ("photo_notes", "questions_for_visit", "look_previous"):
+            if k in ("photo_notes", "questions_for_visit"):
                 continue
             if k == "meta":
                 a[k] = {m: v.get(m) for m in ("model", "prompt_version", "enriched_at", "photos_read")}
@@ -665,7 +659,7 @@ def get_listing(listing_id: int, db_path: str | Path | None = None, cfg: Config 
             o = _listing(row, feat, hist, raw, enr, croot, model, dict(kind) if kind else None,
                          employer.row(conn, lid) if has_schemes else False, _dest_rows(conn, lid).get(lid),
                          _sale_rows(conn, lid).get(lid))
-            programme.apply(o, programme.load_row(conn, lid))
+            o["programme"] = programme.of(programme.load_row(conn, lid))
             return o
 
         out = one(listing_id, with_raw)

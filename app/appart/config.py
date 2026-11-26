@@ -207,8 +207,7 @@ def household_sections(h: household_mod.Household) -> dict:
     scope["exclude_departments"] = list(h.settings["search"]["exclude_departments"])
     if h.kind == "buy":                      # rent: no key, the scope stays the one of before (lot H §11.2.6)
         scope["kind"] = "buy"                # price_max came with the thresholds of the purchase (§11.2.1)
-    out: dict = {"scope": scope, "enrich": {k: v for k, v in enrich.items() if k != "furnished" and v is not None},
-                 "surface_eff": {"needed_bedrooms": 2 if h.criterion_enabled("office") else 1}}
+    out: dict = {"scope": scope, "enrich": {k: v for k, v in enrich.items() if k != "furnished" and v is not None}}
     anchor = h.zone_anchor()
     if anchor is not None:
         if anchor["id"] in collect["max_minutes"]:

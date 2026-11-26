@@ -50,29 +50,27 @@ def _hubs(km_a, km_j, r):
     return out
 
 
-# Total cost, effective surface, outdoor, layout: three hand-made listings carry them (written as the backend stores
-# them, under features.home, by _home below); the others have nothing computed, so the read layer gives its defaults
-# (total = rent, total_cost_complete false, surface_eff = surface, outdoor and layout with every value null).
+# Total cost, outdoor, layout facts: three hand-made listings carry them (written as the backend stores them, under
+# features.home, by _home below); the others have nothing computed, so the read layer gives its defaults
+# (total = rent, total_cost_complete false, outdoor and layout with every value null).
 # room_only comes from the AI enrichment, which this fixture does not have: it is null everywhere here.
 NEW_B1 = {"energy_cost_month": 118, "total_cost_month": 1568, "total_cost_complete": True,
           "energy_cost_detail": {"annual_low": 1180, "annual_high": 1650, "annual_used": 1416, "method": "dpe_classe", "heating_collective": False,
                                  "heating_energy": "gaz", "heating_in_charges": False,
                                  "assumptions": ["DPE C : 110 à 180 kWh/m²/an, milieu de classe retenu", "Gaz à 0,12 € le kWh, abonnement compris",
                                                  "Le DPE compte, pas le LLI <b>ni</b> le loyer CC"]},
-          "surface_eff": 75.5, "surface_eff_detail": [{"label": "Entrée de 5 m², comptée pour moitié", "m2_delta": -2.5, "assumed": False},
-                                                       {"label": "Second WC", "m2_delta": -1.5, "assumed": True}, {"label": "Cave", "m2_delta": -0.5, "assumed": False}],
-          "outdoor": {"kind": "jardin", "m2": 35, "ground_floor": True, "private": True, "enclosed": True, "cat_safe": True},
-          "layout": {"main_bedroom_m2": 13.2, "main_bedroom_ok": True, "bedroom_cupboard": True, "office_room": True, "living_m2": 29.0,
-                     "living_fits_sofa": True, "living_reason": "mur de 4,6 m sans ouverture", "wc_separate": True, "wc_count": 2, "bedroom_count": 2},
+          "outdoor": {"kind": "jardin", "m2": 35, "ground_floor": True, "private": True},
+          "layout": {"main_bedroom_m2": 13.2, "living_m2": 29.0, "kitchen_open": True, "wc_separate": True, "wc_count": 2,
+                     "bathroom_count": 1, "bedroom_count": 2},
           "room_only": False}
 NEW_B2 = {"energy_cost_month": 95, "total_cost_month": 1985, "total_cost_complete": True,
           "energy_cost_detail": {"annual_low": None, "annual_high": None, "annual_used": 1140, "method": "periode", "heating_collective": True,
                                  "heating_energy": None, "heating_in_charges": True, "assumptions": ["Chauffage collectif compris dans les charges"]},
-          "surface_eff": 72.0, "surface_eff_detail": [], "outdoor": {"kind": "loggia", "m2": 6, "ground_floor": False, "private": True, "enclosed": None, "cat_safe": None},
-          "layout": {"main_bedroom_m2": None, "main_bedroom_ok": None, "bedroom_cupboard": None, "office_room": False, "living_m2": 18.0,
-                     "living_fits_sofa": False, "living_reason": "séjour de 18 m² avec cuisine ouverte", "wc_separate": False, "wc_count": 1, "bedroom_count": 1},
+          "outdoor": {"kind": "loggia", "m2": 6, "ground_floor": False, "private": True},
+          "layout": {"main_bedroom_m2": None, "living_m2": 18.0, "kitchen_open": True, "wc_separate": False, "wc_count": 1,
+                     "bathroom_count": None, "bedroom_count": 1},
           "room_only": False}
-NEW_B3 = {"outdoor": {"kind": "balcon", "m2": 4, "ground_floor": False, "private": True, "enclosed": False, "cat_safe": False}, "room_only": True}
+NEW_B3 = {"outdoor": {"kind": "balcon", "m2": 4, "ground_floor": False, "private": True}, "room_only": True}
 
 
 def _home(new: dict) -> dict:

@@ -35,19 +35,9 @@ log = logging.getLogger("appart.duels")
 
 PROMPT_VERSION = 1
 KINDS = ("advantage_of_chosen", "defect_of_rejected", "despite", "defect_of_both")
-# what each criterion id of the dashboard means (labels of its scoring.js), for the model; the household's
-# destinations (their id is a criterion id) are added by `criterion_help`
-CRITERION_HELP = {
-    # weight keys of the registry (app/appart/data/criteria.json), as GET api/duel-reasons lists them
-    "cost": "coût total (loyer, charges, énergie)", "layout": "agencement (chambres, bureau, séjour, WC)",
-    "outdoor": "extérieur (balcon, terrasse, jardin)",
-    # former ids, still in mappings analysed before the registry
-    "rent": "loyer", "surface": "surface", "bedrooms": "nombre de chambres / bureau possible",
-    "parking": "parking, box, garage", "cellar": "cave", "summer": "confort d'été (chaleur, clim, exposition, étage)",
-    "capped": "loyer plafonné (Pinel, LLI, logement intermédiaire)", "aesthetic": "esthétique du logement (photos, parquet, état)",
-    "safety": "sécurité de la commune", "life": "vie de quartier / ville agréable",
-    "supermarket": "proximité d'un supermarché", "pharmacy": "proximité d'une pharmacie",
-}
+# What each criterion id of the dashboard means, for the model: the labels of the household's resolved registry
+# (`registry_help`: criteria.json, destinations, the household's own criteria), never a fixed list here; the
+# destinations get a longer meaning (`destination_help`).
 
 
 RENT_ONLY = "location seulement"     # `stopped` of a household that buys (lot H §11.2)
@@ -121,6 +111,24 @@ def converge(label: str, known: list[str]) -> str:
     return norm_label(label)
 
 
+def registry_help(cfg) -> dict:
+    """{weight key: label} of every criterion of the household's resolved registry that has a weight key (the ids
+    GET api/duel-reasons lists). {} when the household or the registry cannot be read (logged): the ids then stand
+    for themselves."""
+    try:
+        from . import criteria, household
+        h = getattr(cfg, "household", None) or household.load(getattr(cfg, "deploy", None))
+        d = getattr(cfg, "deploy", None)
+        if d is None:
+            from . import deploy as deploy_mod
+            d = deploy_mod.get()
+        return {c["weight_key"]: re.sub(r"\s+", " ", str(c.get("label") or c["weight_key"]))[:80]
+                for c in criteria.resolved(h, d) if c.get("weight_key")}
+    except Exception as e:  # noqa: BLE001 - the mapping still works with bare ids
+        log.warning("criteria registry not readable (%s)", type(e).__name__)
+        return {}
+
+
 MODE_HELP = {"drive": "en voiture (heure de pointe)", "transit": "en transports en commun", "bike": "à vélo"}
 
 
@@ -148,9 +156,9 @@ def _destinations(cfg) -> list[dict]:
 
 def build_prompt(reason: dict, criteria: list[str], themes: list[str], facts: dict, nonce: str | None = None,
                  help: dict | None = None) -> str:
-    """`help`: meaning of each criterion id (CRITERION_HELP plus the household's destinations by default: none)."""
+    """`help`: meaning of each criterion id (`registry_help` plus `destination_help`; None: the bare ids)."""
     nonce = nonce or secrets.token_hex(12)
-    help = CRITERION_HELP if help is None else help
+    help = help or {}
     data = {"choice": reason.get("choice"), "reason_text": reason.get("text") or "",
             "quick_tags_clicked": reason.get("chips") or [],
             "listing_A": {"sub_scores_0_to_1": (reason.get("a") or {}).get("subs"), **facts.get("a", {})},
@@ -352,7 +360,7 @@ def run(conn, cfg: Config, limit: int | None = None, retry_failed: bool = False,
         return out
     criteria = list(doc.get("criteria") or [])
     destinations = _destinations(cfg)
-    help = {**CRITERION_HELP, **destination_help(destinations)}
+    help = {**registry_help(cfg), **destination_help(destinations)}
     reasons = doc.get("reasons") or []
     themes = sorted({m["theme"] for r in reasons for m in (r.get("mapping") or []) if m.get("theme")})
     pending = [r for r in reasons if r.get("mapping") is None and (r.get("text") or "").strip()]

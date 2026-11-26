@@ -276,7 +276,6 @@ _PIECES = re.compile(r"\b(\d{1,2}|deux|trois|quatre|cinq|six)\s+pi[èe]ces\b", r
 _BEDROOMS = re.compile(r"\b(\d|une?|deux|trois|quatre|cinq)\s+(?:(?:belles?|grandes?|vraies?|petites?|spacieuses?)\s+)?"
                        r"chambres?\b", re.I)
 _DONT = re.compile(r"\bdont\s+(\d|une?|deux|trois|quatre|cinq)\s+chambres?\b", re.I)
-_OFFICE = re.compile(r"\bbureau\b(?!\s+de\s+(?:poste|tabac|vente))", re.I)
 
 
 def _n(tok: str) -> int:
@@ -285,9 +284,9 @@ def _n(tok: str) -> int:
 
 
 def room_hints(text: str) -> dict:
-    """Rooms and bedrooms as the text states them ('T3 dont 2 chambres', 'trois pièces', 'une chambre et un bureau')."""
+    """Rooms and bedrooms as the text states them ('T3 dont 2 chambres', 'trois pièces', 'deux chambres')."""
     text = text or ""
-    out = {"rooms": None, "bedrooms": None, "office": None, "evidence": None}
+    out = {"rooms": None, "bedrooms": None, "evidence": None}
     m = _TYPE.search(text)
     if m:
         out["rooms"] = int(m.group(1) or m.group(2))
@@ -306,10 +305,37 @@ def room_hints(text: str) -> dict:
         if counts:
             # "deux chambres" wins; several "une chambre ..." mentions are counted one by one
             out["bedrooms"] = max(counts) if max(counts) > 1 else min(len(counts), 4)
-    m = _OFFICE.search(text)
-    if m and not _NEG_BEFORE.search(text[max(0, m.start() - 30):m.start()]):
-        out["office"] = True
     return out
+
+
+# ---- age and state of the building -----------------------------------------------
+# New-build or recent residence, renovation: facts the text states. No judgement is drawn from them here (lot K:
+# a household that wants a note on them writes its own criterion).
+_NEW_RE = re.compile(
+    r"(?:programme|r[ée]sidence|immeuble|construction|b[âa]timent|appartement|logement|copropri[ée]t[ée])s?\s+"
+    r"(?:de\s+standing\s+)?(?:tr[èe]s\s+)?(?:neu[fv]e?s?|r[ée]cente?s?)\b|\bjamais\s+habit|\bRT\s?2012\b|\bRE\s?2020\b|\bBBC\b|"
+    r"\b(?:construi\w*|construction|livr\w+|achev\w+)\b[^.\n]{0,25}\b20(?:1[2-9]|2\d)\b", re.I)
+_RENO_RE = re.compile(
+    r"refai(?:t|te|ts|tes)\s+(?:enti[èe]rement\s+|totalement\s+)?[àa]\s+neuf|remis(?:e|es)?\s+[àa]\s+neuf|[ée]tat\s+neuf|"
+    r"r[ée]novation\s+(?:compl[èe]te|totale|r[ée]cente|int[ée]grale)|(?<!non )(?<!pas )(?<!jamais )\br[ée]nov[ée]e?s?\b", re.I)
+
+
+def _sheet_value(ai: dict | None, key: str):
+    v = (ai or {}).get(key)
+    return v.get("value") if isinstance(v, dict) else None
+
+
+def recency(listing: dict, ai: dict | None = None) -> dict:
+    """What the listing says about its age and state, without a model: {"year" (year_built when plausible),
+    "period" (the sheet's building_period), "new" (new-build or recent residence in the text, or the sheet's
+    building_period after_2015), "renovated" (in the text, or the sheet's renovated_or_recent), "dpe" (A..G or None)}."""
+    year = listing.get("year_built")
+    year = int(year) if isinstance(year, (int, float)) and not isinstance(year, bool) and 1700 <= year <= 2100 else None
+    text = f"{listing.get('title') or ''}\n{listing.get('description') or ''}"
+    dpe = listing.get("dpe") if listing.get("dpe") in tuple("ABCDEFG") else None
+    period = _sheet_value(ai, "building_period")
+    return {"year": year, "period": period, "new": bool(_NEW_RE.search(text)) or period == "after_2015",
+            "renovated": bool(_RENO_RE.search(text)) or _sheet_value(ai, "renovated_or_recent") == "yes", "dpe": dpe}
 
 
 def extract(title: str | None, description: str | None) -> dict:

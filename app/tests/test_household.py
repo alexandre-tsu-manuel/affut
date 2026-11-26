@@ -21,10 +21,10 @@ CURRENT_SEED = {
     "budget": {"rent_max": 2000, "surface_min": 65, "rooms_min": 3, "ppm_min": 9},
     "margins": {"collect": {"rent_max": 200, "surface_min": -5, "max_minutes": 10}, "enrich": {"surface_min": -5},
                 "estimate_min": 5},
-    "criteria": {"enabled": ["parking", "office", "pets", "rent_cap", "employer_reserved", "energy_cost"],
+    "criteria": {"enabled": ["parking", "rent_cap", "employer_reserved", "energy_cost"],
                  "params": {"employer_reserved": {"eligible": False}}},
-    "default_weights": {"drive": 17, "paris": 18, "cost": 17, "surface": 7, "layout": 6, "parking": 6, "summer": 7,
-                        "outdoor": 3, "aesthetic": 4, "capped": 2, "safety": 7, "supermarket": 4, "pharmacy": 2},
+    "default_weights": {"drive": 17, "paris": 18, "cost": 17, "surface": 7, "parking": 6, "outdoor": 3, "capped": 2,
+                        "safety": 7, "supermarket": 4, "pharmacy": 2},
     "map": {"center": [2.2, 48.94], "zoom": 11, "emphasis_lines": ["RER A", "Transilien J"]},
     "prompt_context": "", "capture": {"autopilot_sites": []}, "setup": {"done": True, "done_at": "2026-11-25T20:00:00Z"},
     "destinations": [

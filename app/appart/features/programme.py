@@ -1,17 +1,15 @@
-"""Programme-level finish: one aesthetic note and one floor for the lots of one new-build programme / residence
-(SCHEMA.md, "Programme finish").
+"""Lots of one new-build programme / residence: which listings belong together (SCHEMA.md, "Programmes").
 
-Why (owners, 11/2026): three lots of one new residence, same advertiser, same finish, got three notes (0.75 / 0.80 /
-0.68) only because each ad showed other photos. The finish of a programme is ONE fact: it is computed here from the
-pool of what the sheets of all its lots say, and every lot carries it.
+Identity only (lot K): the read layer gives every lot `programme: {id, lots, listings}`. No note is pooled here: a
+household that wants one judgement for the lots of a programme writes it in its own criterion (`consolidate`).
 
 Deterministic post-step, no model call: `refresh(conn)` reads the listings, their sheets (`enrichments`, never
 written here) and the duplicate groups, and rewrites the table `programmes` (one row per listing that belongs to a
-programme). Run at the end of every `enrich` run and by `python -m appart.features.programme`. The read layer lays
-the row over the listing's own values (`apply`), which stay in the sheet and are repeated in the row (`own`).
+programme). Run at the end of every `enrich` run and by `python -m appart.features.programme`.
 
-Identity (conservative; `group`). Only listings that are NEW or RECENT (`is_new`: built from look.RECENT_YEAR, or
-new-build / recent residence in the text or in the sheet), plus the other publications of their flats, are linked:
+Identity (conservative; `group`). Only listings that are NEW or RECENT (`is_new`: built from
+`[dedup] programme_recent_year` on, or new-build / recent residence in the text or in the sheet), plus the other
+publications of their flats, are linked:
   * two publications of one duplicate group (same flat, or `lots` of one programme decided by features.dedup);
   * same advertiser and commune, and the same reference stem ("45_1321_01_0004" / "45_1321_01_0012": the lot number
     is the last, short, numeric part), not farther than STEM_MAX_M when both are located;
@@ -19,54 +17,35 @@ new-build / recent residence in the text or in the sheet), plus the other public
   * same advertiser, both located precisely, within NEAR_M, with no different DPE class nor construction year.
 A duplicate group of kind `lots` whose members are not new is a programme too (the reviewers said: lots of one
 programme). Never linked: two flats of one agency that merely share a commune. A programme has at least two flats.
-
-Pool (`aggregate`), per flat (a flat published several times counts once):
-  * aesthetic: the median of the flats' notes of real interior photos ("photos_interieur"; a flat's note is the
-    median of its publications'); without any, the median of the estimates made from the text / partial pictures;
-    without any sheet, of the rule estimates. Every lot gets that score, basis "programme".
-  * a flat DEVIATES only on its own evidence: its own interior photos scored at least DEVIATION away from the
-    programme with a confidence of DEVIATION_CONFIDENCE or more (a show flat against a raw one): it keeps its own
-    note, and the note says so.
-  * floor: the floor types the lots' sheets saw, room by room when their notes name the room ("séjour en carrelage",
-    "parquet dans la chambre"). The living room decides; `note` records a mix.
-Lot-specific facts (surface, layout, floor level, outdoor space, exposure) are not touched.
 """
 from __future__ import annotations
 
 import json
 import math
 import re
-import statistics
-from collections import Counter
 
-from . import look
+from .textrules import recency
 
-PROGRAMME_BASIS = "programme"
-VERSION = 1
-DEVIATION = 0.20        # own interior photos this far from the programme note (ordinary noise between lots: about
-DEVIATION_CONFIDENCE = 0.6     # 0.05), scored with at least this confidence: the lot keeps its own
+VERSION = 2             # 2 (lot K): identity only; rows of version 1 also held a pooled note, no longer read
+NEW_FROM_YEAR = 2012    # fallback of [dedup] programme_recent_year: built from that year on is a recent building
 NEAR_M = 100            # same advertiser, both located precisely, this close: one residence
 PRECISE_M = 50          # geo_precision_m at most this: "located precisely"
 STEM_MAX_M = 1000       # same reference stem but farther apart than this: not linked
-_PHOTO, _TEXT, _RULE = 3, 2, 1          # tiers of evidence
 
 DDL = """
 CREATE TABLE IF NOT EXISTS programmes (
     listing_id   INTEGER PRIMARY KEY,
     programme_id TEXT NOT NULL,          -- "prg-<smallest listing id of the programme>"
-    data         TEXT NOT NULL,          -- JSON, see features/programme.py `aggregate`
+    data         TEXT NOT NULL,          -- JSON {"id", "version", "lots", "listings"} (features/programme.py `compute`)
     updated_at   TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS programmes_by_programme ON programmes(programme_id);
 """
 
-_FLOOR_WORDS = (("stratifie", r"stratifi|parquet\s+flottant"), ("vinyle_bois", r"vinyle|pvc\s+imitation|imitation\s+(?:bois|parquet)"),
-                ("parquet", r"parquet"), ("carrelage", r"carrel"), ("moquette", r"moquette"), ("lino", r"\blino"),
-                ("beton", r"b[ée]ton"))
-_LIVING_RE = re.compile(r"s[ée]jour|salon|pi[èe]ces?\s+de\s+vie|pi[èe]ce\s+principale", re.I)
-_BEDROOM_RE = re.compile(r"chambre", re.I)
-_FLOOR_LABEL = {"parquet": "parquet", "stratifie": "stratifié", "vinyle_bois": "vinyle imitation bois", "carrelage": "carrelage",
-                "moquette": "moquette", "lino": "lino", "beton": "béton", "autre": "autre sol"}
+
+def new_from_year(raw: dict | None) -> int:
+    """`[dedup] programme_recent_year` of Config.raw (NEW_FROM_YEAR without one)."""
+    return int(((raw or {}).get("dedup") or {}).get("programme_recent_year", NEW_FROM_YEAR))
 
 
 def agency_key(l: dict) -> str:
@@ -104,17 +83,17 @@ def _precise(l: dict) -> bool:
     return l.get("lat") is not None and isinstance(p, (int, float)) and p <= PRECISE_M
 
 
-def is_new(l: dict, ai: dict | None = None) -> bool:
-    """New or recent: built from look.RECENT_YEAR on, or a new-build / recent residence in the text or the sheet."""
-    r = look.recency(l, ai)
-    return bool(r["new"] or (r["year"] is not None and r["year"] >= look.RECENT_YEAR))
+def is_new(l: dict, ai: dict | None = None, from_year: int = NEW_FROM_YEAR) -> bool:
+    """New or recent: built from `from_year` on, or a new-build / recent residence in the text or the sheet."""
+    r = recency(l, ai)
+    return bool(r["new"] or (r["year"] is not None and r["year"] >= from_year))
 
 
 def group(listings: list[dict], sheets: dict[int, dict] | None = None, dups: dict[int, dict] | None = None,
-          kinds: dict | None = None) -> dict[int, list[int]]:
+          kinds: dict | None = None, from_year: int = NEW_FROM_YEAR) -> dict[int, list[int]]:
     """{smallest listing id of the programme: sorted ids of its listings} (module docstring, "Identity").
     `sheets`: {listing id: ai sheet}; `dups`: {listing id: {"group_id", "flat_id"}} (listing_dups);
-    `kinds`: {group_id: "same" | "lots"}."""
+    `kinds`: {group_id: "same" | "lots"}; `from_year`: `new_from_year(cfg.raw)`."""
     sheets, dups, kinds = sheets or {}, dups or {}, kinds or {}
     by_id = {l["id"]: l for l in listings}
     parent = {i: i for i in by_id}
@@ -130,7 +109,7 @@ def group(listings: list[dict], sheets: dict[int, dict] | None = None, dups: dic
         if a != b:
             parent[max(a, b)] = min(a, b)
 
-    new = {i for i, l in by_id.items() if is_new(l, sheets.get(i))}
+    new = {i for i, l in by_id.items() if is_new(l, sheets.get(i), from_year)}
     dup_members: dict = {}
     for i in by_id:
         if i in dups:
@@ -170,148 +149,16 @@ def group(listings: list[dict], sheets: dict[int, dict] | None = None, dups: dic
     return {k: v for k, v in out.items() if len({flat(i) for i in v}) >= 2}
 
 
-# ---- pool ------------------------------------------------------------------------------
-def _tier(basis: str) -> int:
-    return _PHOTO if basis == "photos_interieur" else _RULE if basis == look.RULE_BASIS else _TEXT
-
-
-def room_floors(ai: dict | None) -> dict[str, list[str]]:
-    """What a sheet says of the floors: {"living": [...], "bedroom": [...], "main": [...]} (floor types).
-    "main" is its `floor_type` verdict; "living" / "bedroom" come from the clauses of its evidence and note that name
-    both a room and a floor ("séjour en carrelage gris", "parquet dans la chambre")."""
-    out: dict[str, list[str]] = {"living": [], "bedroom": [], "main": []}
-    fl = look.floor_of(ai)
-    if fl["floor_type"]:
-        out["main"].append(fl["floor_type"])
-    ft = (ai or {}).get("floor_type")
-    text = " ; ".join(str(ft.get(k) or "") for k in ("evidence", "note")) if isinstance(ft, dict) else ""
-    for clause in re.split(r"[;.()\n]|,| et (?=\w+ (?:dans|en|au)\b)", text):
-        floors = []
-        rest = clause
-        for name, pat in _FLOOR_WORDS:
-            if re.search(pat, rest, re.I):
-                floors.append(name)
-                rest = re.sub(pat, " ", rest, flags=re.I)
-        if len(floors) != 1 or re.search(r"\b(?:pas|aucun|sans|non)\b", clause, re.I):
-            continue
-        living, bedroom = bool(_LIVING_RE.search(clause)), bool(_BEDROOM_RE.search(clause))
-        if living != bedroom:
-            out["living" if living else "bedroom"].append(floors[0])
-    return out
-
-
-def _most(values: list[str]) -> str | None:
-    """The most frequent value; a tie between wood-look kinds is broken, any other tie is no answer."""
-    if not values:
-        return None
-    ranked = Counter(values).most_common()
-    top = [v for v, n in ranked if n == ranked[0][1]]
-    if len(top) == 1:
-        return top[0]
-    return sorted(top)[0] if all(look.wood_of(v) for v in top) else None
-
-
-def pool_floor(sheets: list[dict | None]) -> dict | None:
-    """The programme's floor from its lots' sheets: {"floor_type", "wood_floor", "note", "lots" (sheets that saw a
-    floor)}; None when no sheet saw one, or when they disagree and nothing says which room is which."""
-    rooms = [room_floors(ai) for ai in sheets]
-    seen = [r for r in rooms if r["main"] or r["living"] or r["bedroom"]]
-    if not seen:
-        return None
-    living = _most([v for r in seen for v in r["living"]])
-    bedroom = _most([v for r in seen for v in r["bedroom"]])
-    mains = [r["main"][0] for r in seen if r["main"]]
-    woods = {look.wood_of(v) for v in mains}
-    if living is None and len(woods) > 1:
-        # verdicts disagree and no sheet names the living room: the sheets whose verdict is not the bedrooms' floor
-        # saw the living room
-        others = [v for v in mains if v != bedroom]
-        living = _most(others) if bedroom is not None else None
-        if living is None:
-            return None
-    value = living or _most(mains) or bedroom
-    if value is None:
-        return None
-    label = _FLOOR_LABEL.get(value, value)
-    if bedroom is not None and look.wood_of(bedroom) != look.wood_of(value):
-        note = f"Résidence : {label} dans le séjour, {_FLOOR_LABEL.get(bedroom, bedroom)} dans les chambres"
-    else:
-        note = f"Résidence : {label} dans les pièces de vie"
-    n = len(seen)
-    return {"floor_type": value, "wood_floor": look.wood_of(value), "lots": n,
-            "note": f"{note} (d'après {n} annonce{'s' if n > 1 else ''} de la résidence)"}
-
-
-def aggregate(members: list[dict], sheets: dict[int, dict], dups: dict[int, dict] | None = None) -> dict[int, dict]:
-    """{listing id: row} for the listings of ONE programme (module docstring, "Pool"). Row:
-    {"id", "lots" (flats), "listings", "photo_lots" (flats with interior photos), "from": tier of the pool
-     ("photos_interieur" | "texte" | "regle"), "score" (the programme's),
-     "aesthetic": {"score", "basis", "confidence", "note", "deviates"}: what the listing carries,
-     "own": {"score", "basis"}: what its own sheet (or the rule) said,
-     "floor": {"floor_type", "wood_floor", "note"} | None, "own_floor": its own floor type}."""
+def compute(listings: list[dict], sheets: dict[int, dict], dups: dict[int, dict] | None = None,
+            kinds: dict | None = None, from_year: int = NEW_FROM_YEAR) -> dict[int, dict]:
+    """{listing id: {"id": "prg-<smallest id>", "version", "lots" (flats: a flat published several times counts
+    once), "listings"}} for every listing that belongs to a programme."""
     dups = dups or {}
     flat = lambda i: ("f", dups[i]["group_id"], dups[i].get("flat_id")) if i in dups else ("l", i)      # noqa: E731
-    own = {l["id"]: look.aesthetic_of(l, sheets.get(l["id"])) for l in members}
-    flats: dict = {}
-    for l in members:
-        flats.setdefault(flat(l["id"]), []).append(l["id"])
-    # the flat's own interior-photo note: the median of its publications' (never the luckiest one)
-    photo = {}
-    for f, ids in flats.items():
-        seen = [own[i] for i in ids if _tier(own[i]["basis"]) == _PHOTO]
-        if seen:
-            photo[f] = {"score": round(statistics.median(a["score"] for a in seen), 3),
-                        "confidence": max((a.get("confidence") or 0) for a in seen)}
-    if photo:
-        source, scores = "photos_interieur", [a["score"] for a in photo.values()]
-        conf = max((a.get("confidence") or 0) for a in photo.values())
-    else:
-        tier = max(_tier(a["basis"]) for a in own.values())
-        chosen = [a for a in own.values() if _tier(a["basis"]) == tier]
-        source, scores = ("texte" if tier == _TEXT else "regle"), [a["score"] for a in chosen]
-        conf = statistics.median((a.get("confidence") or 0) for a in chosen)
-    score = round(statistics.median(scores), 2)
-    if source != "photos_interieur":
-        score = min(score, look.ESTIMATE_CAP)
-    n_flats, n_photo = len(flats), len(photo)
-    pid = f"prg-{min(l['id'] for l in members)}"
-    floor = pool_floor([sheets.get(l["id"]) for l in members])
-    out = {}
-    for l in members:
-        i, f = l["id"], flat(l["id"])
-        mine = photo.get(f)
-        others = n_photo - (1 if mine else 0)
-        if source == "photos_interieur":
-            how = (f"d'après les photos de {others} autre{'s' if others > 1 else ''} lot{'s' if others > 1 else ''} de la résidence"
-                   if not mine else f"d'après les photos de {n_photo} lots de la résidence, dont celui-ci" if others
-                   else "d'après les photos de ce lot, seul de la résidence à en montrer l'intérieur")
-        else:
-            how = ("d'après le texte des annonces de la résidence, aucune ne montre l'intérieur" if source == "texte"
-                   else "d'après l'année, l'état et le DPE de la résidence")
-        deviates = bool(mine and others and abs(mine["score"] - score) >= DEVIATION and mine["confidence"] >= DEVIATION_CONFIDENCE)
-        if deviates:
-            aes = {"score": mine["score"], "basis": "photos_interieur", "confidence": mine.get("confidence"), "deviates": True,
-                   "note": f"Les photos de ce lot montrent un niveau différent du reste de la résidence "
-                           f"({round(mine['score'] * 100)} % contre {round(score * 100)} % pour {n_flats} lots) : sa propre note est gardée."}
-        else:
-            aes = {"score": score, "basis": PROGRAMME_BASIS, "confidence": round(conf, 2), "deviates": False,
-                   "note": f"Esthétique de la résidence ({n_flats} lots), {how}."}
-        fl = None
-        if floor:
-            fl = {k: floor[k] for k in ("floor_type", "wood_floor", "note")}
-        out[i] = {"id": pid, "version": VERSION, "lots": n_flats, "listings": len(members), "photo_lots": n_photo, "from": source,
-                  "score": score, "aesthetic": aes, "own": {"score": own[i]["score"], "basis": own[i]["basis"]},
-                  "floor": fl, "own_floor": look.floor_of(sheets.get(i))["floor_type"]}
-    return out
-
-
-def compute(listings: list[dict], sheets: dict[int, dict], dups: dict[int, dict] | None = None,
-            kinds: dict | None = None) -> dict[int, dict]:
-    """{listing id: row} for every listing that belongs to a programme."""
-    by_id = {l["id"]: l for l in listings}
     out: dict[int, dict] = {}
-    for ids in group(listings, sheets, dups, kinds).values():
-        out.update(aggregate([by_id[i] for i in ids], sheets, dups))
+    for ids in group(listings, sheets, dups, kinds, from_year).values():
+        row = {"id": f"prg-{min(ids)}", "version": VERSION, "lots": len({flat(i) for i in ids}), "listings": len(ids)}
+        out.update({i: dict(row) for i in ids})
     return out
 
 
@@ -336,12 +183,12 @@ def _load(conn) -> tuple[list[dict], dict, dict, dict]:
     return listings, sheets, dups, kinds
 
 
-def refresh(conn, now: str | None = None) -> dict:
+def refresh(conn, now: str | None = None, from_year: int = NEW_FROM_YEAR) -> dict:
     """Recompute the table `programmes` from the listings that are not removed, their sheets and the duplicate
     groups. Writes nothing else. Returns {"programmes", "listings"}."""
     from ..db import utcnow
     conn.executescript(DDL)
-    rows = compute(*_load(conn))
+    rows = compute(*_load(conn), from_year=from_year)
     now = now or utcnow()
     conn.execute("DELETE FROM programmes")
     conn.executemany("INSERT INTO programmes(listing_id, programme_id, data, updated_at) VALUES (?,?,?,?)",
@@ -364,23 +211,12 @@ def load_row(conn, listing_id: int) -> dict | None:
     return json.loads(r[0]) if r else None
 
 
-def apply(out: dict, row: dict | None) -> None:
-    """Lay the programme row over a listing of the read layer (after look.attach): `programme` {id, lots, listings,
-    photo_lots, from, score, own, own_floor}; `aesthetic_estimate` / `aesthetic_basis` become the programme's (or the
-    lot's own when it deviates, with the reason); `floor_type`, `wood_floor`, `floor_note`, `parquet` the programme's
-    floor when it has one. The sheet under `ai` and the `aesthetic` shortcut keep the lot's own values."""
+def of(row: dict | None) -> dict | None:
+    """What a listing of the read layer carries of its programme row: {"id", "lots", "listings"}; None outside any
+    programme. A row of version 1 is read the same way (its pooled note is left aside)."""
     if not row:
-        out["programme"] = None
-        return
-    out["programme"] = {k: row.get(k) for k in ("id", "lots", "listings", "photo_lots", "from", "score", "own", "own_floor")}
-    aes = row["aesthetic"]
-    out["aesthetic_estimate"] = {"score": aes["score"], "basis": aes["basis"], "confidence": aes.get("confidence"), "note": aes["note"]}
-    out["aesthetic_basis"] = aes["basis"]
-    out["programme"]["deviates"] = bool(aes.get("deviates"))
-    fl = row.get("floor")
-    if fl:
-        out["floor_type"], out["wood_floor"], out["floor_note"] = fl["floor_type"], fl["wood_floor"], fl["note"]
-        out["parquet"] = {True: "yes", False: "no", None: "unknown"}[fl["wood_floor"]]
+        return None
+    return {k: row.get(k) for k in ("id", "lots", "listings")}
 
 
 if __name__ == "__main__":      # uv run python -m appart.features.programme [--dry]
@@ -388,13 +224,14 @@ if __name__ == "__main__":      # uv run python -m appart.features.programme [--
     from ..config import load_config
     from ..db import connect, connect_readonly
     cfg = load_config()
+    year = new_from_year(cfg.raw)
     if "--dry" in sys.argv:
         ro = connect_readonly(cfg.db_path)
-        rows = compute(*_load(ro))
+        rows = compute(*_load(ro), from_year=year)
         print(f"programmes (dry run): {len({r['id'] for r in rows.values()})} programmes, {len(rows)} listings")
     else:
         c = connect(cfg.db_path)
         try:
-            print("programmes:", refresh(c))
+            print("programmes:", refresh(c, from_year=year))
         finally:
             c.close()

@@ -7,6 +7,7 @@ import re
 import pytest
 
 from appart import enrich
+from appart.features import home as home_mod
 from appart.collect import run_source
 from appart.readlayer import load_listings
 
@@ -23,9 +24,8 @@ def good_home(**kw):
         "wc_count": 2, "wc_separate": True, "bathroom_count": 1, "has_entrance": True, "entrance_m2": None,
         "cellar": True, "cellar_m2": None, "loggia": None, "loggia_m2": None, "loggia_in_surface": None,
         "bedroom_count": 2, "bedrooms_m2": [12.5, 10.0], "main_bedroom_m2": 12.5,
-        "main_bedroom_fits_double_and_wardrobe": True, "bedroom_cupboard": True,
-        "living_m2": 28.0, "kitchen_open": True, "living_fits_4m_sofa": True, "living_sofa_reason": "mur de 4,6 m",
-        "outdoor": {"kind": "inconnu", "m2": None, "ground_floor": None, "private": None, "enclosed": None},
+        "living_m2": 28.0, "kitchen_open": True,
+        "outdoor": {"kind": "inconnu", "m2": None, "ground_floor": None, "private": None},
         "floor": 4, "heating_mode": "collectif", "heating_energy": "inconnu", "hot_water_collective": None,
         "heating_in_charges": None, "hot_water_in_charges": None, "energy_cost_low": None, "energy_cost_high": None,
         "energy_cost_ref_year": None, "dpe_value": None,
@@ -39,16 +39,13 @@ def good_home(**kw):
 def good_answer():
     return {
         "home": good_home(),
-        "bedrooms": F(2), "second_room_office": F("yes"), "living_room": F("sizeable", area_m2=28.0),
+        "bedrooms": F(2),
         "kitchen_layout": F("open"), "kitchen_equipped": F("yes"), "parking": F("extra_cost", price_eur=80),
         "cellar": F("unknown"), "cooling": F("none"), "top_floor": F("yes"), "under_roof": F("no"),
         "floor": F(4), "exposure": F("sud-ouest"), "through": F("yes"), "sun_protection": F("yes", kinds=["volets"]),
-        "floor_type": F("parquet", note=""), "renovated_or_recent": F("yes"),
+        "renovated_or_recent": F("yes"),
         "building_period": F("2000_2015"), "rent_cap_signals": F("no", kinds=[]),
         "furnished_or_coliving_contradiction": F("no"),
-        "summer_comfort": {"score": 0.6, "confidence": 0.5, "reasons": ["traversant", "dernier étage"]},
-        "aesthetic": {"score": 0.7, "confidence": 0.6, "justification": "Lumineux, parquet, cuisine récente.",
-                      "basis": "photos_interieur"},
         "red_flags": [], "summary_fr": "Trois pièces traversant au dernier étage. Parking en supplément.",
         "questions_for_visit": ["Montant exact des charges ?"], "photos_viewed": 2,
         "photo_notes": ["séjour avec parquet", "cuisine ouverte"],
@@ -64,21 +61,17 @@ def test_unknown_and_null_are_valid_values():
     a = good_answer()
     a["bedrooms"] = F(None)
     a["floor"] = F(None)
-    a["floor_type"] = F("inconnu", note="")
-    a["summer_comfort"] = {"score": None, "confidence": 0, "reasons": []}
+    a["exposure"] = F("unknown")
     a["parking"] = F("unknown", price_eur=None)
     enrich.validate(a)
 
 
 @pytest.mark.parametrize("mutate", [
-    lambda a: a.pop("floor_type"),                                # missing field
+    lambda a: a.pop("kitchen_layout"),                            # missing field
     lambda a: a.update(extra_field="x"),                          # field not in the schema
-    lambda a: a["floor_type"].update(value="marbre"),             # value outside the enum
-    lambda a: a["aesthetic"].update(score=None),                  # the estimate is never null
-    lambda a: a["aesthetic"].pop("basis"),                        # an estimate without its basis
-    lambda a: a["aesthetic"].update(basis="regle"),               # the rule's basis is not the model's
-    lambda a: a.update(parquet=F("yes")),                         # the former field is derived, not asked
-    lambda a: a["aesthetic"].update(score=1.4),                   # out of range
+    lambda a: a["kitchen_layout"].update(value="marbre"),         # value outside the enum
+    lambda a: a.update(parquet=F("yes")),                         # a former derived field is not asked
+    lambda a: a["building_period"].update(confidence=1.4),        # out of range
     lambda a: a["bedrooms"].update(confidence="high"),            # wrong type
     lambda a: a["bedrooms"].pop("evidence"),                      # incomplete field
     lambda a: a["parking"].update(command="rm -rf"),              # extra key inside a field
@@ -90,6 +83,34 @@ def test_invalid_answers_are_rejected(mutate):
     mutate(a)
     with pytest.raises(ValueError):
         enrich.validate(a)
+
+
+REMOVED = {      # lot K (PROMPT_VERSION 5): the first household's tastes left the sheet; one valid value of each
+    "aesthetic": {"score": 0.7, "confidence": 0.6, "justification": "Lumineux.", "basis": "photos_interieur"},
+    "floor_type": F("parquet", note=""), "summer_comfort": {"score": 0.6, "confidence": 0.5, "reasons": []},
+    "second_room_office": F("yes"), "living_room": F("sizeable", area_m2=28.0),
+}
+REMOVED_HOME = {"main_bedroom_fits_double_and_wardrobe": True, "bedroom_cupboard": True, "living_fits_4m_sofa": True,
+                "living_sofa_reason": "mur de 4,6 m"}
+
+
+@pytest.mark.parametrize("field", sorted(REMOVED) + [f"home.{k}" for k in sorted(REMOVED_HOME)] + ["home.outdoor.enclosed"])
+def test_the_schema_refuses_a_removed_field(field):
+    a = good_answer()
+    if field in REMOVED:
+        a[field] = REMOVED[field]
+    elif field == "home.outdoor.enclosed":
+        a["home"]["outdoor"]["enclosed"] = True
+    else:
+        a["home"][field[5:]] = REMOVED_HOME[field[5:]]
+    with pytest.raises(ValueError):
+        enrich.validate(a)
+    assert field.split(".")[-1] not in json.dumps(enrich.SCHEMA)
+
+
+def test_versions_after_the_removal():
+    assert enrich.PROMPT_VERSION == 5 and enrich.COMPATIBLE_VERSIONS == (2, 3, 4)
+    assert set(enrich.PROMPTS) == {"full", "home"} and not hasattr(enrich, "LOOK_SCHEMA")
 
 
 def test_validate_rejects_non_objects():
@@ -192,12 +213,15 @@ def test_default_selection_and_storage(db):
     e = rows(conn)["A"]
     assert (e["status"], e["model"], e["model_resolved"], e["prompt_version"]) == (
         "ok", "sonnet", "claude-sonnet-x", enrich.PROMPT_VERSION)
-    assert e["input_hash"] and e["created_at"] and json.loads(e["data"])["parquet"]["value"] == "yes"
+    stored = json.loads(e["data"])
+    assert e["input_hash"] and e["created_at"] and stored["renovated_or_recent"]["value"] == "yes"
+    assert not {"aesthetic", "floor_type", "parquet", "flooring", "summer_comfort"} & set(stored)
+    assert e["look_version"] is None and e["look_at"] is None          # the column stays, nothing writes it
     l = next(x for x in load_listings(cfg.db_path) if x["source_id"] == "A")
     assert l["ai"]["bedrooms"]["value"] == 2 and l["ai"]["meta"]["model"] == "sonnet" and l["ai_status"] == "ok"
-    assert (l["aesthetic"], l["parquet"], l["renovated_or_recent"]) == (0.7, "yes", "yes")
+    assert l["renovated_or_recent"] == "yes" and "aesthetic" not in l and "parquet" not in l
     big = next(x for x in load_listings(cfg.db_path) if x["source_id"] == "big")
-    assert big["ai"] is None and big["aesthetic"] is None and big["parquet"] is None and big["ai_status"] is None
+    assert big["ai"] is None and big["renovated_or_recent"] is None and big["ai_status"] is None
 
 
 def test_per_run_cap_and_limit(db):
@@ -225,16 +249,36 @@ def test_reenriched_only_when_description_photos_or_prompt_version_change(db, mo
     assert enrich.run(conn, cfg, call=Caller(), photos=no_photos)["selected"] == 3             # prompt version
 
 
+def test_a_version_4_sheet_with_its_taste_fields_is_kept_and_not_enriched_again(db):
+    """Lot K: a sheet written by PROMPT_VERSION 4 (aesthetic, floor_type, layout checklist...) stays valid as it is:
+    neither the hourly run nor `--outdated` asks for it again, and the read layer passes its fields on unread."""
+    conn, cfg, *_ = db
+    enrich.run(conn, cfg, call=Caller(), photos=no_photos)
+    old = dict(good_answer(), **REMOVED, parquet=F("yes"), flooring=F("parquet"))
+    old["home"] = dict(old["home"], **REMOVED_HOME, outdoor=dict(old["home"]["outdoor"], enclosed=True))
+    conn.execute("UPDATE enrichments SET data=?, prompt_version=4, look_version=1, look_at='2026-11-01T00:00:00Z'",
+                 (json.dumps(old, ensure_ascii=False),))
+    conn.commit()
+    assert enrich.run(conn, cfg, call=Caller(), photos=no_photos)["selected"] == 0
+    assert enrich.run(conn, cfg, outdated=True, call=Caller(), photos=no_photos)["selected"] == 0
+    e = rows(conn)["A"]
+    assert e["prompt_version"] == 4 and json.loads(e["data"])["aesthetic"]["score"] == 0.7      # untouched
+    l = next(x for x in load_listings(cfg.db_path) if x["source_id"] == "A")
+    assert l["ai_status"] == "ok" and l["renovated_or_recent"] == "yes"
+    assert not {"aesthetic", "parquet", "aesthetic_estimate", "surface_eff", "surface_eff_detail"} & set(l)
+    assert set(l["layout"]) == set(home_mod.LAYOUT_KEYS) and set(l["outdoor"]) == set(home_mod.OUTDOOR_KEYS)
+
+
 def test_invalid_answer_is_a_failure_and_nothing_is_kept(db):
     conn, cfg, *_ = db
     bad = good_answer()
-    bad["aesthetic"]["score"] = 7
+    bad["building_period"]["confidence"] = 7
     r = enrich.run(conn, cfg, call=Caller(bad), photos=no_photos)
     assert r["failed"] == 3 and r["ok"] == 0
     e = rows(conn)["A"]
     assert e["status"] == "failed" and e["data"] is None and e["error"].startswith("schema:")
     l = next(x for x in load_listings(cfg.db_path) if x["source_id"] == "A")
-    assert l["ai"] is None and l["ai_status"] == "failed" and l["aesthetic"] is None
+    assert l["ai"] is None and l["ai_status"] == "failed" and l["renovated_or_recent"] is None
     # same input: not retried by default, retried on demand
     assert enrich.run(conn, cfg, call=Caller(), photos=no_photos)["selected"] == 0
     assert enrich.run(conn, cfg, retry_failed=True, call=Caller(), photos=no_photos)["ok"] == 3
@@ -369,23 +413,22 @@ def a_household(enabled=None, context="", **budget):
 
 def test_prompts_never_name_the_first_household():
     for active in (None, set()):
-        for mode in ("full", "home", "look"):
+        for mode in ("full", "home"):
             p = enrich.system_prompt(mode, active)
             assert not FIRST_HOUSEHOLD.search(p), FIRST_HOUSEHOLD.search(p)
-    for mode in ("full", "home", "look"):
+    for mode in ("full", "home"):
         p = enrich.build_prompt(dict(record(), source="bienici"), ["/x/photo_1.jpg"], nonce="abc123", mode=mode)
         assert not FIRST_HOUSEHOLD.search(p.replace(record()["description"] or "", ""))
 
 
 @pytest.mark.parametrize("on, present, absent", [
-    (["parking", "office", "pets", "rent_cap", "employer_reserved"],
-     ["home office (yes when", '"included" only when a place', "Pinel, LLI", "Action Logement", "small pet animal"],
+    (["parking", "rent_cap", "employer_reserved"],
+     ['"included" only when a place', "Pinel, LLI", "Action Logement"],
      ["not relevant here"]),
-    ([], ['second_room_office: not relevant here', 'parking: not relevant here', 'rent_cap_signals: not relevant here',
-          'employer_scheme and employer_scheme_reason: not relevant here', 'enclosed: not relevant here'],
-     ["home office (yes when", '"included" only when a place', "Pinel, LLI", "Action Logement", "small pet animal"]),
-    (["pets", "parking"], ["small pet animal", '"included" only when a place', "second_room_office: not relevant here"],
-     ["Action Logement", "home office (yes when"]),
+    ([], ['parking: not relevant here', 'rent_cap_signals: not relevant here',
+          'employer_scheme and employer_scheme_reason: not relevant here'],
+     ['"included" only when a place', "Pinel, LLI", "Action Logement"]),
+    (["parking"], ['"included" only when a place', "rent_cap_signals: not relevant here"], ["Action Logement"]),
 ])
 def test_fragments_follow_the_active_criteria(cfg, tmp_path, on, present, absent):
     cfg.household = a_household(on)
@@ -397,8 +440,20 @@ def test_fragments_follow_the_active_criteria(cfg, tmp_path, on, present, absent
         assert s in system, s
     for s in absent:
         assert s not in system, s
-    home = enrich.command(cfg, tmp_path, "home")
-    assert ("small pet animal" in home[home.index("--system-prompt") + 1]) == ("pets" in on)
+
+
+TASTE_WORDS = ("aesthetic", "parquet", "sofa", "pet animal", "home office")
+
+
+@pytest.mark.parametrize("on", [None, set(), {"parking", "rent_cap", "employer_reserved"}])
+def test_no_prompt_asks_for_a_taste_of_the_first_household(on):
+    """Lot K: the prompts ask for facts only, whatever the active criteria."""
+    for mode in ("full", "home"):
+        for kind in ("rent", "buy"):
+            p = enrich.system_prompt(mode, on, kind).lower()
+            assert not [w for w in TASTE_WORDS if w in p], mode
+    p = enrich.build_prompt(dict(record(), source="bienici"), [], nonce="abc123").lower()
+    assert not [w for w in TASTE_WORDS if w in p.replace((record()["description"] or "").lower(), "")]
 
 
 def test_seed_household_keeps_every_fragment(cfg, tmp_path):
@@ -501,7 +556,7 @@ def test_api_backend_without_model_is_a_configuration_error(db, monkeypatch):
 def test_buy_wording_replaces_every_rental_wording_and_drops_the_rental_fragments():
     for old, _ in enrich.BUY_WORDING:                     # a prompt change must not silently skip one replacement
         assert old in enrich.SYSTEM_PROMPT or old in enrich.HOME_SYSTEM_PROMPT, old
-    for mode in ("full", "home", "look"):
+    for mode in ("full", "home"):
         rent, buy = enrich.system_prompt(mode), enrich.system_prompt(mode, None, "buy")
         assert rent == enrich.system_prompt(mode, None, "rent")                       # a rental: unchanged
         assert "looking for a flat to buy" in buy and "to rent." not in buy

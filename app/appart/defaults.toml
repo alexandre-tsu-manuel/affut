@@ -68,6 +68,7 @@ distance_slack_m = 300                # two EXACT positions (geo_precision_m = 0
 near_m = 1000                         # positions within 1 km are the same place whatever commune each site wrote (stated blurs are optimistic)
 ref_tail_digits = 5                   # lot number = last run of >= 5 digits of a reference (SNI_0000_389736 = A810-389736)
 single_inventory_sources = ["inli", "cdchabitat"]   # the landlord's own site: one entry per dwelling, never two for one flat
+programme_recent_year = 2012          # lots of a programme (appart/features/programme.py): only buildings from that year on, or new-build in the text, are linked
 group_twin_lots = true                # true: twin lots of one programme (same pictures, other floor / lot) share a card, kind "lots"
 price_tie_eur = 1.0                   # primary publication: rents within 1 EUR are equal (cents rounded by an aggregator)
 # Review classes (dashboard page "Doublons à vérifier"; they decide what is shown for review, never what is grouped)
@@ -210,19 +211,6 @@ module_seconds = 120                  # total run time of the local modules per 
 [captures]
 # Browser captures (appart/captures.py). dir, dashboard_db and capture_config come from [paths] of affut.toml;
 # [advanced.captures] may set scope_recheck_sites.
-
-[surface_eff]
-# Effective surface = stated surface corrected as the household values it (appart/features/home.py).
-# needed_bedrooms derives from the criterion `office` of the household: 2 when it is on, 1 otherwise.
-extra_wc_m2 = 1.5                     # each WC beyond the first is lost space
-entrance_factor = 0.5                 # an entrance hall counts half
-entrance_default_m2 = 3.0             # entrance present, size unknown
-extra_bedroom_factor = 0.5
-extra_bedroom_default_m2 = 10.0
-cellar_factor = 0.3                   # a cellar is extra surface, degraded
-cellar_default_m2 = 4.0
-loggia_factor = 0.4                   # added when outside the stated surface, else (1 - factor) is removed
-loggia_default_m2 = 0.0               # loggia of unknown size: no adjustment
 
 [recheck]
 # Cross-site re-check (appart/recheck.py): when a publication of a flat goes missing / is removed, the other
