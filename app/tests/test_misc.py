@@ -87,12 +87,12 @@ def test_slim_view_keeps_paths_and_drops_weight(conn, cfg, clock):
     assert len(s["description"]) == 200 and s["description_truncated"] is True
     assert "history" not in s and "raw" not in s and s["price_history"] == full["price_history"]
     for k in ("id", "source", "url", "rent_cc", "surface", "rooms", "city", "insee", "lat", "lon", "geo_precision_m",
-              "status", "first_seen_at", "last_seen_at", "removed_at", "dup_group", "aesthetic", "parquet",
-              "renovated_or_recent", "ai", "ai_status"):
+              "status", "first_seen_at", "last_seen_at", "removed_at", "dup_group", "renovated_or_recent", "ai", "ai_status"):
         assert s[k] == full[k], k
     f, g = full["features"], s["features"]
     assert g["workplace"] == f["workplace"] and g["paris_minutes"] == f["paris_minutes"] and g["price"] == f["price"]
-    assert g["summer"] == f["summer"] and g["merged"] == f["merged"]
+    assert g["summer"] == f["summer"] and g["merged"] == f["merged"]          # summer facts (no composite score)
+    assert not {"aesthetic", "parquet", "surface_eff", "surface_eff_detail"} & set(s)
     assert g["shops"]["pharmacy"]["walk_min"] == f["shops"]["pharmacy"]["walk_min"]
     assert g["shops"]["supermarkets_within_10min"] == f["shops"]["supermarkets_within_10min"]
     assert g["text"]["parking"]["value"] == f["text"]["parking"]["value"] and "evidence" not in g["text"]["parking"]

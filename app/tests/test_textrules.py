@@ -141,17 +141,33 @@ def test_flat_sharing(text, value):
     assert t.flat_sharing(text)["value"] == value
 
 
-@pytest.mark.parametrize("text,rooms,bedrooms,office", [
-    ("T3 dont 2 chambres", 3, 2, None),
-    ("Appartement trois pièces comprenant deux chambres", 3, 2, None),
-    ("F4 avec une chambre parentale, une chambre d'enfant et un bureau", 4, 2, True),
-    ("3 pièces de 68 m2 : séjour, 1 chambre", 3, 1, None),
-    ("Appartement de type 4 avec 3 belles chambres", 4, 3, None),
-    ("Proche bureau de poste", None, None, None),
+@pytest.mark.parametrize("text,rooms,bedrooms", [
+    ("T3 dont 2 chambres", 3, 2),
+    ("Appartement trois pièces comprenant deux chambres", 3, 2),
+    ("F4 avec une chambre parentale, une chambre d'enfant et un bureau", 4, 2),
+    ("3 pièces de 68 m2 : séjour, 1 chambre", 3, 1),
+    ("Appartement de type 4 avec 3 belles chambres", 4, 3),
+    ("Proche bureau de poste", None, None),
 ])
-def test_room_hints(text, rooms, bedrooms, office):
+def test_room_hints(text, rooms, bedrooms):
     r = t.room_hints(text)
-    assert (r["rooms"], r["bedrooms"], r["office"]) == (rooms, bedrooms, office)
+    assert (r["rooms"], r["bedrooms"]) == (rooms, bedrooms)
+    assert "office" not in r                         # lot K: an office room is a household's taste, not a fact
+
+
+@pytest.mark.parametrize("listing,ai,expected", [
+    ({"year_built": 2018, "description": "Bel appartement", "dpe": "B"}, None,
+     {"year": 2018, "period": None, "new": False, "renovated": False, "dpe": "B"}),
+    ({"title": "T2 neuf", "description": "Résidence neuve, livraison 2027"}, None,
+     {"year": None, "period": None, "new": True, "renovated": False, "dpe": None}),
+    ({"description": "Appartement entièrement rénové", "year_built": 1650}, None,
+     {"year": None, "period": None, "new": False, "renovated": True, "dpe": None}),
+    ({"description": "Ancien"}, {"building_period": {"value": "after_2015"}, "renovated_or_recent": {"value": "yes"}},
+     {"year": None, "period": "after_2015", "new": True, "renovated": True, "dpe": None}),
+])
+def test_recency_facts(listing, ai, expected):
+    """Age and state of the building (moved from the former features/look.py): facts only."""
+    assert t.recency(listing, ai) == expected
 
 
 def test_extract_uses_title_and_description():

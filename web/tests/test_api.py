@@ -104,8 +104,7 @@ def test_unknown_stays_unknown_never_false(filled):
     j1 = ls["jinka:j1"]                      # no features computed
     assert j1["parking"] is None and j1["cellar"] is None and j1["paris"] is None and j1["drive"] is None
     assert j1["summer"]["ac"] is None and j1["dpe"] is None and j1["has_features"] is False
-    # nothing known: the backend's neutral estimate (never zero), marked as a rule estimate
-    assert j1["aesthetic"] == {"score": 0.5, "parquet": None, "renovated_or_recent": None, "basis": "regle"}
+    assert j1["renovated_or_recent"] is None
 
 
 def test_neighbourhood_inputs_are_optional_and_read_when_present():
@@ -148,57 +147,40 @@ def test_list_is_slim_and_the_full_listing_is_served_on_demand(filled):
 # (the size budget of the list, and everything about its lean shape: tests/test_lean.py)
 
 
-def test_aesthetic_estimate_floor_and_basis_reach_the_page():
-    """Backend features.look: every listing has an aesthetic estimate; the page gets it as the note, with a short
-    `basis` when it is not a note of interior photos, and the floor of the living areas (parquet = wood-look floor)."""
-    base = {"source": "s", "source_id": "1"}
-    # a laminate floor seen on interior photos: counts like a parquet, no basis key (the list payload stays small)
-    a = adapter.adapt({**base, "aesthetic": 0.7, "parquet": "yes", "wood_floor": True, "floor_type": "stratifie", "aesthetic_basis": "photos_interieur",
-                       "aesthetic_estimate": {"score": 0.7, "basis": "photos_interieur", "confidence": 0.6, "note": "x"}})
-    assert a["aesthetic"] == {"score": 0.7, "parquet": "yes", "renovated_or_recent": None, "floor": "stratifie"}
-    assert adapter.slim(a)["aesthetic"] == {"score": 0.7, "parquet": "yes", "renovated_or_recent": None}     # list: the kind of wood-look floor stays in the detail
-    # the model's estimate from the text, tiles
-    a = adapter.adapt({**base, "aesthetic": 0.82, "parquet": "no", "wood_floor": False, "floor_type": "carrelage",
-                       "aesthetic_estimate": {"score": 0.82, "basis": "texte", "confidence": 0.4, "note": "x"}})
-    assert a["aesthetic"] == {"score": 0.82, "parquet": "no", "renovated_or_recent": None, "basis": "texte", "floor": "carrelage"}
-    assert adapter.adapt({**base, "aesthetic": 0.6, "aesthetic_estimate": {"score": 0.6, "basis": "photos_partielles"}})["aesthetic"]["basis"] == "partiel"
-    # not enriched (or a sheet without a score): the backend rule is the note, marked "regle"; unknown floor: no key
-    a = adapter.adapt({**base, "aesthetic": None, "parquet": None, "wood_floor": None, "floor_type": None,
-                       "aesthetic_estimate": {"score": 0.75, "basis": "regle", "confidence": 0.4, "note": "x"}})
-    assert a["aesthetic"] == {"score": 0.75, "parquet": None, "renovated_or_recent": None, "basis": "regle"}
-    assert adapter.slim(a)["aesthetic"] == a["aesthetic"]
-    # a lot of a new-build programme: the note of the residence replaces the lot's own, with the number of lots
-    a = adapter.adapt({**base, "aesthetic": 0.8, "parquet": "no", "wood_floor": False, "floor_type": "carrelage", "floor_note": "Résidence : carrelage dans le séjour, parquet dans les chambres",
-                       "aesthetic_estimate": {"score": 0.72, "basis": "programme", "confidence": 0.6, "note": "Esthétique de la résidence (3 lots), d'après les photos de 2 autres lots de la résidence."},
-                       "programme": {"id": "prg-44", "lots": 3, "photo_lots": 2, "own": {"score": 0.8, "basis": "photos_partielles"}, "deviates": False},
-                       "ai": {"summary_fr": "x", "aesthetic": {"score": 0.8, "justification": "Estimation sans photo intérieure : neuf, DPE A."}}})
-    assert a["aesthetic"] == {"score": 0.72, "parquet": "no", "renovated_or_recent": None, "basis": "programme", "floor": "carrelage", "lots": 3}
-    assert adapter.slim(a)["aesthetic"] == a["aesthetic"] and a["floor_note"].startswith("Résidence : carrelage")
-    assert a["ai"]["aesthetic_note"] == ("Esthétique de la résidence (3 lots), d'après les photos de 2 autres lots de la résidence. Cette annonce seule : 80 %. "
-                                         "Estimation sans photo intérieure : neuf, DPE A.")
-    # a lot that deviates on its own interior photos keeps its note; the reason is in the note
-    a = adapter.adapt({**base, "aesthetic": 0.4, "aesthetic_estimate": {"score": 0.4, "basis": "photos_interieur", "note": "Les photos de ce lot montrent un niveau différent du reste de la résidence (40 % contre 71 % pour 4 lots) : sa propre note est gardée."},
-                       "programme": {"id": "prg-1", "lots": 4, "own": {"score": 0.4, "basis": "photos_interieur"}, "deviates": True}, "ai": {"summary_fr": "x", "aesthetic": {"score": 0.4, "justification": "Brut."}}})
-    assert a["aesthetic"] == {"score": 0.4, "parquet": None, "renovated_or_recent": None} and a["ai"]["aesthetic_note"].startswith("Les photos de ce lot montrent un niveau différent")
-    # a backend without the estimate: as before
-    assert adapter.adapt(base)["aesthetic"] == {"score": None, "parquet": None, "renovated_or_recent": None}
+def test_no_taste_field_reaches_the_page():
+    """Lot K: the page gets no note of looks, no wood-look floor, no effective surface, no layout or outdoor
+    judgement, even from a backend (or a sheet) that still holds them; the facts stay."""
+    old = {"source": "s", "source_id": "1", "aesthetic": 0.7, "parquet": "yes", "wood_floor": True, "floor_type": "stratifie",
+           "floor_note": "Résidence : carrelage", "aesthetic_basis": "photos_interieur", "surface": 70, "surface_eff": 66,
+           "surface_eff_detail": [{"label": "Second WC", "m2_delta": -1.5, "assumed": True}], "renovated_or_recent": "yes",
+           "aesthetic_estimate": {"score": 0.7, "basis": "photos_interieur", "confidence": 0.6, "note": "x"},
+           "programme": {"id": "prg-44", "lots": 3, "listings": 4},
+           "outdoor": {"kind": "jardin", "m2": 40, "ground_floor": True, "private": True, "enclosed": True, "cat_safe": True},
+           "layout": {"main_bedroom_m2": 12, "main_bedroom_ok": True, "bedroom_cupboard": True, "office_room": True, "living_m2": 28,
+                      "living_fits_sofa": False, "living_reason": "trop juste", "kitchen_open": True, "wc_separate": True, "wc_count": 1,
+                      "bathroom_count": 1, "bedroom_count": 2},
+           "features": {"text": {"rooms": {"rooms": 3, "bedrooms": 2, "office": True}}},
+           "ai": {"summary_fr": "Grand T4 clair.", "flooring": {"value": "mixed"}, "living_room": {"value": "sizeable"},
+                  "second_room_office": {"value": "yes"}, "kitchen_layout": {"value": "open"},
+                  "aesthetic": {"score": 0.65, "justification": "Séjour lumineux."},
+                  "red_flags": [{"flag": "cuisine à aménager", "evidence": "x"}], "questions_for_visit": ["Le parking est-il inclus ?"]}}
+    for a in (adapter.adapt(old), adapter.slim(adapter.adapt(old))):
+        assert not {"aesthetic", "surface_eff", "surface_eff_detail", "office", "floor_note"} & set(a)
+        assert a["renovated_or_recent"] == "yes"
+        assert a["outdoor"] == {"kind": "jardin", "m2": 40.0, "ground_floor": True, "private": True}
+        assert a["layout"] == {"main_bedroom_m2": 12.0, "living_m2": 28.0, "kitchen_open": True, "wc_separate": True,
+                               "wc_count": 1.0, "bathroom_count": 1.0, "bedroom_count": 2.0}
+    a = adapter.adapt(old)
+    assert set(a["ai"]) == {"summary", "kitchen", "questions", "red_flags"}
+    assert a["ai"]["summary"].startswith("Grand T4") and a["ai"]["kitchen"] == "open"
+    assert a["ai"]["questions"] == ["Le parking est-il inclus ?"] and a["ai"]["red_flags"][0]["flag"] == "cuisine à aménager"
 
 
 def test_optional_enrichment_fields_are_read_when_present():
-    base = {"source": "s", "source_id": "1", "features": {"enrichment": {"aesthetic": 0.8, "parquet": "yes"}, "text": {"renovated_or_recent": {"value": False}}}}
-    assert adapter.adapt(base)["aesthetic"] == {"score": 0.8, "parquet": "yes", "renovated_or_recent": "no"}
+    base = {"source": "s", "source_id": "1", "features": {"text": {"renovated_or_recent": {"value": False}}}}
+    assert adapter.adapt(base)["renovated_or_recent"] == "no"
     assert adapter.adapt(base)["ai"] is None
-    # documented shape (SCHEMA.md): top-level shortcuts + the `ai` sheet
-    doc = {"source": "s", "source_id": "2", "aesthetic": 0.65, "parquet": "unknown", "renovated_or_recent": "yes",
-           "ai": {"summary_fr": "Grand T4 clair. Proche du RER.", "flooring": {"value": "mixed", "confidence": 0.8, "evidence": "photo 1"},
-                  "aesthetic": {"score": 0.65, "confidence": 0.7, "justification": "Séjour lumineux, cuisine datée."},
-                  "red_flags": [{"flag": "cuisine à aménager", "evidence": "cuisine séparée à aménager"}], "questions_for_visit": ["Le parking est-il inclus ?"],
-                  "living_room": {"value": "unknown"}}}
-    a = adapter.adapt(doc)
-    assert a["aesthetic"] == {"score": 0.65, "parquet": None, "renovated_or_recent": "yes"}
-    assert a["ai"]["summary"].startswith("Grand T4") and a["ai"]["flooring"] == "mixed" and a["ai"]["living_room"] is None
-    assert a["ai"]["questions"] == ["Le parking est-il inclus ?"] and a["ai"]["red_flags"][0]["flag"] == "cuisine à aménager"
-    assert a["ai"]["aesthetic_note"] == "Séjour lumineux, cuisine datée."
+    assert adapter.adapt({"source": "s", "source_id": "2", "renovated_or_recent": "unknown"})["renovated_or_recent"] is None
 
 
 # ---- rent caps
@@ -640,39 +622,39 @@ def test_short_link_behind_the_prefix(filled):
     assert r.status_code == 302 and r.headers["location"] == f"../#a:{code}"      # resolves to /appart/#a:<code>
 
 
-# ---- total cost, effective surface, outdoor, layout, room_only
-NEW_KEYS = ("energy_cost_month", "total_cost_month", "total_cost_complete", "surface_eff", "outdoor", "layout", "room_only")
+# ---- total cost, outdoor, layout facts, room_only
+NEW_KEYS = ("energy_cost_month", "total_cost_month", "total_cost_complete", "outdoor", "layout", "room_only")
 
 
 def test_new_backend_fields_when_nothing_is_computed(filled):
-    """A listing the backend has computed nothing for: the total is the rent alone and says it is incomplete, the
-    effective surface is the stated one, outdoor and layout hold only nulls. A backend without these fields at all
+    """A listing the backend has computed nothing for: the total is the rent alone and says it is incomplete,
+    outdoor and layout hold only nulls. A backend without these fields at all
     (older read layer) gives None everywhere. Nothing is ever turned into False or 0."""
     slim = {l["key"]: l for l in filled.get("/api/listings").json()["listings"]}
     for key in ("jinka:j1", "bienici:b4", "bienici:h3"):                 # no features at all / plain features
         l, full = slim[key], filled.get("/api/listing", params={"key": key}).json()
-        assert l["energy_cost_month"] is None and l["total_cost_month"] == l["rent"] and l["total_cost_complete"] is False and l["surface_eff"] == l["surface"], l
+        assert l["energy_cost_month"] is None and l["total_cost_month"] == l["rent"] and l["total_cost_complete"] is False, l
         assert set(l["outdoor"].values()) == {None} and set(l["layout"].values()) == {None} and l["room_only"] is None
-        assert full["energy_cost_detail"]["method"] is None and full["energy_cost_detail"]["assumptions"] == [] and full["surface_eff_detail"] == []
-        assert "energy_cost_detail" not in l and "surface_eff_detail" not in l            # detail only
+        assert full["energy_cost_detail"]["method"] is None and full["energy_cost_detail"]["assumptions"] == []
+        assert "energy_cost_detail" not in l                                           # detail only
     assert "life" not in slim["bienici:b1"]["area"]                       # neighbourhood liveliness is not sent to the list any more
     bare = adapter.adapt({"source": "x", "source_id": "1"})
-    assert all(bare[k] is None for k in NEW_KEYS) and bare["energy_cost_detail"] is None and bare["surface_eff_detail"] == []
+    assert all(bare[k] is None for k in NEW_KEYS) and bare["energy_cost_detail"] is None
 
 
 def test_new_backend_fields_are_read_when_present(filled):
     slim = {l["key"]: l for l in filled.get("/api/listings").json()["listings"]}
     b1 = slim["bienici:b1"]
-    assert (b1["energy_cost_month"], b1["total_cost_month"], b1["total_cost_complete"], b1["surface_eff"]) == (118.0, 1568.0, True, 75.5)
-    assert b1["outdoor"] == {"kind": "jardin", "m2": 35.0, "ground_floor": True, "private": True, "enclosed": True, "cat_safe": True}
-    assert b1["layout"]["living_fits_sofa"] is True and b1["layout"]["wc_separate"] is True and b1["layout"]["wc_count"] == 2 and b1["layout"]["living_reason"].startswith("mur de")
+    assert (b1["energy_cost_month"], b1["total_cost_month"], b1["total_cost_complete"]) == (118.0, 1568.0, True)
+    assert b1["outdoor"] == {"kind": "jardin", "m2": 35.0, "ground_floor": True, "private": True}
+    assert b1["layout"] == {"main_bedroom_m2": 13.2, "living_m2": 29.0, "kitchen_open": True, "wc_separate": True, "wc_count": 2,
+                            "bathroom_count": 1, "bedroom_count": 2}
     assert b1["rent"] == 1450                                              # the rent itself is untouched: the cut and the cap still read it
     full = filled.get("/api/listing", params={"key": "bienici:b1"}).json()
     d = full["energy_cost_detail"]
     assert d["method"] == "dpe_classe" and d["annual_used"] == 1416 and d["heating_collective"] is False and len(d["assumptions"]) == 3
-    assert [(i["label"], i["m2_delta"], i["assumed"]) for i in full["surface_eff_detail"]][1] == ("Second WC", -1.5, True)
     b2 = slim["bienici:b2"]
-    assert b2["total_cost_month"] == 1985 and b2["outdoor"]["kind"] == "loggia" and b2["layout"]["office_room"] is False and b2["layout"]["main_bedroom_ok"] is None
+    assert b2["total_cost_month"] == 1985 and b2["outdoor"]["kind"] == "loggia" and b2["layout"]["living_m2"] == 18 and b2["layout"]["main_bedroom_m2"] is None
     assert b2["flat_sharing"] == "yes" and b2["room_only"] is None
     assert slim["bienici:b3"]["outdoor"]["kind"] == "balcon" and slim["bienici:b3"]["total_cost_complete"] is False
 
@@ -687,17 +669,17 @@ def test_room_only_is_passed_through():
 
 
 def test_new_fields_are_found_at_the_top_level_or_in_the_features_and_garbage_is_dropped():
-    top = adapter.adapt({"source": "x", "source_id": "1", "rent_cc": 1400, "total_cost_month": 1500, "energy_cost_month": 100, "surface_eff": 70, "room_only": True,
+    top = adapter.adapt({"source": "x", "source_id": "1", "rent_cc": 1400, "total_cost_month": 1500, "energy_cost_month": 100, "room_only": True,
                          "outdoor": {"kind": "terrasse", "m2": 12}, "features": {"total_cost_month": 9999}})
-    assert top["total_cost_month"] == 1500 and top["energy_cost_month"] == 100 and top["surface_eff"] == 70 and top["room_only"] is True
-    assert top["outdoor"] == {"kind": "terrasse", "m2": 12.0, "ground_floor": None, "private": None, "enclosed": None, "cat_safe": None}
+    assert top["total_cost_month"] == 1500 and top["energy_cost_month"] == 100 and top["room_only"] is True
+    assert top["outdoor"] == {"kind": "terrasse", "m2": 12.0, "ground_floor": None, "private": None}
     nested = adapter.adapt({"source": "x", "source_id": "2", "features": {"cost": {"total_cost_month": 1610, "total_cost_complete": False}, "space": {"layout": {"wc_separate": True}}}})
     assert nested["total_cost_month"] == 1610 and nested["total_cost_complete"] is False and nested["layout"]["wc_separate"] is True
-    bad = adapter.adapt({"source": "x", "source_id": "3", "total_cost_month": "cher", "surface_eff": True, "outdoor": "balcon", "layout": [1], "room_only": "yes",
-                         "energy_cost_detail": {"method": "pifomètre", "assumptions": "x"}, "surface_eff_detail": [{"m2_delta": -2}, "x", {"label": "Entrée", "m2_delta": "a"}]})
-    assert bad["total_cost_month"] is None and bad["surface_eff"] is None and bad["outdoor"] is None and bad["layout"] is None and bad["room_only"] is None
-    assert bad["energy_cost_detail"]["method"] is None and bad["surface_eff_detail"] == [{"label": "Entrée", "m2_delta": None, "assumed": False}]
-    assert adapter.adapt({"source": "x", "source_id": "4", "outdoor": {"kind": "piscine", "cat_safe": "oui"}})["outdoor"] == {"kind": None, "m2": None, "ground_floor": None, "private": None, "enclosed": None, "cat_safe": None}
+    bad = adapter.adapt({"source": "x", "source_id": "3", "total_cost_month": "cher", "outdoor": "balcon", "layout": [1], "room_only": "yes",
+                         "energy_cost_detail": {"method": "pifomètre", "assumptions": "x"}})
+    assert bad["total_cost_month"] is None and bad["outdoor"] is None and bad["layout"] is None and bad["room_only"] is None
+    assert bad["energy_cost_detail"]["method"] is None
+    assert adapter.adapt({"source": "x", "source_id": "4", "outdoor": {"kind": "piscine", "private": "oui"}})["outdoor"] == {"kind": None, "m2": None, "ground_floor": None, "private": None}
 
 
 # ---- answers of the Questions page
@@ -741,7 +723,7 @@ def test_answers_work_behind_the_prefix(filled):
 
 
 def test_a_formula_with_the_new_criteria_is_stored_as_given(client):
-    w = {"drive": 8, "paris": 5, "cost": 49, "surface": 4, "layout": 9.5, "parking": 2, "summer": 3, "outdoor": 2.5, "aesthetic": 3.5, "capped": 2, "safety": 4.5, "supermarket": 3.5, "pharmacy": 3.5}
+    w = {"drive": 8, "paris": 5, "cost": 49, "surface": 4, "parking": 2, "outdoor": 2.5, "capped": 2, "safety": 4.5, "supermarket": 3.5, "pharmacy": 3.5}
     s = {"version": 4, "weights": w, "cuts": {"parking": {"on": True}}}
     assert client.put("/api/settings", json={"settings": s}).json()["settings"]["weights"]["cost"] == 49
     assert TestClient(create_app()).get("/api/settings").json()["settings"] == s
@@ -781,6 +763,8 @@ def test_duel_reason_text_chips_and_mapping(client):
     assert client.get("/api/duel-reasons", params={"pending": True}).json()["reasons"] == []
     assert client.get("/api/duels").json()["duels"][0]["mapping"][0] == {"criterion": "rent", "theme": None, "polarity": 1, "confidence": 0.9}
     assert client.put(f"/api/duels/{d['id']}/mapping", json={"mapping": [{"criterion": "balcony"}]}).status_code == 422
+    for retired in ("summer", "layout"):      # lot K: a retired registry entry is no criterion any more
+        assert client.put(f"/api/duels/{d['id']}/mapping", json={"mapping": [{"criterion": retired}]}).status_code == 422
     assert client.put(f"/api/duels/{d['id']}/mapping", json={"mapping": [{"criterion": "cost"}, {"criterion": "paris"}]}).status_code == 200
     assert client.put(f"/api/duels/{d['id']}/mapping", json={"mapping": [{"polarity": 1}]}).status_code == 422
     assert client.put("/api/duels/999/mapping", json={"mapping": m}).status_code == 404

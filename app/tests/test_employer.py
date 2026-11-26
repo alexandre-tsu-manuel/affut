@@ -110,7 +110,7 @@ def test_resolve_stronger_verdict_wins():
 
 
 def test_the_sheet_schema_takes_the_field_without_requiring_it():
-    assert (enrich.PROMPT_VERSION, enrich.HOME_VERSION) == (4, 1)        # no new version: nothing is enriched again
+    assert (enrich.PROMPT_VERSION, enrich.HOME_VERSION) == (5, 1)        # 5 (lot K, removal): nothing is enriched again
     enrich.validate(good_answer())
     a = good_answer()
     a["home"] = good_home(employer_scheme="reserved", employer_scheme_reason="« Réservé aux salariés du privé »")

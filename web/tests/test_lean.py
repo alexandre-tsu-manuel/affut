@@ -1,4 +1,4 @@
-"""The lean list (api/listings?v=3, dash/adapter.py "lean list"): shape, parts, split, and the size budget of the
+"""The lean list (api/listings?v=4, dash/adapter.py "lean list"): shape, parts, split, and the size budget of the
 first payload. The page's side is in tests/lean.test.js; tests/lean_check.mjs checks both sides against each other."""
 import gzip
 import json
@@ -42,10 +42,10 @@ def gz(o) -> int:
 
 
 def parts(c) -> dict:
-    first = c.get("/api/listings", params={"v": 3}).json()
-    rest = c.get("/api/listings", params={"v": 3, "part": "rest", "tag": first["rest"]["tag"]}).json()["listings"] if first.get("rest") else []
+    first = c.get("/api/listings", params={"v": adapter.LEAN_VERSION}).json()
+    rest = c.get("/api/listings", params={"v": adapter.LEAN_VERSION, "part": "rest", "tag": first["rest"]["tag"]}).json()["listings"] if first.get("rest") else []
     return {"legacy": c.get("/api/listings").json()["listings"], "first": first, "rest": rest,
-            "hubs": c.get("/api/listings", params={"v": 3, "part": "hubs"}).json()["hubs"]}
+            "hubs": c.get("/api/listings", params={"v": adapter.LEAN_VERSION, "part": "hubs"}).json()["hubs"]}
 
 
 def node_check(tmp_path, payload: dict) -> dict:
@@ -72,24 +72,36 @@ def no_null(o, path="") -> list[str]:
     return out
 
 
+def test_lean_version_4_and_an_older_page_gets_the_slim_list(env):
+    """Lot K: LEAN_VERSION 4 (no taste field). A page that still asks for ?v=3 gets the slim list (every listing in
+    full, no `shape`), never a lean list of another shape than it expects."""
+    assert adapter.LEAN_VERSION == 4
+    fixture.build(env / "appart.db")
+    c = TestClient(create_app())
+    first = c.get("/api/listings", params={"v": 4}).json()
+    assert first["v"] == 4 and "shape" in first
+    older = c.get("/api/listings", params={"v": 3}).json()
+    assert "shape" not in older and older["listings"] == c.get("/api/listings").json()["listings"]
+    for l in first["listings"] + older["listings"]:
+        assert not {"aesthetic", "surface_eff"} & set(l)
+
+
 # ---- one listing
 def test_lean_listing_drops_what_the_list_never_reads():
     full = adapter.adapt({"source": "bienici", "source_id": "b1", "status": "active", "rent_cc": 1500, "surface": 70, "rooms": 3, "thumbnail_url": "https://x/t.jpg",
-                          "photos": [f"https://x/{i}.jpg" for i in range(12)], "layout": {"living_fits_sofa": None, "living_reason": "Surface inconnue", "wc_separate": True},
+                          "photos": [f"https://x/{i}.jpg" for i in range(12)], "layout": {"living_m2": 24, "wc_separate": True},
                           "ai": {"summary_fr": "Un trois pièces."}})
     s = adapter.slim(full)
     l = adapter.lean(s)
     assert "key" not in l and "slim" not in l
     assert l["photos"] == s["photos"][:3] and len(l["photos"]) == adapter.LEAN_PHOTOS and l["photo_count"] == 12      # the count stays the real one
     assert l["thumbnail_url"] is None                                   # the listing has photos and the thumbnail is not one of them
-    assert l["layout"]["living_reason"] is None and l["layout"]["wc_separate"] is True
+    assert l["layout"]["living_m2"] == 24 and l["layout"]["wc_separate"] is True                     # facts stay as they are
     assert l["ai"] == {"summary": "Un trois pièces."} and adapter.lean(s, summary=False)["ai"] is None
-    assert s["photos"] == full["photos"][:8] and s["layout"]["living_reason"]                                         # the slim listing itself is not touched
-    # kept when the list reads it: the only picture, the picture that is also the first photo, the sofa that does not fit
+    assert s["photos"] == full["photos"][:8]                                                                        # the slim listing itself is not touched
+    # kept when the list reads it: the only picture, the picture that is also the first photo
     assert adapter.lean({**s, "photos": []})["thumbnail_url"] == "https://x/t.jpg"
     assert adapter.lean({**s, "thumbnail_url": s["photos"][1]})["thumbnail_url"] == s["photos"][1]
-    assert adapter.lean({**s, "layout": {**s["layout"], "living_fits_sofa": False}})["layout"]["living_reason"] == "Surface inconnue"
-    assert adapter.lean(s, reason=True)["layout"]["living_reason"] == "Surface inconnue"                              # ... or does not fit for another publication of the flat
     # the driving time keeps its three figures, not how it was computed
     d = adapter.lean({**s, "drive": {"mid": 20.0, "lo": 19.0, "hi": 21.0, "method": "valhalla", "loc_basis": "exact", "estimate": True}})["drive"]
     assert d == {"mid": 20.0, "lo": 19.0, "hi": 21.0, "estimate": True}
@@ -175,7 +187,7 @@ def test_first_part_is_lean_and_the_second_part_completes_it(env, tmp_path):
     c = TestClient(create_app())
     p = parts(c)
     first, rest, legacy = p["first"], p["rest"], p["legacy"]
-    assert first["v"] == 3 and first["count"] == len(legacy) == 48 and first["db"] == {"present": True, "error": None} and first["generated_at"]
+    assert first["v"] == adapter.LEAN_VERSION and first["count"] == len(legacy) == 48 and first["db"] == {"present": True, "error": None} and first["generated_at"]
     assert first["rest"]["count"] == len(rest) > 0 and len(first["listings"]) + len(rest) == 48
     assert {f"{l['source']}:{l['source_id']}" for l in first["listings"] + rest} == {l["key"] for l in legacy}
     for l in first["listings"] + rest:
@@ -190,7 +202,7 @@ def test_first_part_is_lean_and_the_second_part_completes_it(env, tmp_path):
     out = node_check(tmp_path, {**p, "formulas": userdb.stored_formulas(env / "dashboard.db")})
     assert out["listings"] == 48 and out["rest"] == len(rest) and out["deferred"]["removed"] + out["deferred"]["cut"] > 0
     # compressed once, served as it is
-    r = c.get("/api/listings", params={"v": 3}, headers={"Accept-Encoding": "gzip"})
+    r = c.get("/api/listings", params={"v": adapter.LEAN_VERSION}, headers={"Accept-Encoding": "gzip"})
     assert r.headers["content-encoding"] == "gzip" and r.json()["rest"] == first["rest"]
 
 
@@ -198,23 +210,23 @@ def test_second_part_follows_its_first_part_and_says_when_it_is_stale(env, monke
     from dash import app as app_module
     fixture.build(env / "appart.db")
     c = TestClient(create_app())
-    first = c.get("/api/listings", params={"v": 3}).json()
+    first = c.get("/api/listings", params={"v": adapter.LEAN_VERSION}).json()
     tag = first["rest"]["tag"]
-    assert c.get("/api/listings", params={"v": 3, "part": "rest"}).json()["tag"] == tag                # without a tag: the current one
-    assert c.get("/api/listings", params={"v": 3, "part": "rest", "tag": "nope"}).status_code == 409
-    assert c.get("/api/listings", params={"v": 3, "part": "rest", "tag": "nope"}).json() == {"stale": True, "tag": tag}
+    assert c.get("/api/listings", params={"v": adapter.LEAN_VERSION, "part": "rest"}).json()["tag"] == tag                # without a tag: the current one
+    assert c.get("/api/listings", params={"v": adapter.LEAN_VERSION, "part": "rest", "tag": "nope"}).status_code == 409
+    assert c.get("/api/listings", params={"v": adapter.LEAN_VERSION, "part": "rest", "tag": "nope"}).json() == {"stale": True, "tag": tag}
     # the listings change: a new first part, a new tag; the second part of the page that loaded just before is still served
     monkeypatch.setattr(app_module, "CACHE_SECONDS", 0)
     conn = sqlite3.connect(env / "appart.db")
     conn.execute("UPDATE listings SET status='removed', removed_at='2026-11-16T10:00:00Z' WHERE source='bienici' AND source_id='b3'"); conn.commit(); conn.close()
-    second = c.get("/api/listings", params={"v": 3}).json()
+    second = c.get("/api/listings", params={"v": adapter.LEAN_VERSION}).json()
     assert second["rest"]["tag"] != tag and second["rest"]["count"] == first["rest"]["count"] + 1
-    old = c.get("/api/listings", params={"v": 3, "part": "rest", "tag": tag})
+    old = c.get("/api/listings", params={"v": adapter.LEAN_VERSION, "part": "rest", "tag": tag})
     assert old.status_code == 200 and len(old.json()["listings"]) == first["rest"]["count"]
     # a flat somebody stars comes back to the first part at the next request (no reload of the listings needed)
     monkeypatch.setattr(app_module, "CACHE_SECONDS", 3600)
     userdb.set_favourite(env / "dashboard.db", "p1", "bienici", "b3", True)
-    third = c.get("/api/listings", params={"v": 3}).json()
+    third = c.get("/api/listings", params={"v": adapter.LEAN_VERSION}).json()
     assert third["rest"]["count"] == first["rest"]["count"] and any(l["source_id"] == "b3" for l in third["listings"])
     assert third["generated_at"] == second["generated_at"]
 
@@ -247,16 +259,16 @@ def test_hubs_part_holds_what_the_listings_left_out(env, monkeypatch):
         return out
     monkeypatch.setattr(adapter, "slim", slim)
     c = TestClient(create_app())
-    first = c.get("/api/listings", params={"v": 3}).json()
+    first = c.get("/api/listings", params={"v": adapter.LEAN_VERSION}).json()
     ls = {f"{l['source']}:{l['source_id']}": l for l in first["listings"]}
     assert first["hubs"] == "lazy" and ls["bienici:b1"]["paris"] == {"complete": True, "door": door} and ls["bienici:b2"]["paris"] == {"complete": True, "hubs": hubs}
-    assert c.get("/api/listings", params={"v": 3, "part": "hubs"}).json() == {"v": 3, "part": "hubs", "hubs": {"bienici:b1": hubs}}
+    assert c.get("/api/listings", params={"v": adapter.LEAN_VERSION, "part": "hubs"}).json() == {"v": adapter.LEAN_VERSION, "part": "hubs", "hubs": {"bienici:b1": hubs}}
 
 
 def test_empty_and_absent_databases_answer_the_lean_list_too(env):
-    d = TestClient(create_app()).get("/api/listings", params={"v": 3}).json()
-    assert d["db"] == {"present": False, "error": None} and d["listings"] == [] and d["count"] == 0 and d["rest"] is None and d["hubs"] is None and d["v"] == 3
-    assert TestClient(create_app()).get("/api/listings", params={"v": 3, "part": "rest"}).json()["listings"] == []
+    d = TestClient(create_app()).get("/api/listings", params={"v": adapter.LEAN_VERSION}).json()
+    assert d["db"] == {"present": False, "error": None} and d["listings"] == [] and d["count"] == 0 and d["rest"] is None and d["hubs"] is None and d["v"] == adapter.LEAN_VERSION
+    assert TestClient(create_app()).get("/api/listings", params={"v": adapter.LEAN_VERSION, "part": "rest"}).json()["listings"] == []
 
 
 # ---- the real database: the budget, and the page's own code on the real answers

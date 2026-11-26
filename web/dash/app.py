@@ -113,17 +113,28 @@ class MappingIn(BaseModel):
     mapping: list[MapItem] = Field(default_factory=list, max_length=20)
 
 
-# The former fixed list of the duel-reasons job: still accepted in a mapping (one analysed before the registry is sent
-# again unchanged by the job), never offered any more.
-LEGACY_CRITERIA = ("drive", "paris", "rent", "surface", "bedrooms", "parking", "cellar", "summer", "capped", "aesthetic", "safety", "life", "supermarket", "pharmacy")
+def _resolved() -> list[dict]:
+    from appart import criteria, deploy, household
+    d = deploy.get()
+    return criteria.resolved(household.load(d), d)
 
 
 def criteria_keys() -> list[str]:
     """The criteria a duel reason can map to (§7): the `weight_key` of every enabled criterion of the resolved
-    registry, destinations of role `score` included, in the registry's order."""
-    from appart import criteria, deploy, household
-    d = deploy.get()
-    return [c["weight_key"] for c in criteria.resolved(household.load(d), d) if c["weight_key"] and c["enabled"]]
+    registry, destinations of role `score` and the household's own criteria included, in the registry's order."""
+    return [c["weight_key"] for c in _resolved() if c["weight_key"] and c["enabled"]]
+
+
+# Ids of the duel-reasons job before the registry existed that name no registry criterion but a plain fact of the
+# listing: still accepted in a mapping (one analysed back then is sent again unchanged by the job), never offered.
+FORMER_FACT_CRITERIA = ("rent", "bedrooms", "cellar", "life")
+
+
+def legacy_criteria() -> set[str]:
+    """Also accepted in a mapping, never offered: the weight key and the id of every criterion of the resolved
+    registry, enabled or not (a mapping analysed while a criterion was on is sent again unchanged by the job), and
+    FORMER_FACT_CRITERIA."""
+    return {k for c in _resolved() for k in (c.get("weight_key"), c.get("id")) if k} | set(FORMER_FACT_CRITERIA)
 
 
 class AnswerIn(BaseModel):
@@ -249,7 +260,7 @@ def create_app() -> FastAPI:
     @app.get("/api/listings")
     def listings(request: Request, v: int = 0, part: str = "", tag: str = ""):
         """The list (list, map, scoring). The full object of one listing: /api/listing?key=source:source_id.
-        ?v=3 (the page): the LEAN list, in parts (adapter.py, "lean list"): the first payload, small; `part=rest&tag=`
+        ?v=4 (the page): the LEAN list, in parts (adapter.py, "lean list"): the first payload, small; `part=rest&tag=`
         the flats no profile sees by default (asked right after the first paint; 409 when the listings changed since
         that first part: the page then reads everything again); `part=hubs` the minutes to every hub.
         Without `v` (a page loaded before the lean list, any other reader): every listing in the slim shape, as before.
@@ -487,7 +498,7 @@ def create_app() -> FastAPI:
 
     @app.put("/api/duels/{duel_id}/mapping")
     def put_duel_mapping(duel_id: int, m: MappingIn):
-        items, known = [], set(criteria_keys()) | set(LEGACY_CRITERIA)
+        items, known = [], set(criteria_keys()) | legacy_criteria()
         for it in m.mapping:
             if it.criterion and it.criterion not in known:
                 raise HTTPException(422, f"critère inconnu: {it.criterion}")
