@@ -47,7 +47,7 @@ test('without a custom criterion: the notes of the snapshot, nothing unrated, no
   for (const [fi, id, score0, base0, cut0] of snap.results.slice(0, 300)) {
     const s = effective(fs[fi], hh), r = score(ls.get(id), s);
     assert.equal('_custom' in s, false);
-    assert.equal(r.score, score0); assert.equal(r.base, base0); assert.equal(r.cut ? 1 : 0, cut0); assert.deepEqual(r.unrated, []);
+    near(r.score, score0, 1e-12); near(r.base, base0, 1e-12);   // not to the last bit: see sameNote in scoring.test.js assert.equal(r.cut ? 1 : 0, cut0); assert.deepEqual(r.unrated, []);
   }
 });
 
