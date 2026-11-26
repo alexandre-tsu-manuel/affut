@@ -4,8 +4,9 @@
 #   scripts/run_demo.sh            # port 8800
 #   scripts/run_demo.sh 8810       # another port
 #
-# Environment: DEMO_LISTINGS (default 400), DEMO_SEED (default 2026), DEMO_DIR (build there and keep it, instead of a
-# temporary directory removed on exit). Needs uv; works offline once both environments are installed (app/, web/).
+# Environment: DEMO_LISTINGS (default 400), DEMO_SEED (default 2026), DEMO_KIND (rent, the default: a household that
+# rents; buy: a household that buys, sale listings), DEMO_DIR (build there and keep it, instead of a temporary directory
+# removed on exit). Needs uv; works offline once both environments are installed (app/, web/).
 # Stop with Ctrl-C.
 set -euo pipefail
 
@@ -17,6 +18,9 @@ if ! [[ "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1024 || PORT > 65535 )); then
 fi
 if (( PORT == 8767 )); then
     echo "port 8767 is the default port of a real installation: choose another one" >&2; exit 2
+fi
+if [[ "${DEMO_KIND:-rent}" != rent && "${DEMO_KIND:-rent}" != buy ]]; then
+    echo "DEMO_KIND expected: rent or buy" >&2; exit 2
 fi
 if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
     echo "port $PORT is already in use: scripts/run_demo.sh <port>" >&2; exit 1
@@ -37,7 +41,7 @@ export AFFUT_CONFIG="$OUT/affut.toml" AFFUT_AUTH_MODE=none
 
 echo "building the demo data in $OUT ..."
 (cd "$REPO/app" && uv run --frozen --quiet python ../scripts/make_demo_data.py --out "$OUT" \
-    --listings "${DEMO_LISTINGS:-400}" --seed "${DEMO_SEED:-2026}" --port "$PORT")
+    --listings "${DEMO_LISTINGS:-400}" --seed "${DEMO_SEED:-2026}" --kind "${DEMO_KIND:-rent}" --port "$PORT")
 
 COOKIES="$(cd "$REPO/web" && uv run --frozen --quiet python ../scripts/demo/sessions.py)"
 
