@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Location logement Yvelines - CDC Habitat</title>
+<!-- SYNTHETIC fixture: structure of a department search page (embedded searchBootstrap + server-rendered cards),
+     invented lots, addresses, prices and pictures. -->
+</head>
+<body>
+<main>
+<section class="results">
+	<h1>Location de logements dans les Yvelines</h1>
+	<div class="cards">
+
+	<!-- a lot with its photo carousel; absolute links -->
+	<article class="residenceCard">
+		<div class="image" style="position: relative;">
+			<div class="carousel" id="carousel900101">
+				<div class="images">
+					<div class="item"><a href="https://www.cdc-habitat.fr/annonces-immobilieres/location/ile-de-france/yvelines/limay/900101"><img src="https://img.example.invalid/referentiel-photos/900101-1.jpg" alt="2 pièces - RDC - 47m² - 612,40 € - Photo #0"></a></div>
+					<div class="item"><a href="https://www.cdc-habitat.fr/annonces-immobilieres/location/ile-de-france/yvelines/limay/900101"><img src="https://img.example.invalid/referentiel-photos/900101-2.jpg" alt="2 pièces - RDC - 47m² - 612,40 € - Photo #1"></a></div>
+					<div class="item"><a href="https://www.cdc-habitat.fr/annonces-immobilieres/location/ile-de-france/yvelines/limay/900101"><img src="https://img.example.invalid/referentiel-photos/900101-3.jpg" alt="2 pièces - RDC - 47m² - 612,40 € - Photo #2"></a></div>
+				</div>
+				<div class="arrow prev slick-arrow"></div>
+				<div class="arrow next slick-arrow"></div>
+			</div>
+			<div class="label label-pink small tooltiped">Logement intermédiaire</div>
+			<div class="tooltipBubble"><p>Logement à loyer modéré. L'attribution est soumise à plafonds de ressources.</p></div>
+			<button class="addToFavourites" data-idlot="900101"><span class="sr-only">Ajouter aux favoris</span></button>
+		</div>
+		<div class="description">
+			<div class="type small">Appartement</div>
+			<a href="https://www.cdc-habitat.fr/annonces-immobilieres/location/ile-de-france/yvelines/limay/900101"><h3 class="h4">2 pièces -
+								RDC - 47m²</h3></a>
+			<div class="notes small">Ascenseur, Eau froide comprise, Parking</div>
+			<div class="location small">LIMAY (78520)</div>
+			<div class="price">612,40 €</div>
+		</div>
+	</article>
+
+	<!-- a second lot, relative links -->
+	<article class="residenceCard">
+		<div class="image" style="position: relative;">
+			<div class="carousel" id="carousel900102">
+				<div class="images">
+					<div class="item"><a href="/annonces-immobilieres/location/ile-de-france/yvelines/trappes/900102"><img src="https://img.example.invalid/referentiel-photos/900102-1.jpg" alt="Photo #0"></a></div>
+					<div class="item"><a href="/annonces-immobilieres/location/ile-de-france/yvelines/trappes/900102"><img src="https://img.example.invalid/referentiel-photos/900102-2.jpg" alt="Photo #1"></a></div>
+				</div>
+			</div>
+			<div class="label label-blue small">Logement libre</div>
+		</div>
+		<div class="description">
+			<div class="type small">Appartement</div>
+			<a href="/annonces-immobilieres/location/ile-de-france/yvelines/trappes/900102"><h3 class="h4">3 pièces - 1er étage - 66,5m²</h3></a>
+			<div class="notes small">Balcon, Cave</div>
+			<div class="location small">TRAPPES (78190)</div>
+			<div class="price">1 245,00 €</div>
+		</div>
+	</article>
+
+	<!-- a lot whose card has no picture -->
+	<article class="residenceCard">
+		<div class="image" style="position: relative;">
+			<div class="label label-pink small tooltiped">Logement intermédiaire</div>
+		</div>
+		<div class="description">
+			<div class="type small">Appartement</div>
+			<a href="https://www.cdc-habitat.fr/annonces-immobilieres/location/ile-de-france/yvelines/st-cyr-l-ecole/900103"><h3 class="h4">4 pièces - 3ème étage - 81m²</h3></a>
+			<div class="notes small">Ascenseur</div>
+			<div class="location small">ST CYR L ECOLE (78210)</div>
+			<div class="price">1 390,00 €</div>
+		</div>
+	</article>
+
+	<!-- a programme card (no lot link): not a result -->
+	<article class="residenceCard">
+		<div class="image">
+			<div class="carousel" id="carouselProgramme1">
+				<div class="images">
+					<div class="item"><img src="https://img.example.invalid/referentiel-photos/programme-1.jpg" alt="Résidence"></div>
+				</div>
+			</div>
+		</div>
+		<div class="description">
+			<a class="residence small" href="https://www.cdc-habitat.fr/programme/exemple/residence-des-exemples"><h3 class="h4">Résidence des Exemples</h3></a>
+		</div>
+	</article>
+
+	</div>
+</section>
+</main>
+<script type="text/javascript">
+	var map = null;
+	var currentTableauLots = [];
+
+	var searchBootstrap = {"needsClientRefresh":false,"boundsExpanded":true,"lotCount":5,"hasLieu":true,"lbLieu":"Yvelines","nbLatitudeBase":"48.80000","nbLongitudeBase":"1.95000","lots":[{"id_lot":"900101","id_programme":null,"id_article":"910101","nb_prix":"612,40","latitude":"48.99010","longitude":"1.73020","categorie_logement":"intermediaire"},{"id_lot":"900102","id_programme":null,"id_article":"910102","nb_prix":"1 245,00","latitude":"48.92310","longitude":"2.18710","categorie_logement":"libre"},{"id_lot":"900103","id_programme":null,"id_article":"910103","nb_prix":"1 390,00","latitude":"48.80020","longitude":"2.06110","categorie_logement":"intermediaire"},{"id_lot":"900104","id_programme":null,"id_article":"910104","nb_prix":"980,15","latitude":"48.95010","longitude":"1.90020","categorie_logement":"social"},{"id_lot":"900105","id_programme":null,"id_article":"910105","nb_prix":"65,00","latitude":"48.99010","longitude":"1.73020","categorie_logement":"stationnement"}]};
+
+	function drawResultsMap(tableau) {
+		currentTableauLots = tableau;
+	}
+</script>
+</body>
+</html>

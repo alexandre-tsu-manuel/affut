@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://affut.example.org/schema/affut.schema.json",
+  "title": "Configuration de déploiement d'Affût (affut.toml, docs/ARCHITECTURE.md §5.2)",
+  "description": "Une clé inconnue est une erreur. Règles croisées (https hors localhost, issuer d'un fournisseur oidc, modèle du backend api, sections [advanced.*], graine [household]) : vérifiées par appart.deploy.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": 1 },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "public_url": { "$ref": "#/$defs/url" },
+        "host": { "type": "string", "minLength": 1 },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "trusted_proxies": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "internal_url": { "$ref": "#/$defs/url" }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "var_dir": { "$ref": "#/$defs/path" },
+        "data_dir": { "$ref": "#/$defs/path" },
+        "routing_dir": { "$ref": "#/$defs/path" },
+        "db": { "$ref": "#/$defs/path" },
+        "dashboard_db": { "$ref": "#/$defs/path" },
+        "captures_dir": { "$ref": "#/$defs/path" },
+        "photos_dir": { "$ref": "#/$defs/path" },
+        "mail_dir": { "$ref": "#/$defs/path" },
+        "log_dir": { "$ref": "#/$defs/path" },
+        "cache_dir": { "$ref": "#/$defs/path" },
+        "backup_dir": { "$ref": "#/$defs/path" },
+        "capture_config": { "$ref": "#/$defs/path" },
+        "lock_file": { "$ref": "#/$defs/path" }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session_days": { "type": "integer", "minimum": 1, "maximum": 365 },
+        "session_idle_days": { "type": "integer", "minimum": 1, "maximum": 365 },
+        "bootstrap_ttl_hours": { "type": "integer", "minimum": 1, "maximum": 720 },
+        "invitation_ttl_hours": { "type": "integer", "minimum": 1, "maximum": 720 },
+        "providers": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+          "additionalProperties": { "$ref": "#/$defs/provider" }
+        },
+        "legacy_basic": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "logins": {
+              "type": "object",
+              "propertyNames": { "minLength": 1, "maxLength": 64 },
+              "additionalProperties": { "$ref": "#/$defs/member_id" }
+            }
+          }
+        }
+      }
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preset": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+        "packs": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z]{2}$" } },
+        "timezone": { "type": "string", "minLength": 1 },
+        "custom": { "type": "object" }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "array", "uniqueItems": true,
+          "items": { "enum": ["bienici", "inli", "cdchabitat", "jinka", "mail", "captures"] }
+        },
+        "jinka": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "token_file": { "$ref": "#/$defs/path" },
+            "api": { "$ref": "#/$defs/url" },
+            "recheck_hours": { "type": "number", "minimum": 0 },
+            "assumed_geo_precision_m": { "type": "number", "minimum": 0 }
+          }
+        },
+        "mail": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["host"],
+          "properties": {
+            "host": { "type": "string", "minLength": 1 },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "tls_hostname": { "type": "string", "minLength": 1 },
+            "authserv_id": { "type": "string", "minLength": 1 },
+            "folders": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+            "sites": { "type": "array", "items": { "enum": ["leboncoin", "seloger", "pap"] } },
+            "env_file": { "$ref": "#/$defs/path" }
+          }
+        }
+      }
+    },
+    "enrich": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "backend": { "enum": ["cli", "api"] },
+        "model": { "type": "string", "minLength": 1 },
+        "claude_bin": { "type": "string", "minLength": 1 },
+        "per_run_cap": { "type": "integer", "minimum": 0 },
+        "timeout_seconds": { "type": "integer", "minimum": 1 },
+        "max_photos": { "type": "integer", "minimum": 0, "maximum": 40 }
+      }
+    },
+    "routing": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "enabled": { "type": "boolean" } }
+    },
+    "journeys": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "enabled": { "type": "boolean" } }
+    },
+    "household": { "type": "object" },
+    "advanced": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+      "properties": {
+        "criteria": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_active": { "type": "integer", "minimum": 0, "maximum": 50 },
+            "batch_size": { "type": "integer", "minimum": 1, "maximum": 20 },
+            "per_run_cap": { "type": "integer", "minimum": 0 },
+            "timeout_seconds": { "type": "integer", "minimum": 1 },
+            "min_confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+            "tests_per_day": { "type": "integer", "minimum": 0 },
+            "test_sample": { "type": "integer", "minimum": 1, "maximum": 20 },
+            "max_description_chars": { "type": "integer", "minimum": 100 },
+            "model": { "type": "string", "minLength": 1 }
+          }
+        }
+      },
+      "additionalProperties": { "type": "object" }
+    }
+  },
+  "$defs": {
+    "url": { "type": "string", "pattern": "^https?://[^\\s/?#]+[^\\s]*$" },
+    "path": { "type": "string", "minLength": 1 },
+    "member_id": { "type": "string", "pattern": "^(p[12]|m_[a-hjkmnp-z2-9]{10})$" },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preset", "client_id"],
+      "properties": {
+        "preset": { "enum": ["google", "microsoft", "apple", "gitlab", "github", "oidc"] },
+        "client_id": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "issuer": { "$ref": "#/$defs/url" },
+        "scopes": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "tenant": { "type": "string", "minLength": 1 },
+        "base_url": { "$ref": "#/$defs/url" },
+        "team_id": { "type": "string", "minLength": 1 },
+        "key_id": { "type": "string", "minLength": 1 },
+        "private_key_file": { "$ref": "#/$defs/path" },
+        "trust_email": { "type": "boolean" },
+        "allow_http_issuer": { "type": "boolean" }
+      }
+    }
+  }
+}

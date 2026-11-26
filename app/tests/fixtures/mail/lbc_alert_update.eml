@@ -1,0 +1,34 @@
+Authentication-Results: mx.example.invalid; dkim=pass header.d=leboncoin.fr
+ header.s=s1; spf=pass smtp.mailfrom=bounce.leboncoin.fr
+From: leboncoin <no-reply@leboncoin.fr>
+To: Alertes <alerts@example.invalid>
+Subject: Baisse de prix sur une annonce de votre recherche
+Date: Thu, 12 Nov 2026 09:08:00 +0000
+Message-ID: <synthetic-lbc_alert_update@example.invalid>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============3523349126013358827=="
+
+--===============3523349126013358827==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Version texte indisponible.
+
+--===============3523349126013358827==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<table class=3D"card"><tr>
+ <td><a href=3D"https://www.leboncoin.fr/ad/locations/2900000001?utm_source=
+=3Dpricedrop"><img src=3D"https://img.leboncoin.fr/api/v1/lbcpb1/images/aa/11=
+.jpg?rule=3Dad-image" width=3D"180" alt=3D""></a></td>
+ <td><a href=3D"https://www.leboncoin.fr/ad/locations/2900000001?utm_source=
+=3Dpricedrop" style=3D"font-weight:bold">Appartement 3 pi=C3=A8ces lumineux p=
+roche gare</a>
+  <p>1 190 =E2=82=AC</p><p></p><p></p>
+  <a href=3D"https://www.leboncoin.fr/ad/locations/2900000001?utm_source=3Dpr=
+icedrop">Voir l'annonce</a></td></tr></table>
+
+--===============3523349126013358827==--

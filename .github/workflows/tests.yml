@@ -1,0 +1,59 @@
+# The four test suites of the repository. No step reaches a listing site: the tests read anonymised pages from
+# app/tests/fixtures/ and build a synthetic reference with scripts/make_demo_data.py. Network access is only used to
+# install the tools and the locked dependencies (uv.lock) from their registries.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: ${{ matrix.project }} (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [app, web]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install Python
+        run: uv python install 3.12
+      - name: Install locked dependencies
+        working-directory: ${{ matrix.project }}
+        run: uv sync --frozen --python 3.12
+      - name: pytest
+        working-directory: ${{ matrix.project }}
+        run: uv run --frozen pytest -q
+
+  node:
+    name: ${{ matrix.project }} (node --test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [web, extension]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: node --test
+        working-directory: ${{ matrix.project }}
+        run: node --test

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Affût</title>
+<meta name="theme-color" content="#F6F6FB" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F0F28" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="static/brand/icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="static/brand/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="static/brand/icons/apple-touch-icon-180.png">
+<link rel="manifest" href="static/manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Figtree:wght@400..700&display=swap">
+<link rel="stylesheet" href="static/brand/tokens.css">
+<link rel="stylesheet" href="static/css/app.css">
+<link rel="stylesheet" href="static/css/dupreview.css">
+<link rel="stylesheet" href="static/css/questions.css">
+<link rel="stylesheet" href="static/css/compare.css">
+<link rel="stylesheet" href="static/css/duo.css">
+</head>
+<body class="view-list loading">
+<header class="top">
+  <a class="brand" id="logo" href="./" aria-label="Affût, revenir aux annonces"></a>
+  <nav class="tabs" role="tablist" aria-label="Vues">
+    <span class="tab-ind" aria-hidden="true"></span>
+    <button role="tab" id="tabbtn-list" data-tab="list" aria-selected="true">Annonces</button>
+    <button role="tab" id="tabbtn-fav" data-tab="fav" aria-selected="false">Favoris<span id="fav-count" class="nav-count" hidden></span></button>
+    <button role="tab" id="tabbtn-questions" data-tab="questions" aria-selected="false">Questions</button>
+    <button role="tab" id="tabbtn-map" data-tab="map" aria-selected="false">Carte</button>
+    <button role="tab" id="tabbtn-market" data-tab="market" aria-selected="false">Marché</button>
+  </nav>
+  <span class="top-gap"></span>
+  <button id="new-pill" class="new-pill" hidden></button>
+  <div class="fresh-wrap" id="account-wrap">
+    <button id="account-btn" class="profile-btn" aria-expanded="false" aria-controls="account-pop" aria-label="Compte"><i class="ini" id="account-ini" aria-hidden="true">?</i><span id="account-name">Compte</span></button>
+    <div id="account-pop" class="popover acct-pop" hidden></div>
+  </div>
+  <div class="fresh-wrap">
+    <button id="fresh" class="fresh" aria-expanded="false" aria-controls="fresh-pop"><i class="dot" aria-hidden="true"></i><span id="fresh-text">chargement</span></button>
+    <div id="fresh-pop" class="popover" hidden></div>
+  </div>
+</header>
+
+<div class="layout">
+  <main>
+    <section class="hero" id="hero" aria-label="Recherche">
+      <svg class="rings" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="30"/><circle cx="200" cy="200" r="62"/><circle cx="200" cy="200" r="94"/><circle cx="200" cy="200" r="126"/><circle cx="200" cy="200" r="158"/><circle cx="200" cy="200" r="190"/></svg>
+      <h1 id="headline" aria-live="polite"></h1>
+      <p id="summary" class="summary"></p>
+      <div class="filters" id="filters">
+        <div class="filters-main">
+          <input id="f-text" type="search" placeholder="Ville, loyer, réf. ou lien d'annonce, mot-clé" aria-label="Recherche : ville, loyer exact, surface (80 m2), référence ou lien d'annonce, mot-clé" aria-describedby="search-note">
+          <button id="filters-toggle" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="fsheet"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M6 10h8M8.5 14.5h3"/></svg>Filtres<span id="filters-n" class="nav-count" hidden></span></button>
+          <span id="sort-main" class="sort-slot"></span>
+          <button id="panel-toggle" class="btn" aria-expanded="false" aria-controls="panel">Réglages du score</button>
+        </div>
+        <div id="search-note" class="search-note" role="status" hidden></div>
+        <div id="active-filters" class="active-filters" aria-label="Filtres actifs" hidden></div>
+      </div>
+    </section>
+
+    <section id="tab-list" class="tab-panel">
+      <div id="cards" class="cards"></div>
+      <div id="empty" class="empty" hidden></div>
+      <div id="more" class="more" hidden><button id="more-btn" class="btn">Afficher plus</button></div>
+    </section>
+
+    <section id="tab-fav" class="tab-panel" hidden>
+      <div class="fav-bar" id="fav-bar">
+        <div class="seg" id="fav-who" role="tablist" aria-label="Favoris de qui"></div>
+        <span id="fav-sort-wrap" class="sort-slot"></span>
+      </div>
+      <div id="fav-cards" class="fav-cards"></div>
+      <div id="fav-empty" class="empty" hidden></div>
+    </section>
+
+    <section id="tab-questions" class="tab-panel" hidden>
+      <div id="questions"></div>
+    </section>
+
+    <section id="tab-map" class="tab-panel map-view" hidden>
+      <div id="map-list" class="map-list" aria-label="Annonces sur la carte"></div>
+      <div class="map-wrap">
+        <div id="map" class="map"></div>
+        <div id="map-layers" class="map-layers"></div>
+        <div id="map-zone" class="map-zone" role="status" aria-live="polite" hidden></div>
+        <div id="map-peek" class="map-peek" hidden></div>
+        <div id="map-note" class="map-note" hidden></div>
+      </div>
+    </section>
+
+    <section id="tab-market" class="tab-panel" hidden>
+      <div id="market"></div>
+    </section>
+  </main>
+
+  <aside id="panel" class="panel" aria-label="Réglages du score">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="panel-head">
+      <h2>Réglages du score</h2>
+      <button id="panel-pin" class="btn ghost small" aria-pressed="false" title="Garder les réglages ouverts à côté de la liste">Épingler</button>
+      <button id="panel-close" class="btn ghost small" aria-label="Fermer les réglages">Fermer</button>
+    </div>
+    <div class="panel-actions">
+      <button id="save" class="btn primary">Enregistrer</button>
+      <button id="reset" class="btn">Réinitialiser</button>
+      <span id="panel-state" class="panel-state"></span>
+    </div>
+    <div id="panel-body"></div>
+  </aside>
+</div>
+<footer class="foot"><span>Affût, recherche d'appartement</span><a href="static/ext/index.html">Extension Chrome (Leboncoin, SeLoger)</a><a href="marque/">Identité visuelle et logo animé</a></footer>
+
+<div id="splash" class="splash" role="status" aria-label="Chargement des annonces">
+  <svg class="rings" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="30"/><circle cx="200" cy="200" r="62"/><circle cx="200" cy="200" r="94"/><circle cx="200" cy="200" r="126"/><circle cx="200" cy="200" r="158"/><circle cx="200" cy="200" r="190"/></svg>
+  <div id="splash-logo" class="splash-logo"></div>
+</div>
+<div id="backdrop" class="backdrop" hidden></div>
+<aside id="sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Détail de l'annonce" hidden>
+  <div class="grab" id="sheet-grab" aria-hidden="true"></div>
+  <button id="sheet-close" class="btn sheet-close" aria-label="Fermer">Fermer</button>
+  <div id="sheet-body" class="sheet-body"></div>
+</aside>
+<aside id="fsheet" class="fsheet" role="dialog" aria-modal="true" aria-labelledby="fsheet-title" hidden>
+  <div class="grab" id="fsheet-grab" aria-hidden="true"></div>
+  <div class="fsheet-head">
+    <h2 id="fsheet-title">Filtres</h2>
+    <button id="fsheet-close" class="btn ghost small" aria-label="Fermer les filtres">Fermer</button>
+  </div>
+  <div id="fsheet-body" class="fsheet-body"></div>
+  <div class="fsheet-foot">
+    <button id="fsheet-reset" class="btn ghost" disabled>Réinitialiser</button>
+    <button id="fsheet-count" class="btn primary"></button>
+    <span id="fsheet-live" class="sr-only" role="status" aria-live="polite"></span>
+  </div>
+</aside>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script type="module" src="static/js/app.js"></script>
+<script type="module" src="static/js/dupreview.js"></script>
+</body>
+</html>

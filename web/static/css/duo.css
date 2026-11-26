@@ -1,0 +1,62 @@
+/* Two profiles, two independent formulas: the other profile's score beside mine (information only), the one-time
+   notice, the "À deux" screen of the Questions tab. Colours and sizes come from the brand tokens through app.css. */
+
+/* "Chloé : 71" beside the active profile's ring: quiet, never competing with the ring */
+.omark { display: inline-flex; align-items: center; gap: .45em; margin-top: 4px; padding: .2em .7em .2em .55em; border-radius: var(--r-pill); border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink-2); font: var(--fw-semibold) var(--t-xs)/1.35 var(--font-body); font-variant-numeric: tabular-nums; max-width: 100%; cursor: help; }
+.omark[hidden] { display: none; }
+.omark-dot { width: .6em; height: .6em; border-radius: 50%; flex: none; background: var(--line-strong); }
+.omark.cut { color: var(--muted); border-style: dashed; }
+.omark.cut .omark-dot { background: none; border: 1.5px solid var(--muted); }
+.head-txt > .omark, .sheet-head .omark { align-self: flex-start; }
+
+/* one-time notice above the list */
+#formula-notice-box:empty { display: none; }
+body.view-map #formula-notice-box, body.view-market #formula-notice-box { display: none; }
+.fnotice { position: relative; margin: var(--s3) 0 var(--s4); padding: var(--s4) var(--s5); border-radius: var(--r-l); background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--brand); box-shadow: var(--e1); max-width: 760px; }
+.fnotice h2 { font-size: var(--t-l); margin: 0 0 var(--s2); }
+.fnotice p { margin: 0 0 var(--s3); font-size: var(--t-s); }
+.fnotice .fold { margin: 0 0 var(--s3); }
+.fnotice-btns { display: flex; gap: var(--s2); flex-wrap: wrap; }
+
+/* "À deux": the two formulas side by side */
+.qs-duo-legend { display: flex; gap: var(--s4); flex-wrap: wrap; margin: var(--s2) 0; }
+.qs-duo-who { display: inline-flex; align-items: center; gap: .45em; font-weight: var(--fw-semibold); font-size: var(--t-s); }
+.qs-duo-who i { width: .8em; height: .8em; border-radius: 3px; flex: none; background: var(--brand); }
+.qs-duo-who:is(.m0, .m1, .m2, .m3, .m4, .m5, .m6, .m7) i { background: var(--m); }
+.qs-duo-w { display: grid; gap: 2px; }
+.qs-duo-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 0 var(--s3); align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.qs-duo-name { font-weight: var(--fw-semibold); font-size: var(--t-s); }
+.qs-duo-bars { display: grid; gap: 3px; }
+.qs-duo-bar { display: grid; grid-template-columns: minmax(0, 1fr) 3.2em; gap: var(--s2); align-items: center; }
+.qs-duo-bar .bar { display: block; height: 9px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+.qs-duo-bar .bar i { display: block; height: 100%; border-radius: 5px; background: var(--brand); transform-origin: left center; }
+.qs-duo-bar:is(.m0, .m1, .m2, .m3, .m4, .m5, .m6, .m7) .bar i { background: var(--m); }
+.qs-duo-bar b { font: var(--fw-semibold) var(--t-xs)/1 var(--font-body); font-variant-numeric: tabular-nums; text-align: right; color: var(--ink-2); }
+.qs-duo-scroll { overflow-x: auto; }
+.qs-duo-cuts { width: 100%; border-collapse: collapse; font-size: var(--t-s); table-layout: fixed; }
+.qs-duo-cuts th { text-align: left; padding: 6px var(--s2); border-bottom: 2px solid var(--line-strong); }
+.qs-duo-cuts td { padding: 6px var(--s2); border-bottom: 1px solid var(--line); vertical-align: top; }
+.qs-duo-cuts td.none { color: var(--muted); font-style: italic; }
+.qs-duo-cuts tr.diff td:not(.none) { font-weight: var(--fw-semibold); }
+
+/* "Vos coups de cœur communs" */
+#q-common-intro .qs-num { width: 4.6em; margin: 0 .3em; }
+.qs-common { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: 4px; counter-reset: common; }
+.qs-common li { counter-increment: common; }
+.qs-common-btn { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; text-align: left; border: 1px solid var(--line); background: var(--surface); min-height: var(--tap); padding: var(--s2) var(--s3); border-radius: var(--r-m); cursor: pointer; color: inherit; font: inherit; }
+.qs-common-btn:hover { background: var(--surface-2); }
+.qs-common li.fav .qs-common-btn { border-color: var(--accent); }
+.qs-common-what { font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qs-common-what::before { content: counter(common) ". "; color: var(--muted); font-variant-numeric: tabular-nums; }
+.qs-common-ranks { display: flex; gap: var(--s2) var(--s4); flex-wrap: wrap; align-items: center; font-size: var(--t-xs); color: var(--ink-2); }
+.qs-common-ranks .qs-duo-who { font-size: var(--t-xs); font-weight: 500; }
+
+@media (max-width: 600px) {
+  .fnotice { padding: var(--s3) var(--s4); }
+  .fnotice-btns .btn { flex: 1 1 100%; }
+  .qs-duo-row { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 7px 0; }
+  /* four steps on a phone: the numbers go, the names stay whole */
+  .qs-steps:has(#q-step-duo) .qs-step { padding: 0 6px; min-width: 0; flex: 1 1 auto; }
+  .qs-steps:has(#q-step-duo) .qs-step i { display: none; }
+}

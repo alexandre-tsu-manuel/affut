@@ -1,0 +1,12 @@
+# Free-text reasons of the duels, mapped to criteria by the model; does nothing while [enrich] enabled = false.
+[Unit]
+Description=Affût - duel-reasons (toutes les 6 heures)
+
+[Timer]
+Unit=affut@duel-reasons.service
+OnCalendar=*-*-* 00/6:40:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

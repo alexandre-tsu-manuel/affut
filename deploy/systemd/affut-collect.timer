@@ -1,0 +1,12 @@
+# Collection of the sources of [sources] enabled. Check each site's terms before enabling a source (docs/SOURCES.md).
+[Unit]
+Description=Affût - collect (toutes les 3 heures)
+
+[Timer]
+Unit=affut@collect.service
+OnCalendar=*-*-* 00/3:10:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

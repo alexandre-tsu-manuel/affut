@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" color="#000">
+  <!-- Affût — hand-written mark, 64 px grid, 7 px strokes. Geometry lives in logo.js. -->
+  <title>Affût</title>
+  <path d="M8 24 32 6l24 18"/>
+  <path d="M14 31v8a18 18 0 0 0 36 0v-8"/>
+  <circle cx="32" cy="39" r="6.5" fill="currentColor" stroke="none"/>
+</svg>

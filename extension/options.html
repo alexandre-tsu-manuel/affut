@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Affût — réglages de l'extension</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body class="options">
+<main>
+  <h1><img src="icons/icon-48.png" alt="">Affût — réglages</h1>
+  <p class="muted">L'extension copie vers votre serveur Affût les annonces et les recherches que vous consultez sur les sites autorisés (Leboncoin, SeLoger, et ceux que vous autorisez depuis la fenêtre de l'extension). Rien n'est envoyé ailleurs.</p>
+
+  <label for="server">Adresse de votre serveur Affût</label>
+  <input id="server" type="url" spellcheck="false" autocomplete="off" placeholder="https://affut.example.net/">
+  <p class="hint muted">L'adresse de la page d'Affût, telle qu'elle s'affiche dans votre navigateur. À l'enregistrement, Chrome vous demande d'autoriser l'extension à s'y connecter.</p>
+
+  <label for="token">Jeton d'API</label>
+  <input id="token" type="password" spellcheck="false" autocomplete="off" placeholder="afm_…">
+  <p class="hint muted">Créez un jeton dans Affût (votre compte, « Jetons d'API »), puis collez-le ici. Affût ne l'affiche qu'une fois ; il ne sert qu'à envoyer des captures et se révoque à tout moment depuis Affût.</p>
+
+  <div class="actions">
+    <button id="save" class="primary" type="button">Enregistrer</button>
+    <button id="test" type="button">Tester la connexion</button>
+  </div>
+  <p id="result" role="status"></p>
+  <p id="member" class="muted" hidden></p>
+
+  <h2>Mode autopilote</h2>
+  <p class="muted">Inactif par défaut. Il ne fonctionne sur un site que si deux conditions sont réunies : Affût l'autorise pour ce site (le propriétaire du foyer a déclaré, dans les Réglages d'Affût, que le foyer dispose de l'autorisation du site), et vous avez coché ci-dessous votre propre déclaration pour ce site. Sinon, le bouton « Activer » de ce site reste inactif et la fenêtre de l'extension dit pourquoi.</p>
+  <p class="muted">Votre déclaration est gardée dans ce navigateur et transmise à votre serveur Affût. Vous pouvez la décocher à tout moment : l'autopilote de ce site s'arrête aussitôt.</p>
+  <p class="muted">Une fois ces conditions remplies, c'est vous qui l'activez depuis la fenêtre de l'extension, site par site ; jamais tout seul à l'ouverture du navigateur. Chaque site a sa propre fenêtre, son rythme et ses compteurs. Si un site demande une vérification (captcha), son autopilote s'arrête sans rien tenter.</p>
+  <div id="ap-sites"></div>
+  <p class="muted">Valeurs par défaut (celles de la configuration du site, si vous laissez un champ vide) : 30 s, 80 pages par session, 300 par jour, reprise après 6 h (0 = jamais, déblocage manuel). « Ouvrir aussi les annonces hors critères » : décoché par défaut, l'autopilote n'ouvre alors que les annonces qui passent vos critères (et celles à revérifier) ; la fenêtre de l'extension indique combien sont laissées de côté. La page suivante n'est jamais chargée avant la fin de la capture et de l'envoi des photos de la page en cours. Un rythme rapide augmente le risque de vérification par le site.</p>
+
+  <div class="actions">
+    <button id="save-ap" class="primary" type="button">Enregistrer</button>
+  </div>
+  <p id="result-ap" role="status"></p>
+  <p class="muted">Le jeton est gardé dans ce navigateur (stockage local de l'extension) et n'est envoyé qu'au serveur ci-dessus.</p>
+  <p id="version" class="muted"></p>
+</main>
+<script src="lib/config.builtin.js"></script>
+<script src="lib/core.js"></script>
+<script src="lib/net.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

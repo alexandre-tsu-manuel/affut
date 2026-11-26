@@ -1,0 +1,32 @@
+# One command of app/ (python -m appart <command>), started by the timers affut-*.timer:
+#   affut@jobs.service, affut@collect.service, affut@enrich.service, affut@duel-reasons.service...
+# By hand: sudo systemctl start affut@collect.service ; journalctl -u affut@collect.service
+# Same assumptions as affut-web.service. The commands reach the server at [server] internal_url with the service
+# token (AFFUT_SERVICE_TOKEN, or <var_dir>/service.token written by the server).
+[Unit]
+Description=Affût - commande %i
+After=network-online.target affut-web.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=affut
+Group=affut
+Environment=AFFUT_CONFIG=/etc/affut/affut.toml
+EnvironmentFile=/etc/affut/affut.env
+WorkingDirectory=/opt/affut/app
+ExecStart=/opt/affut/app/.venv/bin/python -m appart %i
+TimeoutStartSec=6h
+Nice=10
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/affut
+StateDirectory=affut
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

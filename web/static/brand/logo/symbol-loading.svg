@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" class="afl" data-state="loading" style="color:#2A2473;--afl-dot:#FFB000">
+  <!-- Affût — loading loop. Same geometry and CSS as logo.js; static under prefers-reduced-motion. -->
+  <title>Affût</title>
+  <style>
+.afl{display:inline-block;line-height:0;vertical-align:middle;color:var(--logo-ink,#2A2473);--afl-dot:var(--logo-dot,#FFB000);-webkit-tap-highlight-color:transparent}
+.afl[data-mono]{--afl-dot:currentColor!important}
+.afl-s{fill:none;stroke:currentColor;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.afl-dot{fill:var(--afl-dot)}
+.afl-ring{fill:none;stroke:var(--afl-dot);stroke-width:2.5;vector-effect:non-scaling-stroke;opacity:0}
+.afl-sparks{opacity:0;transform-origin:32px 18px}
+.afl-sparks .afl-s{stroke:var(--afl-dot);stroke-width:4}
+.afl-dot,.afl-ring,.afl-roof{transform-box:fill-box;transform-origin:center}
+.afl[data-state="loading"] .afl-eye{animation:afl-scan 3.2s cubic-bezier(.65,0,.35,1) infinite}
+.afl[data-state="loading"] .afl-ring{animation:afl-sonar 1.6s cubic-bezier(.2,.6,.35,1) infinite}
+.afl[data-state="loading"] .afl-ring2{animation-delay:.8s}
+@keyframes afl-scan{0%,100%{transform:translateX(0)}22%,36%{transform:translateX(-3.5px)}64%,78%{transform:translateX(3.5px)}}
+@keyframes afl-sonar{0%{transform:scale(1);opacity:0}12%{opacity:.85}100%{transform:scale(3.6);opacity:0}}
+/* Reduced motion: the static mark, in every state */
+@media (prefers-reduced-motion:reduce){
+  .afl *,.afl svg{animation:none!important;transition:none!important;stroke-dasharray:none!important}
+  .afl svg,.afl .afl-roof,.afl .afl-dot,.afl .afl-eye{transform:none!important}
+  .afl .afl-ring,.afl .afl-sparks{opacity:0!important}
+}
+  </style>
+  <g class="afl-eye">
+    <circle class="afl-ring afl-ring1" cx="32" cy="39" r="6.5" pathLength="1"/>
+    <circle class="afl-ring afl-ring2" cx="32" cy="39" r="6.5" pathLength="1"/>
+  </g>
+  <g class="afl-sparks">
+    <path class="afl-s" d="M32-2v-6"/>
+    <path class="afl-s" d="M13 3 9-2"/>
+    <path class="afl-s" d="M51 3l4-5"/>
+  </g>
+  <path class="afl-s afl-u" pathLength="1" d="M32 57a18 18 0 0 1-18-18v-8"/>
+  <path class="afl-s afl-u" pathLength="1" d="M32 57a18 18 0 0 0 18-18v-8"/>
+  <g class="afl-roof">
+    <path class="afl-s afl-r" pathLength="1" d="M32 6 8 24"/>
+    <path class="afl-s afl-r" pathLength="1" d="M32 6 56 24"/>
+  </g>
+  <g class="afl-eye">
+    <circle class="afl-dot" cx="32" cy="39" r="6.5"/>
+  </g>
+</svg>

@@ -1,0 +1,61 @@
+# Rush-hour correction applied by drive.py to Valhalla free-flow driving times (car only; by bicycle the
+# free-flow time is used as is).
+#
+# This published file holds generic assumptions (per road class), not a measurement of any area; mode = "road_class"
+# gives the same factor for every trip. To use a model fitted to your own area, copy this file outside the repository, point
+# [advanced.routing] rush_file (or the region's [routing] rush_file) to the copy, enter real timed trips in its
+# [[calibration.trips]] and run `python drive.py --dest LAT,LON --rush /path/to/copy.toml --calibrate`.
+#
+# Formulas (to_work = origin -> destination, weekday morning):
+#   mode = "flat":
+#       rush_hour_min = fixed_overhead_min + default_multiplier * free_flow_min
+#   mode = "road_class":
+#       rush_hour_min = fixed_overhead_min
+#                     + calibration_scale * sum_over_classes(free_flow_min_on_class * factor[class])
+#     (time on each road class comes from the Valhalla route; if the class breakdown is unavailable for a point,
+#      the flat formula is used and the result says method = "...+flat")
+#   The return trip (destination -> origin) always uses the flat formula.
+
+[model]
+mode = "road_class"
+
+# Flat multiplier on free-flow time. ASSUMPTION, not measured: published congestion indexes for large European
+# metropolitan areas put the morning peak at very roughly +50 % to +80 % over free-flow travel time, and Valhalla
+# free-flow (legal-speed based, no queueing at signals) is itself a little optimistic.
+default_multiplier = 1.7
+
+# Global scale applied on top of the per-class factors (road_class mode); 1.0 = factors as written.
+# Refitted by `python drive.py --calibrate`.
+calibration_scale = 1.0
+
+# Minutes added to every trip (parking exit, walking to the car). 0 = pure driving.
+fixed_overhead_min = 0.0
+
+# Per road class multipliers (Valhalla road classes), used only with mode = "road_class". ASSUMPTIONS:
+# - motorway / trunk: free flow 90-110 km/h, the morning peak often runs at 35-55 km/h -> about x2.
+# - primary / secondary: signals + queues -> x1.7-1.8.
+# - local streets: free flow is already slow, less to lose, but Valhalla ignores most signal / stop delay -> x1.5.
+[road_class_factor]
+motorway = 2.0
+trunk = 1.9
+primary = 1.8
+secondary = 1.7
+tertiary = 1.6
+unclassified = 1.5
+residential = 1.5
+service_other = 1.3
+# used for any class not listed above
+other = 1.6
+
+# Real timed trips, for calibration (in your local copy). Add one block per measured trip:
+#
+# [[calibration.trips]]
+# lat = 0.0                # origin (home side), WGS84
+# lon = 0.0
+# minutes = 24             # measured door-to-door driving time
+# direction = "to_work"    # optional: "to_work" (default) or "from_work"
+# note = "Tue 8:10, rain"  # optional free text
+#
+# Then run:  python drive.py --dest LAT,LON --rush COPY --calibrate           (rewrites default_multiplier
+#                                                                              and calibration_scale in COPY)
+#            python drive.py --dest LAT,LON --rush COPY --calibrate --dry-run (only prints the fit)

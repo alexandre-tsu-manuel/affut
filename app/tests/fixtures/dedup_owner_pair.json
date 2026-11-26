@@ -1,0 +1,93 @@
+{
+ "note": "SYNTHETIC pair (invented content): two lots of one new-build programme of a landlord's own site, listings 41 and 42. Same address, surface, rooms, the same 6 pictures (fingerprints below, in another order, a few bits apart) and nearly the same text, but the 1st and the 2nd floor and two lot references.",
+ "listings": [
+  {
+   "id": 41,
+   "source": "cdchabitat",
+   "source_id": "900427",
+   "origin": null,
+   "origin_id": null,
+   "postal_code": "92700",
+   "insee": "92025",
+   "surface": 77.0,
+   "rooms": 4,
+   "floor": 1,
+   "rent_cc": 1540.1,
+   "rent_hc": 1408.6,
+   "charges": 131.5,
+   "reference": "Z949-900427",
+   "agency_name": "CDC Habitat",
+   "description": "Appartement neuf de 4 pièces de 77 m² à Colombes, 12 rue de l'Exemple, dans une résidence neuve. Description du bien : au 1er étage d'un petit immeuble, il se compose d'une entrée avec placard, d'un séjour lumineux ouvert sur une loggia, d'une cuisine équipée, de trois chambres, d'une salle de bains et de toilettes séparées. Une place de parking et une cave sont comprises dans le loyer. Chauffage individuel au gaz, double vitrage, interphone. Écoles, commerces et arrêt de bus au pied de la résidence, gare à dix minutes à pied. Logement disponible dès la livraison du programme, visite sur rendez-vous.",
+   "photos": [
+    "https://img.example.invalid/referentiel-photos/programme-exemple-1.jpg",
+    "https://img.example.invalid/referentiel-photos/programme-exemple-2.jpg",
+    "https://img.example.invalid/referentiel-photos/programme-exemple-3.jpg",
+    "https://img.example.invalid/referentiel-photos/programme-exemple-4.jpg",
+    "https://img.example.invalid/referentiel-photos/programme-exemple-5.jpg",
+    "https://img.example.invalid/referentiel-photos/programme-exemple-6.jpg"
+   ],
+   "lat": 48.9201,
+   "lon": 2.2402,
+   "geo_precision_m": 0.0,
+   "status": "active",
+   "title": "4 pièces - 1er étage - 77m²",
+   "address": "12 RUE DE L'EXEMPLE",
+   "city": "Colombes",
+   "url": "https://www.cdc-habitat.fr/annonces-immobilieres/location/ile-de-france/hauts-de-seine/-/900427",
+   "year_built": 2026
+  },
+  {
+   "id": 42,
+   "source": "cdchabitat",
+   "source_id": "900433",
+   "origin": null,
+   "origin_id": null,
+   "postal_code": "92700",
+   "insee": "92025",
+   "surface": 77.0,
+   "rooms": 4,
+   "floor": 2,
+   "rent_cc": 1547.16,
+   "rent_hc": 1415.66,
+   "charges": 131.5,
+   "reference": "Z949-900433",
+   "agency_name": "CDC Habitat",
+   "description": "Appartement de 4 pièces de 77 m² à Colombes, 12 rue de l'Exemple, dans une résidence neuve. Description du bien : au 2ème étage d'un petit immeuble, il se compose d'une entrée avec placard, d'un séjour lumineux ouvert sur une loggia, d'une cuisine équipée, de trois chambres, d'une salle de bains et de toilettes séparées. Une place de parking et une cave sont comprises dans le loyer. Chauffage individuel au gaz, double vitrage, interphone. Écoles, commerces et arrêt de bus au pied de la résidence, gare à dix minutes à pied. Logement disponible dès la livraison du programme, visite sur rendez-vous.",
+   "photos": [
+    "https://img.example.invalid/referentiel-photos/programme-exemple-1.jpg",
+    "https://img.example.invalid/referentiel-photos/programme-exemple-4.jpg",
+    "https://img.example.invalid/referentiel-photos/programme-exemple-6.jpg",
+    "https://img.example.invalid/referentiel-photos/programme-exemple-5.jpg",
+    "https://img.example.invalid/referentiel-photos/programme-exemple-3.jpg",
+    "https://img.example.invalid/referentiel-photos/programme-exemple-2.jpg"
+   ],
+   "lat": 48.9201,
+   "lon": 2.2402,
+   "geo_precision_m": 0.0,
+   "status": "active",
+   "title": "4 pièces - 2ème étage - 77m²",
+   "address": "12 RUE DE L'EXEMPLE",
+   "city": "Colombes",
+   "url": "https://www.cdc-habitat.fr/annonces-immobilieres/location/ile-de-france/hauts-de-seine/-/900433",
+   "year_built": 2026
+  }
+ ],
+ "hashes": {
+  "41": [
+   "ea8ff5f8d837115f",
+   "50a74cff026f4c84",
+   "8f8de0e973e1d036",
+   "f11fc8de3eb459c8",
+   "856980bb0977e471",
+   "2e7abed5658ef30d"
+  ],
+  "42": [
+   "e88ff5b8d837915f",
+   "f11fc8de3eb459c8",
+   "2e7abed5658ef325",
+   "856980bb0937e071",
+   "8f8de0e173e1d036",
+   "50a7ceff426f4c84"
+  ]
+ }
+}

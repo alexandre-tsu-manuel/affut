@@ -1,0 +1,13 @@
+# Custom criteria of the household (python -m appart criteria): methods without a model, then the model's calls
+# capped by [criteria] per_run_cap; the model's part does nothing while [enrich] enabled = false.
+[Unit]
+Description=Affût - criteria (toutes les heures)
+
+[Timer]
+Unit=affut@criteria.service
+OnCalendar=*-*-* *:20:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

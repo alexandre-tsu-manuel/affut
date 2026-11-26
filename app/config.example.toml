@@ -1,0 +1,428 @@
+# Configuration of the apartment-search backend. Paths are absolute or relative to this file.
+# Copy this file to config.toml (ignored by git) and adapt it; AFFUT_CONFIG=/path/to/config.toml selects another file.
+# Many values below still describe the original installation (search area west of Paris, Châtelet as the transit
+# target, thresholds): they are being generalised and will move to a per-household configuration.
+
+[paths]
+db = "../var/appart.db"
+log_dir = "../var/log"
+lock_file = "../var/collect.lock"
+cache_dir = "../var/cache"            # Bien'ici zone ids cache
+workplace = "../data/workplace.json"
+stations = "../data/stations.json"
+communes_all = "data/communes_all.json"   # every IdF commune with contour: commune resolution, official names
+communes = "data/communes_scope.json"   # built by scripts/build_scope.py (45-minute driving zone)
+
+[scope]
+# Communes = every commune of data/communes_scope.json (Île-de-France communes that intersect the
+# 45-minute rush-hour driving zone) except these departments (Paris arrondissements).
+exclude_departments = ["75"]
+# A new listing whose routed rush-hour drive to the workplace exceeds this is not stored
+# (the dashboard does the finer cut). Not applied when the routing engine did not answer.
+drive_max_store_min = 55
+rooms_min = 3
+surface_min = 60
+rent_max = 2200                       # margin above the 2000 EUR cut; the dashboard filters
+furnished = false                     # unfurnished only
+shared = false                        # a room in a shared flat ("colocation", pap: facts.shared / slug colocation-) is out
+
+[http]
+user_agent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+delay_seconds = 1.5                   # minimum pause between two requests to the same host
+timeout_seconds = 30
+search_retries = 1                    # one retry on network error / 5xx for search pages, none for details
+
+[collect]
+# "mail" = the e-mail alert channel ([mail]); "captures" = the pages captured in the owner's browser ([captures]);
+# both run after the sources, each isolated: a failure never stops the others
+sources = ["bienici", "inli", "cdchabitat", "jinka", "mail", "captures"]
+max_detail_pages_per_run = 60         # per source; the rest is fetched on the next runs
+max_removal_checks_per_run = 40       # per source
+
+[removal]
+absent_after_runs = 3                 # consecutive successful runs without the listing -> removed, evidence "absent"
+
+[sources.bienici]
+zones_per_search = 30                 # communes per search batch
+page_size = 100
+property_types = ["flat", "house"]
+unknown_furnished = true              # search with isNotFurnished: the ads stated unfurnished AND those whose flag is unset (a quarter of them; 20 of the 52 Jinka copies of Bien'ici ads were missed before 2026-11-22); false = isFurnished: false, the stated ones only
+origin_fill_per_run = 20              # ads a Jinka row names on Bien'ici that we know neither as a listing nor as a scope skip, read by id per run (appart/originfill.py), oldest first; 0 = off
+origin_fill_max_attempts = 3          # ... network errors / unusable answers before such an id is given up
+
+[sources.inli]
+# department code -> slug of the search URL /locations/offres/<slug>_d:<code>/
+# Only the departments that hold at least one scope commune are fetched.
+departments = { "78" = "yvelines", "95" = "val-d-oise", "92" = "hauts-de-seine", "93" = "seine-saint-denis", "94" = "val-de-marne", "91" = "essonne", "77" = "seine-et-marne" }
+
+[sources.cdchabitat]
+# department code -> slug of /recherche/location/ile-de-france/<slug>
+departments = { "78" = "yvelines", "95" = "val-doise", "92" = "hauts-de-seine", "93" = "seine-saint-denis", "94" = "val-de-marne", "91" = "essonne", "77" = "seine-et-marne" }
+prefilter_km = 6.0                    # lots without a result card: detail fetched only within this distance of a scope commune centroid
+
+[features]
+walk_detour = 1.3
+walk_kmh = 4.8
+bike_detour = 1.3
+bike_kmh = 15.0
+drive_detour = 1.35
+drive_kmh = 22.0
+hubs = ["La Défense", "Châtelet-les-Halles", "Paris Saint-Lazare"]
+
+[dedup]
+enabled = true                        # kill switch: false = collect / features / cities leave the stored groups as they are
+# Duplicate publications of one flat (appart/features/dedup.py; rule in SCHEMA.md). The price is never a condition.
+surface_abs_m2 = 1.5                  # candidates: surfaces within 1.5 m² ...
+surface_pct = 0.02                    # ... or 2 % of the larger one; same commune (or positions closer than their blur); same room count when both known
+photo_max_hamming = 6                 # two pictures are the same when their 64-bit fingerprints differ by at most 6 bits
+min_photo_matches = 2                 # distinct pictures in common that confirm a pair on their own
+few_photos = 3                        # a listing with at most 3 pictures: 1 common picture is enough with a similar description
+desc_similar = 0.6                    # ... "similar": Jaccard of the word 3-grams (numbers and boilerplate removed)
+desc_very_similar = 0.85              # confirms alone, only when one side has no usable picture
+desc_min_shingles = 12                # shorter descriptions are not compared
+generic_min_communes = 3              # a picture (logo, placeholder, energy label) or a phrase seen in 3 communes proves nothing
+generic_max_hamming = 2
+distance_slack_m = 300                # two EXACT positions (geo_precision_m = 0) more than 300 m apart: two addresses
+near_m = 1000                         # positions within 1 km are the same place whatever commune each site wrote (stated blurs are optimistic)
+ref_tail_digits = 5                   # lot number = last run of >= 5 digits of a reference (SNI_0000_389736 = A810-389736)
+single_inventory_sources = ["inli", "cdchabitat"]   # the landlord's own site: one entry per dwelling, never two for one flat
+group_twin_lots = true                # true: twin lots of one programme (same pictures, other floor / lot) share a card, kind "lots"
+price_tie_eur = 1.0                   # primary publication: rents within 1 EUR are equal (cents rounded by an aggregator)
+# Review classes (dashboard page "Doublons à vérifier"; they decide what is shown for review, never what is grouped)
+sure_photo_matches = 3                # 3 common pictures (or 2 with a similar description) are "sure"; fewer are "probable"
+desc_identical = 0.97                 # a description-only pair at least this similar is "probable", under it "uncertain"
+near_surface_m2 = 0.5                 # near miss on the facts alone: same commune and rooms, no other floor, surfaces within 0.5 m² ...
+near_rent_eur = 5.0                   # ... and rents within 5 EUR (first review: every pair 9 EUR or more apart was two flats, every pair within 1 EUR one flat)
+near_rent_pct = 0.0                   # ... or this share of the higher one (0: the euros alone)
+# Rules learnt from the first review, 12/11/2026 (132 decisions; SCHEMA.md "What the first review taught")
+truncated_prefix = true               # a description cut by the site ("...": SeLoger stops at 500 characters) is compared by the share of it found in the other
+strip_city = true                     # phrases naming the listing's own commune are not distinctive (template texts: "T4 à louer sur Aubervilliers")
+facts_basis = true                    # evidence "facts": same commune, same floor (known on both), same surface, same rent, never two rows of a landlord's own site
+exact_surface_m2 = 0.1                # ... "same surface" (0.5 when one site publishes whole m²); "same rent" = price_tie_eur
+desc_only_surface_m2 = 0.3            # description-only evidence: beyond this (0.5 for whole m²) the same text is two lots, not one flat
+room_veto = true                      # a room of a flat-share (reference ...chambreN, title, AI sheet, rent) never merges with another room or the flat
+room_rent_ratio = 0.5                 # ... rent per m² under half the commune's median counts as a room
+house_floors = true                   # no "other floor" veto between two houses
+programme_min_lots = 2                # 2 "lots" decisions for one advertiser in one commune: its other look-alike pairs are lots without a question (0 = never)
+review_archive_days = 7               # a pending pair whose two listings were removed this many days ago leaves the queue (still listed with archived=1)
+# Rules of the second review, 18/11/2026 (173 decisions; SCHEMA.md "What the second review taught"): what the owners found obvious is no question any more
+full_gallery = true                   # compare every fingerprinted photo of the two galleries (photo_gallery: up to 40 a listing), not the first 6; logos, energy labels, site plans left out
+contain_basis = true                  # evidence "contained": the smaller gallery is entirely inside the other one: the same flat whatever agency, reference and rent
+contain_share = 0.8                   # ... "entirely" for 3 photos or more: this share of its distinct real photos (and at least min_photo_matches); 2 of 2; 1 of 1 only with:
+contain_single_surface_m2 = 0.5       # ... a gallery of ONE photo (a result card): surfaces within 0.5 m² and the same room count stated on both sides
+landlord_ids = true                   # the id of a row of a landlord's own site is its lot reference (in'li PRV-341249 = "LF-PRV 341249-COLOMB" on SeLoger)
+advertiser_refs = true                # two references tell two dwellings apart only inside ONE advertiser on one site, or one lot numbering; an aggregator row belongs to the site it copied
+lot_ref_spread_digits = 3             # ... one numbering across two sites: two lot numbers that differ by their last 3 digits only (389690 / 389722)
+facts_decimal = true                  # two sites stating the same surface to the cm² (81.42 = 81.42), same commune, rooms and rent, no other floor: sure (65 = 65 is not)
+decimal_surface_m2 = 0.05             # ... "the same surface" when both publish decimals
+facts_rent_eur = 1.0                  # ... "the same rent" (in'li ads on SeLoger are 1 EUR dearer; decided pairs 3 to 17 EUR apart were all two lots)
+supported_sure = true                 # the exact facts (same floor, surface, rent) plus a photo or the text in common: sure, no question
+landlord_lots_sure = true             # two lot numbers of one advertiser, two entries of a landlord's site with two surfaces or rents, on one floor: lots, no question
+placeholder_facts = true              # an e-mail placeholder (img-<key>) whose commune, rooms, surface and rent match exactly ONE flat is folded into it; two flats: a question
+placeholder_programmes = false        # ... false: never into a lot of a programme with twin lots (the e-mail says neither floor nor lot: owner's decision #212 of 18/11); true: there too
+fetch_photos = true                   # download the first pictures of the listings that have none in the photo cache (4 collected sites only)
+max_photo_fetch_listings_per_run = 20 # per collect; the rest on the next runs
+# Merged gallery of a flat published several times (appart/features/gallery.py; SCHEMA.md "Merged gallery"): the card shows
+# the union of its publications' photos, one per distinct picture. Same picture = photo_max_hamming above AND:
+gallery_max_vhamming = 8              # ... a second (vertical) fingerprint within 8 bits: two shots of one room stay two photos
+gallery_ratio_tolerance = 0.15        # ... and proportions (width / height) within 15 %: a site's 4:3 crop of a 3:2 photo is still that photo
+gallery_max_photos = 40               # per listing: the photos beyond are never downloaded (kept in the gallery, unverified)
+gallery_fetch_photos_per_run = 150    # photos downloaded for it per collect (four collected sites only); all at once: `dedup --photos-all`
+gallery_pause_seconds = 0.5           # pause between two photo requests to one host
+gallery_workers = 3                   # hosts requested at the same time
+gallery_crop_pairs_per_run = 5000     # pairs of photos of one flat compared per collect for "one picture framed differently" (features/cropmatch.py, about 25 ms a pair, each pair once); 0 = none; all: `dedup --photos-all`
+gallery_crop_threads = 4              # OpenCV threads for it
+# What each photo is (appart/features/photokind.py; SCHEMA.md "Photo kinds"): image statistics, once per photo. The floor plan comes first on the card.
+kind_ai = true                        # second opinion of the model (the image alone, `[enrich] claude_bin` / `model`) for the uncertain band only (about 3 % of the pictures), and to read the plans of a gallery that holds several; false = those pictures keep their place
+kind_ai_per_run = 40                  # ... pictures shown to the model per collect; all at once: `dedup --photos-all`
+
+[sources.jinka]
+# Aggregator (agency sites, LocService...). GET only, with the account's bearer token read at run time.
+token_file = "../.secrets/jinka.env"  # line JINKA_TOKEN=...; never logged, never copied
+api = "https://api.jinka.fr/apiv2"
+recheck_hours = 12                    # an ad that left the list and was confirmed online is asked again after this
+assumed_geo_precision_m = 300         # ASSUMPTION: Jinka does not say how exact its coordinates are
+
+[mail]
+# Alert e-mails of the sites that block this server (saved searches of the owner on leboncoin.fr / seloger.com).
+# Read-only IMAP (EXAMINE + BODY.PEEK): nothing is flagged, moved or deleted. No request is ever made to the
+# sites themselves: listings are known from the e-mails only (appart/mail.py; SCHEMA.md "E-mail alerts").
+host = "imap.example.org"                # IMAP server of the mailbox that receives the alert e-mails
+port = 993                            # IMAP over TLS
+# Optional: name the certificate is verified against when it does not cover `host` itself.
+# tls_hostname = "example.org"
+env_file = "../.secrets/imap.env"     # lines IMAP_USER=... / IMAP_PASSWORD=...; never logged, never copied
+authserv_id = "example.org"           # only this server's Authentication-Results header is trusted (sender check)
+folders = ["INBOX", "Spam"]
+dir = "../var/mail"                   # raw messages: <yyyy-mm>/<id>.eml (directories 700, files 600)
+sites = ["leboncoin", "seloger", "pap"]     # one `runs` row per poll for each; add "pap" when its alerts exist
+max_messages_per_run = 200            # per folder; the rest is fetched by the next poll
+timeout_seconds = 30
+
+[captures]
+# Pages of leboncoin.fr / seloger.com captured by the owner's Chrome extension while HE browses (the server never
+# requests these sites). Written by the dashboard (web/dash/capture.py), read by appart/captures.py.
+dir = "../var/captures"               # <site>/<yyyy-mm-dd>/<id>.json, and photos/<site>/<ad id>/ (uploaded pictures)
+dashboard_db = "../var/dashboard.db"  # table `captures`; only its `processed_at` column is ever written from here
+
+[routing]
+# Local routing engine (Valhalla, ../routing). Called in a subprocess with its own interpreter.
+# When it is disabled, missing or failing, the straight-line estimate is used (drive_method = "estimate").
+enabled = true
+python = "../routing/.venv/bin/python"
+script = "../routing/drive.py"
+timeout_seconds = 180
+
+[enrich]
+# AI completion of the listing sheets, by the Claude Code CLI in headless mode (owner's subscription).
+# Never run by `collect`; run `python -m appart enrich` after it.
+model = "sonnet"                      # owner's choice; do not use a bigger model
+claude_bin = "claude"                 # path of the Claude Code CLI (or a name found in PATH)
+timeout_seconds = 300
+per_run_cap = 20                      # listings per run when --limit is not given
+max_photos = 6
+photo_max_bytes = 3000000
+photo_dir = "../var/photos"
+merged_photos = true                  # a flat published several times: its primary publication is given the first 6 photos of the merged gallery (SCHEMA.md "Merged gallery"); false = each listing's own photos, as before
+# default selection: active listings inside these criteria, not yet enriched, newest first
+rent_max = 2000
+rooms_min = 3
+surface_min = 60
+
+[transit]
+# Access to Paris by ANY line of stations.json: door-to-hub time = access + average wait + ride (+ one transfer).
+walk_max_min = 25                     # stations reachable on foot
+bike_max_min = 15                     # stations reachable by bike / scooter
+walk_preferred_under_min = 10         # with a bike available, a station this close is still reached on foot
+transfer_penalty_min = 6              # fixed cost of a change (platform to platform in one station), on top of the next wait
+# Owner: "pour Paris, ce qui compte c'est Châtelet" -> default weights: Châtelet-les-Halles 1, the others 0
+# (every hub is still computed and stored; the dashboard may re-weight client-side).
+max_wait_min = 20                     # cap of the average wait (30 / trains per hour)
+max_options = 8                       # station+line options kept per listing
+# Coverage of stations.json (its meta.coverage): every station within `coverage_buffer_km` of the driving
+# isochrone below, plus everything within meta.workplace_radius_km of the workplace. A listing is
+# `transit_data_complete` when every station inside its access radius falls in that area.
+coverage_iso_file = "../routing/data/iso_drive.geojson"
+coverage_iso_minutes = 45
+coverage_buffer_km = 3.0
+# Destination hubs: stations of stations.json that form the hub, and its names in `direct_minutes_to_hubs`.
+[transit.hubs."La Défense"]
+stations = ["La Défense"]
+keys = ["La Défense"]
+weight = 0.0
+[transit.hubs."Charles de Gaulle-Étoile"]
+stations = ["Charles de Gaulle - Etoile"]
+keys = ["Charles de Gaulle-Étoile"]
+weight = 0.0
+[transit.hubs."Auber/Saint-Lazare"]   # one hub: a short walk links the three stations
+stations = ["Auber", "Haussmann Saint-Lazare", "Gare Saint-Lazare"]
+keys = ["Auber", "Haussmann Saint-Lazare", "Paris Saint-Lazare"]
+key_station = { "Paris Saint-Lazare" = "Gare Saint-Lazare" }   # station where a ride to this key arrives
+weight = 0.0
+[transit.hubs."Châtelet-les-Halles"]
+stations = ["Châtelet les Halles", "Châtelet"]
+keys = ["Châtelet-les-Halles"]
+weight = 1.0
+[transit.hubs."Gare du Nord"]
+stations = ["Gare du Nord"]
+keys = ["Paris Gare du Nord"]
+weight = 0.0
+# Extra walk (minutes) between two stations of the same hub complex, added to the transfer penalty when a
+# change means leaving one station for the other. ASSUMPTIONS (not in the timetable data).
+[transit.intra_hub_walk_min]
+"Gare Saint-Lazare|Auber" = 7
+"Gare Saint-Lazare|Haussmann Saint-Lazare" = 4
+"Haussmann Saint-Lazare|Auber" = 4
+"Châtelet|Châtelet les Halles" = 4
+
+# Ride minutes used between two hubs ONLY when the timetable data gives no direct link (documented constants).
+[transit.hub_to_hub_fallback]
+"Auber/Saint-Lazare>Gare du Nord" = 6        # RER E Haussmann -> Magenta
+"Gare du Nord>Auber/Saint-Lazare" = 6
+"Auber/Saint-Lazare>Châtelet-les-Halles" = 4  # métro 14 / RER A
+"Châtelet-les-Halles>Auber/Saint-Lazare" = 4
+"Châtelet-les-Halles>Gare du Nord" = 4        # RER B / D
+"Gare du Nord>Châtelet-les-Halles" = 4
+"La Défense>Gare du Nord" = 12                 # RER E La Défense -> Magenta
+"Gare du Nord>La Défense" = 12
+"Charles de Gaulle-Étoile>Gare du Nord" = 13    # métro 2 Étoile -> La Chapelle + walk
+"Gare du Nord>Charles de Gaulle-Étoile" = 13
+
+[journeys]
+# Door-to-door public transport to Châtelet (appart/features/journeys.py, method in SCHEMA.md "door_to_door").
+# Computed offline from the IDFM GTFS; `python -m appart transit-build` after a new GTFS, then `python -m appart journeys`.
+enabled = true
+gtfs_dir = "../data/raw/gtfs/x"
+data_dir = "../data/transit"          # timetable.npz, profiles.npz (built files)
+service_date = "20261117"             # a Tuesday without holiday, inside the GTFS calendar
+target_parents = ["IDFM:474151", "IDFM:71264"]   # Châtelet - Les Halles (RER) and Châtelet (métro): rail platforms only
+target_label = "Châtelet"
+peak = ["07:00", "09:00"]             # door departures of the morning peak, one every peak_step_min
+peak_step_min = 0.5                   # minutes: a departure every 30 s, so that the mean wait is exact to 15 s
+offpeak = ["10:00", "16:00"]
+offpeak_step_min = 0.5
+# Owner (13/11/2026): "prendre en compte le temps d'attente moyen sur la ligne". "average": the time shown and scored is
+# the MEAN over the door departures of the window, the whole wait before the first departure included (half the headway
+# of a regular line, more when gaps are irregular). "planned": the rider times the first leg with the timetable in hand
+# (median, first wait counted up to first_wait_cap_min). Both are always stored (minutes_average, minutes_planned); this
+# key says which one is `minutes`. The dashboard has its own per-profile setting paris.wait (default "average").
+wait_mode = "average"
+average_wait_cap_min = 20              # "average" time: 0 = the wait before the first departure is never capped (owner's rule).
+                                      # A few listings served by a bus that runs 3 times a day then show several hours.
+transfer_buffer_min = 2               # margin of a change, on top of the walk between the two stops (transfers.txt)
+boarding_margin_min = 1               # be at the first stop this long before the departure
+first_wait_cap_min = 5                # "planned" time only: the wait before the first departure counts up to this
+walk_max_min = 25                     # rail stations reachable on foot
+bus_walk_max_min = 12                 # nobody walks longer than this to a bus stop
+bike_max_min = 15                     # rail stations reachable by bike
+bike_lock_min = 2                     # locking the bike at the station
+# Bus-dependent journeys are less reliable (traffic, bunching): the minutes shown stay the timetable's, the minutes
+# SCORED get this penalty: 3 min per bus ride, flat. The former extra for a line running less than every 15 min is off
+# (0): the average wait now counts infrequent lines in the minutes themselves; a value > 0 would count them twice.
+bus_leg_penalty_min = 3
+bus_headway_threshold_min = 15
+bus_headway_penalty_min = 0
+near_bus_m = 600                      # "bus près du logement": lines with a stop this close (straight line)
+min_share_served = 0.5                # a mode needs a journey for at least half of the departures of the window
+
+[context]
+# Safety, shops and neighbourhood life, from the reference files of ../data (read-only).
+# The dashboard computes the sub-scores; these are inputs.
+dir = "../data"
+qpv_near_m = 300                      # "near a QPV perimeter" threshold
+supermarket_bpe_dedup_m = 200         # a BPE supermarket this close to any OSM food shop is already known
+pharmacy_dedup_m = 250                # a BPE-only pharmacy this close to an OSM pharmacy is the same shop
+near_walk_min = 10                    # "within 10 walking minutes" (x1.3 at 4.8 km/h, straight line)
+close_walk_min = 5
+
+[dashboard]
+url = "http://127.0.0.1:8767"         # local dashboard (no auth on localhost); used by `duel-reasons`
+timeout_seconds = 10
+
+[duel_reasons]
+# Maps the free-text reasons of the dashboard's duels to scoring criteria / themes (Claude Code CLI, headless).
+model = "sonnet"
+per_run_cap = 20
+timeout_seconds = 180
+
+[energy]
+# Yearly energy cost added to the rent (appart/features/home.py; method and limits in SCHEMA.md).
+# The amount stated by the ad is used first (true) even though its prices are those of its reference year.
+prefer_stated = true
+price_year = 2026                     # year of the unit prices below (label of the re-indexing note)
+# Electricity, regulated tariff "Tarif Bleu" option Base, TTC, in force since 1 August 2026 (CRE deliberation
+# 2026-147; grid read on fournisseurs-electricite.com/edf/tarifs/bleu-reglemente and selectra.info, 2026-11-12).
+elec_kwh = 0.2001                     # EUR/kWh (3-6 kVA; 0.1985 from 9 kVA: the difference is ignored)
+elec_sub_6kva = 190.32                # EUR/year, home not heated by electricity
+elec_sub_9kva = 238.56                # EUR/year, home heated by electricity
+# Gas, CRE "prix repère de vente de gaz" of November 2026, TTC, tier "Chauffage", GRDF zone, average kWh
+# (CRE open-data workbook OPEN_DATA_GRDF.xlsx and cre.fr page, 2026-11-12; same figures on selectra.info and
+# hellowatt.fr). The other tier, "Cuisson / eau chaude", is 0.19027 EUR/kWh + 152.46 EUR/year: not used.
+gas_kwh = 0.1576                      # EUR/kWh PCS
+gas_sub = 360.79                      # EUR/year, only counted with individual gas heating
+gas_pcs_per_pci = 1.11                # the DPE counts gas in kWh PCI, the bill in kWh PCS
+# ASSUMPTIONS (no regulated price; rarely used: these energies are nearly always collective, hence in the charges)
+district_kwh = 0.115                  # heat network, EUR/kWh
+fuel_kwh = 0.12                       # heating oil
+wood_kwh = 0.08
+# Primary -> final energy for electricity in the DPE: 2.3 until 31 Dec 2025, 1.9 since 1 Jan 2026 (arrêté du
+# 13 août 2025). Chosen by the DPE date; DPE date unknown -> old coefficient, unless the building is from 2026+.
+elec_coef_old = 2.3
+elec_coef_new = 1.9
+elec_coef_switch = "2026-01-01"
+range_pct = 0.15                      # low/high around a DPE value
+period_range_pct = 0.30               # low/high around a construction-period guess
+# DPE classes, kWh primary energy / m² / year (arrêté du 31 mars 2021): bounds, and the value used when only
+# the letter is known (midpoint; A and G are open classes: 30 and 550 are ASSUMED outer bounds).
+class_bounds = { A = [30, 70], B = [70, 110], C = [110, 180], D = [180, 250], E = [250, 330], F = [330, 420], G = [420, 550] }
+class_mid = { A = 50, B = 90, C = 145, D = 215, E = 290, F = 375, G = 480 }
+# ASSUMPTION, no DPE at all: typical consumption by construction period (kWh primary / m² / year).
+period_kwh = { before_1950 = 260, "1950_1975" = 290, "1975_2000" = 220, "2000_2015" = 150, after_2015 = 80 }
+# A stated amount and the DPE estimate (same removals) apart by more than this factor: flagged in the
+# assumptions, both monthly figures in the detail; the stated amount stays the one used.
+discrepancy_ratio = 1.6
+
+# Re-indexing of the yearly amount stated by an ad (at the prices of its reference year, subscriptions
+# included) to today's prices: (amount - subscriptions of the reference year, floored at 0) x (today's kWh
+# price / kWh price of the reference year) + today's subscriptions. Mean over the years when several are given.
+# Values in force on 1 January of each year (the DPE's own convention), TTC.
+# Individual gas heating: gas + electricity (6 kVA) subscriptions, and a kWh factor weighted by what gas
+# (heating + hot water) and electricity (the rest) cost at the reference-year prices. Every other case:
+# electricity only (9 kVA subscription with individual electric heating). Reference years not given: deduced
+# from the DPE date (below). Sources and limits in SCHEMA.md.
+[energy.index]
+# Reference years not given by the ad. Calibrated on the live database (2026-11-22, 1 408 stated amounts): every
+# jinka DPE that prints its years and is dated from August 2024 on says "2021, 2022, 2023" (88/88); before July
+# 2024, 27/29 say 2021 alone; bienici's single reference year agrees (mostly 2021 before mid-2024, most often 2023
+# after). DPE not dated (seloger / leboncoin): 2021-2023, since 2/3 of the dated DPEs of active listings are
+# from July 2024 on.
+dpe_prices_switch = "2024-07-01"
+years_old_dpe = [2021]
+years_new_dpe = [2021, 2022, 2023]
+years_no_dpe_date = [2021, 2022, 2023]
+default_year = 2021                   # only used by an older config without the four keys above
+# Regulated tariff "Tarif Bleu", option Base, 6 kVA: kWh and yearly subscription (history tables of
+# comparonslenergie.com/prix/evolution-prix-electricite and fournisseurs-electricite.com/contrat-electricite/
+# prix/evolution, which agree on the kWh; read 2026-11-12). 9 kVA subscription: 6 kVA x today's ratio (ASSUMPTION).
+elec = { "2020" = 0.1524, "2021" = 0.1557, "2022" = 0.1558, "2023" = 0.1740, "2024" = 0.2276, "2025" = 0.2516, "2026" = 0.1952 }
+elec_sub = { "2020" = 119.72, "2021" = 128.52, "2022" = 137.66, "2023" = 136.85, "2024" = 149.96, "2025" = 151.86, "2026" = 185.94 }
+# Gas, HEATING tier ("Chauffage", consumer type of 11.37 MWh/year; the former B1 tier), average kWh and yearly
+# subscription. 2024-2026 and today: CRE "prix repère de vente de gaz", GRDF zone, sheet "Historique grilles" of
+# the CRE open-data workbook OPEN_DATA_GRDF.xlsx (cre.fr, read 2026-11-12). 2023: last regulated grid, B1 zone 1
+# (0.1036, subscription 249.84). 2020-2022 are APPROXIMATE (regulated tariff B1 zone 1, no official table
+# found): 2022 = 2023 / 1.15 (rise of 1 Jan 2023 capped at 15 %); 2021 ~0.053 and 2020 ~0.055 (secondary
+# sources; consistent with 0.0686 in Aug 2021 and the monthly rises of 2021); subscription 2020-2022 = that of
+# 2023 (ASSUMPTION).
+gas = { "2020" = 0.055, "2021" = 0.053, "2022" = 0.090, "2023" = 0.1036, "2024" = 0.1095, "2025" = 0.11845, "2026" = 0.10192 }
+gas_sub = { "2020" = 249.84, "2021" = 249.84, "2022" = 249.84, "2023" = 249.84, "2024" = 257.18, "2025" = 277.43, "2026" = 343.90 }
+
+# Collective heating, hot water not stated by the listing (appart/features/home.py infer_hot_water): one of
+# three outcomes. "individual" when the description names one's own production (ballon, cumulus, chauffe-eau,
+# "eau chaude individuelle"); "collective" with district heating, or with charges >= collective_charges_m2
+# EUR/m²/month and a heating energy in charges_rule_energies; otherwise "uncertain": uncertain_removed of the
+# hot-water share is taken out and the low / high range spans "all removed" .. "all kept". A hot-water mode the
+# listing states is never changed. Calibration (live database 2026-11-22, collective heating, hot water stated:
+# 668 collective, 42 individual) in SCHEMA.md: charges per m² separate the two only weakly (stated collective
+# >= 3.0: 361/374 = 97 %, below: 245/271 = 90 %; for gas alone no gain), so the threshold is a mild signal and the
+# base rate (most listings with collective heating have collective hot water) carries the rule.
+[energy.hot_water]
+collective_energies = ["reseau_chaleur"]          # 47/47 stated collective
+collective_charges_m2 = 3.0
+charges_rule_energies = ["gaz", "reseau_chaleur", "inconnue"]   # fioul: 7 collective / 5 individual, left uncertain
+uncertain_removed = 0.5
+
+# ASSUMPTION: split of the DPE's 5 usages (primary energy) by class; the rest (lighting, auxiliaries, cooling)
+# is always electricity. With collective heating the heating share is already in the charges and is removed;
+# same for hot water when it is collective / included. The better the class, the smaller the heating share.
+[energy.shares]
+A = { heating = 0.30, hot_water = 0.40 }
+B = { heating = 0.40, hot_water = 0.35 }
+C = { heating = 0.55, hot_water = 0.28 }
+D = { heating = 0.65, hot_water = 0.22 }
+E = { heating = 0.70, hot_water = 0.19 }
+F = { heating = 0.75, hot_water = 0.16 }
+G = { heating = 0.80, hot_water = 0.13 }
+
+[surface_eff]
+# Effective surface = stated surface corrected as the owners value it (appart/features/home.py).
+extra_wc_m2 = 1.5                     # each WC beyond the first is lost space
+entrance_factor = 0.5                 # an entrance hall counts half
+entrance_default_m2 = 3.0             # entrance present, size unknown
+needed_bedrooms = 2                   # 1 bedroom + 1 office; bedrooms beyond that are degraded surface
+extra_bedroom_factor = 0.5
+extra_bedroom_default_m2 = 10.0
+cellar_factor = 0.3                   # a cellar is extra surface, degraded
+cellar_default_m2 = 4.0
+loggia_factor = 0.4                   # added when outside the stated surface, else (1 - factor) is removed
+loggia_default_m2 = 0.0               # loggia of unknown size: no adjustment (set an area to count one)
+
+[recheck]
+# Cross-site re-check (appart/recheck.py): when a publication of a flat goes missing / is removed, the other
+# publications of the same flat are asked again. A listing is withdrawn only when it is withdrawn everywhere.
+enabled = true                        # false: `collect` skips the step (the `recheck` command still works)
+max_per_source_per_run = 30           # collected sources: publications asked again per source and run, oldest request first
+fresh_hours = 3                       # ... not asked when its source confirmed it online (own page) less than this ago
+max_attempts = 5                      # ... inconclusive answers (one per run, never a retry) before the request is closed
+max_errors_per_run = 3                # ... consecutive network errors that stop a source for the run
+browser_retry_hours = 12              # leboncoin / seloger / pap: opened by the extension at most once per 12 h (dash/capture.py holds the same value)
+placeholder_unknown_days = 7          # read layer: a flat kept "online" only by uncheckable mail-only rows unseen for this long is "état inconnu"

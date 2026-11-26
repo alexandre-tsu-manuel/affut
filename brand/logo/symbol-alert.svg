@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -14 84 84" class="afl" data-state="alert" style="color:#2A2473;--afl-dot:#FFB000">
+  <!-- Affût — alert burst, plays once (0.9 s); padded viewBox for the sparks. Same geometry and CSS as logo.js; static under prefers-reduced-motion. -->
+  <title>Affût</title>
+  <style>
+.afl{display:inline-block;line-height:0;vertical-align:middle;color:var(--logo-ink,#2A2473);--afl-dot:var(--logo-dot,#FFB000);-webkit-tap-highlight-color:transparent}
+.afl[data-mono]{--afl-dot:currentColor!important}
+.afl-s{fill:none;stroke:currentColor;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.afl-dot{fill:var(--afl-dot)}
+.afl-ring{fill:none;stroke:var(--afl-dot);stroke-width:2.5;vector-effect:non-scaling-stroke;opacity:0}
+.afl-sparks{opacity:0;transform-origin:32px 18px}
+.afl-sparks .afl-s{stroke:var(--afl-dot);stroke-width:4}
+.afl-dot,.afl-ring,.afl-roof{transform-box:fill-box;transform-origin:center}
+.afl[data-state="alert"] .afl-roof{animation:afl-hop .8s cubic-bezier(.3,0,.3,1) both}
+.afl[data-state="alert"] .afl-dot{animation:afl-flare .7s cubic-bezier(.34,1.56,.64,1) both}
+.afl[data-state="alert"] .afl-ring1{animation:afl-burst .7s cubic-bezier(.16,1,.3,1)}
+.afl[data-state="alert"] .afl-ring2{animation:afl-burst .7s cubic-bezier(.16,1,.3,1) .16s}
+.afl[data-state="alert"] .afl-sparks{animation:afl-spark .55s cubic-bezier(.16,1,.3,1) .12s}
+@keyframes afl-hop{0%{transform:translateY(0) rotate(0)}28%{transform:translateY(-8px) rotate(-5deg)}58%{transform:translateY(2px) rotate(0)}80%{transform:translateY(-1px)}100%{transform:translateY(0)}}
+@keyframes afl-flare{0%{transform:scale(1)}35%{transform:scale(1.5)}100%{transform:scale(1)}}
+@keyframes afl-burst{0%{transform:scale(1);opacity:1}100%{transform:scale(5.2);opacity:0}}
+@keyframes afl-spark{0%{transform:scale(.55);opacity:0}30%{opacity:1}100%{transform:scale(1.3);opacity:0}}
+/* Reduced motion: the static mark, in every state */
+@media (prefers-reduced-motion:reduce){
+  .afl *,.afl svg{animation:none!important;transition:none!important;stroke-dasharray:none!important}
+  .afl svg,.afl .afl-roof,.afl .afl-dot,.afl .afl-eye{transform:none!important}
+  .afl .afl-ring,.afl .afl-sparks{opacity:0!important}
+}
+  </style>
+  <g class="afl-eye">
+    <circle class="afl-ring afl-ring1" cx="32" cy="39" r="6.5" pathLength="1"/>
+    <circle class="afl-ring afl-ring2" cx="32" cy="39" r="6.5" pathLength="1"/>
+  </g>
+  <g class="afl-sparks">
+    <path class="afl-s" d="M32-2v-6"/>
+    <path class="afl-s" d="M13 3 9-2"/>
+    <path class="afl-s" d="M51 3l4-5"/>
+  </g>
+  <path class="afl-s afl-u" pathLength="1" d="M32 57a18 18 0 0 1-18-18v-8"/>
+  <path class="afl-s afl-u" pathLength="1" d="M32 57a18 18 0 0 0 18-18v-8"/>
+  <g class="afl-roof">
+    <path class="afl-s afl-r" pathLength="1" d="M32 6 8 24"/>
+    <path class="afl-s afl-r" pathLength="1" d="M32 6 56 24"/>
+  </g>
+  <g class="afl-eye">
+    <circle class="afl-dot" cx="32" cy="39" r="6.5"/>
+  </g>
+</svg>

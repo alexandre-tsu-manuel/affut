@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Affût — favicon, small-size cut: heavier strokes, wider gap under the roof, for 16 px -->
+  <title>Affût</title>
+  <rect width="64" height="64" rx="14" fill="#2A2473"/>
+  <g transform="translate(6.4 6.8) scale(0.8)" fill="none" stroke="#F3F1FF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 22 32 5l24 17"/>
+    <path d="M14 35v4a18 18 0 0 0 36 0v-4"/>
+    <circle cx="32" cy="39" r="7.5" fill="#FFB000" stroke="none"/>
+  </g>
+</svg>

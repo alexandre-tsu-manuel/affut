@@ -1,0 +1,737 @@
+"""Deterministic demo data for Affût: reference geography, a configuration and a small database of FICTIONAL listings.
+
+Used by the test suites (reference files only, see app/tests/conftest.py) and as a "demo mode" for a first look at
+the dashboard without collecting anything. Nothing here comes from a real listing: titles, descriptions, rents,
+surfaces and positions are drawn from a seeded random generator. The geography is generic: commune names, codes and
+rounded centroids of Île-de-France (scripts/demo/reference.json), synthetic commune contours (Voronoi cells of the
+centroids), a FICTIONAL rail network (invented stations, lines, frequencies and ride times; only the hub stations keep
+the names that regions/idf/region.toml refers to), and a demo "workplace" at La Défense (a public business district,
+not anybody's address).
+
+    cd app && uv run python ../scripts/make_demo_data.py --out ../demo            # reference files + config + databases
+    cd app && uv run python ../scripts/make_demo_data.py --out /tmp/x --reference-only
+
+Output (under --out):
+    config.toml                 backend configuration pointing at the files below (routing, journeys, mail off)
+    data/workplace.json, data/stations.json, data/communes_all.json, data/communes_scope.json,
+    data/iso_drive.geojson
+    var/appart.db               a few hundred fictional listings with their computed features (unless --reference-only):
+                                per-destination features (features_dest) of the demo household's two destinations,
+                                `drive` (car, demo workplace) and `paris` (public transport, door to door), and the
+                                journey cache (journey_cache2)
+    household.toml              the demo household as an affut.toml [household] seed (same ids as web/tests/authkit.py)
+    data/gtfs/                  GTFS of the FICTIONAL network: the rail lines of reference.json (branches drawn from
+                                their stations), an extra regional train ("Train V") and two bus routes per commune
+                                where listings are drawn; invented colours, timetables derived from distances
+    data/transit/               timetable and profile of `paris`, built by the real code (features/journeys.py)
+    data/lines.geojson, data/bus_lines.geojson   map courses of the rail and bus lines (shapes of data/build/)
+
+The journeys go through the real pipeline: journeys.build on the generated GTFS, then compute.refresh_journeys
+(walking times: straight-line estimates, no routing engine). Same --seed, same database content.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import random
+import re
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+APP_DIR = REPO / "app"
+REFERENCE = Path(__file__).resolve().parent / "demo" / "reference.json"
+GENERATED = "2026-11-01"
+
+# Demo workplace: the esplanade of La Défense (a public place, chosen for the demo only).
+WORKPLACE = {"address": "Esplanade de La Défense (lieu de démonstration)", "lat": 48.8920, "lon": 2.2370,
+             "commune": "Puteaux", "insee": "92062", "postal_code": "92800",
+             "geocoding": "demo", "source": {"dataset": "demo", "note": "fictional workplace of the demo data"}}
+WORKPLACE_RADIUS_KM = 15.0
+COVERAGE_RADIUS_KM = 26.0     # synthetic "45-minute driving zone" around the demo workplace
+
+
+# ----------------------------------------------------------------------------------------------- geometry helpers
+def _kx(lat: float) -> float:
+    return 111.32 * math.cos(math.radians(lat))
+
+
+KY = 110.57
+
+
+def km_between(lat1, lon1, lat2, lon2) -> float:
+    return math.hypot((lat2 - lat1) * KY, (lon2 - lon1) * _kx((lat1 + lat2) / 2))
+
+
+def _clip(poly: list, a: tuple, b: tuple) -> list:
+    """Keep the half-plane of points closer to site a than to site b (local km coordinates)."""
+    mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    nx, ny = b[0] - a[0], b[1] - a[1]
+    side = lambda p: (p[0] - mx) * nx + (p[1] - my) * ny       # <= 0: a's side
+    out = []
+    for i, p in enumerate(poly):
+        q = poly[(i + 1) % len(poly)]
+        sp, sq = side(p), side(q)
+        if sp <= 0:
+            out.append(p)
+        if (sp <= 0) != (sq <= 0):
+            t = sp / (sp - sq)
+            out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+    return out
+
+
+def voronoi_cells(sites: list[tuple[float, float]], radius_km: float = 7.0) -> list[list[tuple[float, float]]]:
+    """One convex cell (lat, lon ring, closed) per site: its Voronoi cell, cut to a disc of radius_km."""
+    lat0 = sum(s[0] for s in sites) / len(sites)
+    kx = _kx(lat0)
+    pts = [((lon * kx), (lat * KY)) for lat, lon in sites]
+    cells = []
+    for i, a in enumerate(pts):
+        poly = [(a[0] + radius_km * math.cos(2 * math.pi * k / 24), a[1] + radius_km * math.sin(2 * math.pi * k / 24))
+                for k in range(24)]
+        for j, b in enumerate(pts):
+            if i != j and math.hypot(b[0] - a[0], b[1] - a[1]) < 2 * radius_km:
+                poly = _clip(poly, a, b)
+                if not poly:
+                    break
+        ring = [(round(y / KY, 5), round(x / kx, 5)) for x, y in poly]
+        cells.append(ring + ring[:1])
+    return cells
+
+
+# ----------------------------------------------------------------------------------------------- reference files
+def build_reference(out: Path) -> dict:
+    ref = json.loads(REFERENCE.read_text(encoding="utf-8"))
+    data = out / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    communes = ref["communes"]
+    cells = voronoi_cells([(c["lat"], c["lon"]) for c in communes])
+    all_rows, scope_rows = [], []
+    for c, ring in zip(communes, cells):
+        lons, lats = [p[1] for p in ring], [p[0] for p in ring]
+        row = {"name": c["name"], "insee": c["insee"], "postal_codes": c["postal_codes"], "department": c["department"],
+               "centroid_lat": c["lat"], "centroid_lon": c["lon"],
+               "bbox": [min(lons), min(lats), max(lons), max(lats)],
+               "polygons": [[[[lon, lat] for lat, lon in ring]]]}
+        all_rows.append(row)
+        if c["scope"]:
+            scope_rows.append({"name": c["name"], "insee": c["insee"], "postal_codes": c["postal_codes"],
+                               "department": c["department"], "population": None,
+                               "centroid_lat": c["lat"], "centroid_lon": c["lon"], "share_inside_zone": 1.0,
+                               "stations": []})
+    meta = {"generated": GENERATED, "demo": True,
+            "source": "scripts/make_demo_data.py: names and codes from scripts/demo/reference.json, synthetic contours"}
+    _dump(data / "communes_all.json", {"meta": dict(meta, count=len(all_rows)), "communes": all_rows})
+    _dump(data / "communes_scope.json", {"meta": dict(meta, rule="demo search area"), "communes": scope_rows})
+
+    stations = []
+    for s in ref["stations"]:
+        s = dict(s)
+        s["distance_to_workplace_km"] = round(km_between(s["lat"], s["lon"], WORKPLACE["lat"], WORKPLACE["lon"]), 2)
+        stations.append(s)
+    _dump(data / "stations.json", {"meta": {"generated": GENERATED, "demo": True, "workplace_radius_km": WORKPLACE_RADIUS_KM,
+                                            "coverage_center": {"lat": WORKPLACE["lat"], "lon": WORKPLACE["lon"]},
+                                            "coverage_radius_km": WORKPLACE_RADIUS_KM,
+                                            "coverage": "fictional demo network (scripts/demo/reference.json)"},
+                                   "stations": stations})
+    _dump(data / "workplace.json", WORKPLACE)
+
+    # synthetic driving zones: discs around the demo workplace (30 and 45 "minutes")
+    feats = []
+    for minutes, r in ((30, COVERAGE_RADIUS_KM * 0.6), (45, COVERAGE_RADIUS_KM)):
+        kx = _kx(WORKPLACE["lat"])
+        ring = [[round(WORKPLACE["lon"] + r * math.cos(2 * math.pi * k / 48) / kx, 5),
+                 round(WORKPLACE["lat"] + r * math.sin(2 * math.pi * k / 48) / KY, 5)] for k in range(48)]
+        feats.append({"type": "Feature", "properties": {"rush_min": minutes, "demo": True},
+                      "geometry": {"type": "Polygon", "coordinates": [ring + ring[:1]]}})
+    _dump(data / "iso_drive.geojson", {"type": "FeatureCollection", "features": feats})
+
+    build_context(data, communes)
+    return ref
+
+
+SAFETY_RATES = ("violences_sexuelles", "violences_physiques_hors_famille", "vols_violents_sans_arme", "vols_avec_armes")
+PRESENCE = ("a_marche", "a_cinema", "a_piscine", "a_bibliotheque", "a_theatre", "bord_eau")
+POI_KINDS = [  # (cat, sub, how many around a commune centre, name)
+    ("supermarche", "supermarche", 1, "Supermarché"), ("supermarche", "proximite", 1, "Supérette"),
+    ("bio", None, 1, "Épicerie bio"), ("pharmacie", None, 2, "Pharmacie"), ("boulangerie", None, 3, "Boulangerie"),
+    ("restaurant", None, 3, "Restaurant"), ("cafe", None, 2, "Café"), ("bar", None, 1, "Bar"),
+    ("restauration_rapide", None, 1, "Snack"), ("marche", None, 1, "Marché"), ("bibliotheque", None, 1, "Médiathèque"),
+    ("sport", None, 1, "Gymnase"), ("piscine", None, 1, "Piscine"), ("terrain_sport", None, 1, "Stade")]
+
+
+def build_context(data: Path, communes: list[dict]) -> None:
+    """FICTIONAL neighbourhood data in the shape of data/build/build_context.py's output: crime indicators and town
+    indicators per commune, and points of interest scattered around each commune centre. Values are random: they
+    say nothing about the real communes whose names they carry."""
+    safety, towns, pois, shops = {}, {}, [], []
+    for c in communes:
+        rng = random.Random(f"context-{c['insee']}")
+        pop = rng.choice([800, 1500, 4000, 9000, 15000, 25000, 40000, 60000, 90000])
+        reliable = pop >= 4000
+        comp = {}
+        for name in ("violence_personnes", "atteintes_biens"):
+            comp[name] = {"indice": round(rng.uniform(0.3, 1.9), 4), "fiable": reliable,
+                          "poids_estime": 0.0 if reliable else round(rng.uniform(0.25, 0.8), 2),
+                          "percentile_parmi_fiables": round(rng.uniform(0, 100), 1) if reliable else None}
+        ind = {}
+        for name in SAFETY_RATES:
+            published = reliable and not (name == "vols_avec_armes" and pop < 60000)
+            rate = round(rng.uniform(0.2, 3.0), 4)
+            ind[name] = {"taux_moy3": rate if published else None, "taux_moy3_estime": None if published else rate,
+                         "ratio_idf_moy3": round(rate / 1.76, 4) if published else None,
+                         "ratio_idf_moy3_estime": None if published else round(rate / 1.76, 4),
+                         "percentile": round(rng.uniform(0, 100), 1) if published else None}
+        safety[c["insee"]] = {"nom": c["name"], "departement": c["department"], "population": pop,
+                              "composites": comp, "indicateurs": ind}
+        towns[c["insee"]] = {"nom": c["name"], "departement": c["department"], "population": pop,
+                             "densite_hab_km2": rng.randint(300, 9000),
+                             "restaurants_cafes_bars_pour_1000": round(rng.uniform(0.5, 4.0), 2),
+                             "boulangeries_pour_1000": round(rng.uniform(0.2, 1.2), 2),
+                             "lieux_culturels_pour_1000": round(rng.uniform(0.0, 0.5), 2),
+                             "part_vert_ou_eau": round(rng.uniform(0.05, 0.6), 3),
+                             "commerces_total": rng.randint(10, 600),
+                             "centre": {"commerces_300m": rng.randint(5, 120)},
+                             **{k: rng.random() < 0.6 for k in PRESENCE}}
+        if not c["scope"]:
+            continue
+        for cat, sub, n, label in POI_KINDS:
+            for k in range(n):
+                ang, dist = rng.uniform(0, 2 * math.pi), rng.uniform(0.05, 0.6)
+                lat = round(c["lat"] + dist * math.sin(ang) / KY, 6)
+                lon = round(c["lon"] + dist * math.cos(ang) / _kx(c["lat"]), 6)
+                pois.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                             "properties": {"cat": cat, "sub": sub, "name": f"{label} de démonstration {k + 1}"}})
+        for k in range(rng.randint(20, 60)):
+            ang, dist = rng.uniform(0, 2 * math.pi), rng.uniform(0.0, 0.5)
+            shops.append({"type": "Feature", "properties": {"cat": "commerce_autre"}, "geometry": {
+                "type": "Point", "coordinates": [round(c["lon"] + dist * math.cos(ang) / _kx(c["lat"]), 6),
+                                                 round(c["lat"] + dist * math.sin(ang) / KY, 6)]}})
+    meta = {"generated": GENERATED, "demo": True, "note": "valeurs FICTIVES de démonstration (scripts/make_demo_data.py)"}
+    _dump(data / "securite_communes.json", {"meta": meta, "communes": safety})
+    _dump(data / "villes_cadre_de_vie.json", {"meta": meta, "communes": towns})
+    _dump(data / "poi.geojson", {"type": "FeatureCollection", "features": pois})
+    _dump(data / "poi_commerces.geojson", {"type": "FeatureCollection", "features": shops})
+    for name in ("poi_bpe.geojson", "qpv.geojson", "espaces_verts.geojson", "rues_pietonnes.geojson", "berges.geojson"):
+        _dump(data / name, {"type": "FeatureCollection", "features": []})     # optional layers: empty in the demo
+
+
+def write_config(out: Path) -> Path:
+    """The example configuration with every path pointing into `out`, and the parts that need the network off."""
+    text = (APP_DIR / "config.example.toml").read_text(encoding="utf-8")
+    sets = {
+        "paths": {"db": "var/appart.db", "log_dir": "var/log", "lock_file": "var/collect.lock", "cache_dir": "var/cache",
+                  "workplace": "data/workplace.json", "stations": "data/stations.json",
+                  "communes_all": "data/communes_all.json", "communes": "data/communes_scope.json"},
+        "routing": {"enabled": False},
+        "journeys": {"enabled": False, "data_dir": "data/transit", "gtfs_dir": "data/gtfs"},
+        "transit": {"coverage_iso_file": "data/iso_drive.geojson"},
+        "context": {"dir": "data"},
+        "mail": {"dir": "var/mail", "env_file": "var/imap.env.absent"},
+        "captures": {"dir": "var/captures", "dashboard_db": "var/dashboard.db"},
+        "enrich": {"photo_dir": "var/photos"},
+        "sources.jinka": {"token_file": "var/jinka.env.absent"},
+        "dedup": {"fetch_photos": False, "kind_ai": False},
+        "collect": {"sources": []},
+    }
+    for section, kv in sets.items():
+        for key, value in kv.items():
+            if isinstance(value, str) and ("/" in value):           # absolute paths: the file may be copied elsewhere
+                value = str(out / value)
+            text = _set_key(text, section, key, value)
+    text = "# DEMO configuration written by scripts/make_demo_data.py: fictional data, no network.\n" + text
+    p = out / "config.toml"
+    p.write_text(text, encoding="utf-8")
+    return p
+
+
+def _toml(v) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return repr(v)
+    if isinstance(v, list):
+        return "[" + ", ".join(_toml(x) for x in v) + "]"
+    return json.dumps(v, ensure_ascii=False)
+
+
+def _set_key(text: str, section: str, key: str, value) -> str:
+    """Replace `key = ...` inside [section] (added at the section's top when absent)."""
+    lines = text.split("\n")
+    head = re.compile(r"^\[(.+?)\]\s*(#.*)?$")
+    start = next((i for i, l in enumerate(lines) if (m := head.match(l)) and m.group(1).strip() == section), None)
+    if start is None:
+        return text + f"\n[{section}]\n{key} = {_toml(value)}\n"
+    end = next((i for i in range(start + 1, len(lines)) if head.match(lines[i])), len(lines))
+    pat = re.compile(rf"^{re.escape(key)}\s*=")
+    for i in range(start + 1, end):
+        if pat.match(lines[i]):
+            lines[i] = f"{key} = {_toml(value)}"
+            return "\n".join(lines)
+    lines.insert(start + 1, f"{key} = {_toml(value)}")
+    return "\n".join(lines)
+
+
+def _dump(path: Path, doc) -> None:
+    path.write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+# ----------------------------------------------------------------------------------------------- household and transit
+# The demo household: the two destinations of the web tests' seed (web/tests/authkit.py SEED: ids, modes, roles and
+# the point of `paris`); `drive` stays at the demo workplace, centre of the synthetic driving zones.
+DEMO_DESTINATIONS = [
+    {"id": "drive", "label": "Travail", "lat": WORKPLACE["lat"], "lon": WORKPLACE["lon"], "mode": "drive",
+     "role": "score", "max_minutes": 45},
+    {"id": "paris", "label": "Châtelet", "lat": 48.86, "lon": 2.347, "mode": "transit", "role": "score",
+     "max_minutes": None},
+]
+SERVICE_DATE = "20261117"           # a Tuesday of the demo calendar ([journeys] service_date)
+NETWORK_SEED = "demo-network"       # the network does not depend on --seed: only the listings do
+# Invented colours (not those of any real network), per route of reference.json, and one extra regional train line
+# running along existing demo stations. GTFS route_short_name = the label of stations.json; [journeys] line_labels =
+# "generic" keeps it as it is (mode: train for route_type 2, metro, tram, bus).
+RAIL_STYLE = {   # route id: (route_type, map mode, short, colour)
+    "DEMO:R01": (2, "rer", "A", "#c8553d"), "DEMO:R08": (2, "rer", "B", "#3f7cac"), "DEMO:R12": (2, "rer", "C", "#c9a227"),
+    "DEMO:R09": (2, "rer", "D", "#3c8d5a"), "DEMO:R10": (2, "rer", "E", "#9b5fa8"),
+    "DEMO:R11": (2, "transilien", "H", "#7a5c43"), "DEMO:R02": (2, "transilien", "J", "#8f9a2c"),
+    "DEMO:R03": (2, "transilien", "L", "#7768b3"), "DEMO:R16": (2, "transilien", "N", "#2a8f8c"),
+    "DEMO:R04": (0, "tram", "T2", "#b5446e"),
+    "DEMO:R05": (1, "metro", "1", "#d9a441"), "DEMO:R13": (1, "metro", "2", "#4a6fb5"), "DEMO:R14": (1, "metro", "3", "#8c8a3a"),
+    "DEMO:R07": (1, "metro", "4", "#a8508f"), "DEMO:R15": (1, "metro", "7", "#d98aa6"), "DEMO:R06": (1, "metro", "14", "#5d3c8c"),
+}
+TRAIN_V = {"route_id": "DEMO:R90", "name": "Train V", "short": "V", "color": "#4b6b8a",
+           "stations": ["Gare Saint-Lazare", "Fontaine-Rondelle", "Pont-Levaine", "Val Bruneval", "Coteau-Blancard",
+                        "Boisdoré", "Montval-les-Hauts", "Bois-Galantin"]}
+SPEED_KMH = {"rer": 46, "transilien": 50, "train": 68, "metro": 30, "tram": 19, "bus": 15}
+HEADWAY_MIN = {"rer": (10, 15), "transilien": (15, 30), "train": (30, 60), "metro": (4, 6), "tram": (6, 10)}
+BUS_HEADWAYS = [(8, 15), (10, 20), (12, 20), (15, 30)]
+BUS_COLORS = ["#5b7c99", "#8a6d3b", "#4f8a6e", "#9c5b6a", "#6a6aa8", "#7f8c3a", "#a0603a", "#3f8a92"]
+BUS_STOP_NAMES = ["Les Tilleuls", "Mairie", "Le Moulin", "Église", "Stade", "Collège", "Les Peupliers", "Parc",
+                  "Marché", "Lavoir", "Les Acacias", "La Fontaine", "Poste", "Les Vignes", "Cimetière", "Piscine",
+                  "Lycée", "Les Jardins", "Pont", "Résidence du Lac"]
+HUB_WALKS = [("Châtelet", "Châtelet les Halles", 240), ("Auber", "Haussmann Saint-Lazare", 240),
+             ("Haussmann Saint-Lazare", "Gare Saint-Lazare", 240), ("Auber", "Gare Saint-Lazare", 420)]
+PARIS_CENTRE = (48.8616, 2.3468)
+
+
+def _text_on(color: str) -> str:
+    r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    return "#000000" if 0.299 * r + 0.587 * g + 0.114 * b > 150 else "#ffffff"
+
+
+def _toward(lat, lon, bearing, km):
+    return (lat + km * math.cos(bearing) / KY, lon + km * math.sin(bearing) / _kx(lat))
+
+
+def _tree_paths(points: list[tuple[float, float]], root: int) -> list[list[int]]:
+    """Branches of a line: minimum spanning tree of its stations (crow distances), one path per leaf to the root
+    station (the one nearest the centre of Paris), leaf first."""
+    n = len(points)
+    parent, inside = {root: None}, {root}
+    best = {i: (km_between(*points[i], *points[root]), root) for i in range(n) if i != root}
+    while best:
+        i = min(best, key=lambda k: (best[k][0], k))
+        parent[i] = best.pop(i)[1]
+        inside.add(i)
+        for k in best:
+            d = km_between(*points[k], *points[i])
+            if d < best[k][0]:
+                best[k] = (d, i)
+    kids = {p for p in parent.values() if p is not None}
+    paths = []
+    for leaf in sorted(i for i in parent if i not in kids and i != root):
+        path = [leaf]
+        while parent[path[-1]] is not None:
+            path.append(parent[path[-1]])
+        paths.append(path)
+    return paths
+
+
+def listing_communes(ref: dict) -> list[dict]:
+    """Communes of the search area that have a station within 3 km: where the demo listings are drawn."""
+    return [c for c in ref["communes"] if c["scope"] and c["department"] != "75"
+            and any(km_between(c["lat"], c["lon"], s["lat"], s["lon"]) < 3.0 for s in ref["stations"])]
+
+
+def build_network(ref: dict) -> dict:
+    """The FICTIONAL network of the demo, in memory: rail routes of reference.json (branches drawn from their
+    stations), the extra regional train, and two bus routes per commune where listings are drawn (station -> centre
+    -> beyond, and a cross street through the centre), each with its stop sequences ("patterns")."""
+    rng = random.Random(NETWORK_SEED)
+    st = {s["name"]: s for s in ref["stations"]}
+    stops = {}                                  # stop id -> {name, lat, lon, parent}
+    routes, patterns = [], []                   # patterns: {route, stops: [ids], kind}
+    for s in ref["stations"]:
+        stops[s["id"]] = {"name": s["name"], "lat": s["lat"], "lon": s["lon"], "parent": "", "type": 1}
+        stops[s["id"] + ":Q"] = {"name": s["name"], "lat": s["lat"], "lon": s["lon"], "parent": s["id"], "type": 0}
+    lines: dict = {}
+    for s in ref["stations"]:
+        for l in s["lines"]:
+            lines.setdefault(l["route_id"], {"name": l["line"], "stations": []})["stations"].append(s)
+    for rid in sorted(lines):
+        name, members = lines[rid]["name"], lines[rid]["stations"]
+        rtype, mode, short, color = RAIL_STYLE[rid]
+        if len(members) < 2:
+            continue                            # a line with one demo station cannot run
+        routes.append({"id": rid, "short_name": name, "type": rtype, "mode": mode, "short": short, "color": color})
+        pts = [(s["lat"], s["lon"]) for s in members]
+        root = min(range(len(pts)), key=lambda i: (km_between(*pts[i], *PARIS_CENTRE), i))
+        for path in _tree_paths(pts, root):
+            patterns.append({"route": rid, "mode": mode, "stops": [members[i]["id"] + ":Q" for i in path]})
+    routes.append({"id": TRAIN_V["route_id"], "short_name": TRAIN_V["name"], "type": 2, "mode": "train",
+                   "short": TRAIN_V["short"], "color": TRAIN_V["color"]})
+    patterns.append({"route": TRAIN_V["route_id"], "mode": "train",
+                     "stops": [st[n]["id"] + ":Q" for n in reversed(TRAIN_V["stations"])]})
+    served = {s for p in patterns for s in p["stops"]}
+    rail = [s for s in ref["stations"] if s["id"] + ":Q" in served]
+    transfers = []
+    for a, b, sec in HUB_WALKS:
+        transfers += [(st[a]["id"] + ":Q", st[b]["id"] + ":Q", sec), (st[b]["id"] + ":Q", st[a]["id"] + ":Q", sec)]
+    n_bus = 0
+    for c in sorted(listing_communes(ref), key=lambda c: c["insee"]):
+        s = min(rail, key=lambda s: (km_between(c["lat"], c["lon"], s["lat"], s["lon"]), s["id"]))
+        d = km_between(s["lat"], s["lon"], c["lat"], c["lon"])
+        theta = (math.atan2((c["lon"] - s["lon"]) * _kx(c["lat"]), (c["lat"] - s["lat"]) * KY) if d > 0.15
+                 else rng.uniform(0, 2 * math.pi))
+        gare = f"DEMO:BS{c['insee']}G"
+        if gare not in stops:
+            glat, glon = _toward(s["lat"], s["lon"], theta, 0.06)
+            stops[gare] = {"name": f"Gare de {s['name']}", "lat": round(glat, 6), "lon": round(glon, 6),
+                           "parent": s["id"], "type": 0}
+            transfers += [(gare, s["id"] + ":Q", 120), (s["id"] + ":Q", gare, 120)]
+        far = _toward(c["lat"], c["lon"], theta, 1.3)
+        side1 = _toward(c["lat"], c["lon"], theta + math.pi / 2, 1.1)
+        side2 = _toward(c["lat"], c["lon"], theta - math.pi / 2, 1.1)
+        for k, course in enumerate(([(s["lat"], s["lon"]), (c["lat"], c["lon"]), far],
+                                    [(s["lat"], s["lon"]), (c["lat"], c["lon"]), side1, side2]
+                                    if d < 0.8 else [(s["lat"], s["lon"]), side1, (c["lat"], c["lon"]), side2])):
+            n_bus += 1
+            rid = f"DEMO:B{100 + n_bus}"
+            color = BUS_COLORS[n_bus % len(BUS_COLORS)]
+            routes.append({"id": rid, "short_name": str(100 + n_bus), "type": 3, "mode": "bus", "short": str(100 + n_bus),
+                           "color": color, "headway": rng.choice(BUS_HEADWAYS)})
+            seq, names = [gare], rng.sample(BUS_STOP_NAMES, len(BUS_STOP_NAMES))
+            for (la0, lo0), (la1, lo1) in zip(course, course[1:]):
+                seg = km_between(la0, lo0, la1, lo1)
+                for j in range(1, max(1, round(seg / 0.42)) + 1):
+                    t = j / max(1, round(seg / 0.42))
+                    sid = f"DEMO:BS{c['insee']}{k}{len(seq):02d}"
+                    near_centre = abs(la1 - c["lat"]) < 1e-9 and j == max(1, round(seg / 0.42))
+                    stops[sid] = {"name": f"{c['name']} Centre" if near_centre else f"{names[len(seq) % len(names)]} ({c['name']})",
+                                  "lat": round(la0 + t * (la1 - la0), 6), "lon": round(lo0 + t * (lo1 - lo0), 6),
+                                  "parent": "", "type": 0}
+                    # the stop of the other direction, across the street (a stop serves one direction)
+                    stops[sid + "R"] = dict(stops[sid], lat=round(stops[sid]["lat"] + 0.00012, 6))
+                    seq.append(sid)
+            patterns.append({"route": rid, "mode": "bus", "stops": seq,
+                             "back": [x + "R" for x in seq[:0:-1]] + [gare]})
+    return {"stops": stops, "routes": routes, "patterns": patterns, "transfers": transfers}
+
+
+def _hhmmss(sec: int) -> str:
+    return f"{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
+
+
+def _headway(t: int, peak: int, off: int) -> int:
+    h = t / 3600
+    if 7 <= h < 9.5 or 16.5 <= h < 19.5:
+        return peak * 60
+    return int(off * (1.5 if h < 6.5 or h >= 20.5 else 1) * 60)
+
+
+def write_gtfs(gtfs: Path, net: dict) -> int:
+    """GTFS text files of the network (one weekday service): what features/gtfsroute.py reads. Ride times from the
+    distances and the speed of each mode, whole minutes; headways by time of day. Returns the number of stop times."""
+    gtfs.mkdir(parents=True, exist_ok=True)
+    rows = lambda name, head, data: (gtfs / name).write_text(
+        "\n".join([",".join(head)] + [",".join(str(v) for v in r) for r in data]) + "\n", encoding="utf-8")
+    q = lambda s: '"' + s.replace('"', "'") + '"'
+    rows("agency.txt", ["agency_id", "agency_name", "agency_url", "agency_timezone"],
+         [["DEMO", "Demo Transit (fictif)", "https://example.invalid/", "Europe/Paris"]])
+    rows("calendar.txt", ["service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+                          "start_date", "end_date"], [["WK", 1, 1, 1, 1, 1, 0, 0, "20261101", "20271231"]])
+    rows("stops.txt", ["stop_id", "stop_name", "stop_lat", "stop_lon", "location_type", "parent_station"],
+         [[sid, q(s["name"]), s["lat"], s["lon"], s["type"], s["parent"]] for sid, s in net["stops"].items()])
+    rows("routes.txt", ["route_id", "agency_id", "route_short_name", "route_long_name", "route_type", "route_color",
+                        "route_text_color"],
+         [[r["id"], "DEMO", q(r["short_name"]), "", r["type"], r["color"][1:], _text_on(r["color"])[1:]]
+          for r in net["routes"]])
+    rows("transfers.txt", ["from_stop_id", "to_stop_id", "transfer_type", "min_transfer_time"],
+         [[a, b, 2, sec] for a, b, sec in net["transfers"]])
+    route = {r["id"]: r for r in net["routes"]}
+    stops = net["stops"]
+    trips, times, shapes = [], [], []
+    by_route: dict = {}
+    for p in net["patterns"]:
+        by_route.setdefault(p["route"], []).append(p)
+    for rid, pats in by_route.items():
+        r = route[rid]
+        peak, off = r.get("headway") or HEADWAY_MIN[r["mode"]]
+        start, end = (6 * 3600, 21 * 3600) if r["mode"] == "bus" else (5 * 3600 + 1800, 21 * 3600 + 1800)
+        for k, p in enumerate(pats):
+            for direction, seq in ((0, p["stops"]), (1, p.get("back") or p["stops"][::-1])):
+                shape = f"{rid}:{k}:{direction}"
+                shapes += [[shape, stops[s]["lat"], stops[s]["lon"], i + 1] for i, s in enumerate(seq)]
+                offs, cum = [0], 0.0
+                for a, b in zip(seq, seq[1:]):
+                    km = km_between(stops[a]["lat"], stops[a]["lon"], stops[b]["lat"], stops[b]["lon"]) * 1.2
+                    cum += max(1.0, km / SPEED_KMH[r["mode"]] * 60 + 0.3)      # + dwell
+                    offs.append(round(cum))
+                t = start + (k * peak * 60) // max(1, len(pats)) + direction * 60
+                n = 0
+                while t < end:
+                    trip = f"{shape}:{n}"
+                    trips.append([rid, "WK", trip, direction, shape])
+                    times += [[trip, _hhmmss(t + o * 60), _hhmmss(t + o * 60), s, i + 1] for i, (s, o) in enumerate(zip(seq, offs))]
+                    t += _headway(t, peak, off)
+                    n += 1
+    rows("trips.txt", ["route_id", "service_id", "trip_id", "direction_id", "shape_id"], trips)
+    rows("stop_times.txt", ["trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence"], times)
+    rows("shapes.txt", ["shape_id", "shape_pt_lat", "shape_pt_lon", "shape_pt_sequence"], shapes)
+    return len(times)
+
+
+def write_map_lines(data: Path, net: dict) -> None:
+    """data/lines.geojson (rail-like lines, shape of data/build/build_lines.py: id, short, name, mode, color, text,
+    km, slot) and data/bus_lines.geojson (shape of data/build/build_bus_lines.py: id, short, color, text). Courses
+    from the network itself: each branch once (a trunk shared by branches is not repeated); side slots of lines
+    sharing a corridor by build_lines.assign_slots."""
+    sys.path.insert(0, str(REPO / "data" / "build"))
+    import build_lines
+    stops, route = net["stops"], {r["id"]: r for r in net["routes"]}
+    kx, ky = 111320 * math.cos(math.radians(48.9)), 111320.0
+    courses: dict = {}
+    for p in net["patterns"]:
+        drawn = courses.setdefault(p["route"], {"parts": [], "seen": set()})
+        part = []
+        for a, b in zip(p["stops"], p["stops"][1:]):
+            if (a, b) in drawn["seen"] or (b, a) in drawn["seen"]:
+                if len(part) >= 2:
+                    drawn["parts"].append(part)
+                part = []
+                continue
+            drawn["seen"].add((a, b))
+            if not part:
+                part = [a]
+            part.append(b)
+        if len(part) >= 2:
+            drawn["parts"].append(part)
+    rail, bus, metric = [], [], {}
+    for rid, c in courses.items():
+        r = route[rid]
+        coords = [[[round(stops[s]["lon"], 5), round(stops[s]["lat"], 5)] for s in part] for part in c["parts"]]
+        geom = {"type": "MultiLineString", "coordinates": coords}
+        if r["mode"] == "bus":
+            bus.append({"type": "Feature", "properties": {"id": rid, "short": r["short"], "color": r["color"],
+                                                          "text": _text_on(r["color"])}, "geometry": geom})
+            continue
+        metric[rid] = [[(lo * kx, la * ky) for lo, la in part] for part in coords]
+        km = sum(build_lines.length(l) for l in metric[rid]) / 1000
+        rail.append({"type": "Feature", "properties": {"id": rid, "short": r["short"], "name": r["short_name"],
+                                                       "mode": r["mode"], "color": r["color"], "text": _text_on(r["color"]),
+                                                       "km": round(km, 1), "slot": 0}, "geometry": geom})
+    order = {"rer": 0, "transilien": 1, "train": 1, "tram": 2, "metro": 3}
+    rail.sort(key=lambda f: (order[f["properties"]["mode"]], int("".join(ch for ch in f["properties"]["short"] if ch.isdigit()) or 0),
+                             f["properties"]["short"]))
+    build_lines.assign_slots(rail, metric)
+    lons = [s["lon"] for s in stops.values()]
+    lats = [s["lat"] for s in stops.values()]
+    bbox = [round(min(lons) - 0.06, 4), round(min(lats) - 0.04, 4), round(max(lons) + 0.06, 4), round(max(lats) + 0.04, 4)]
+    meta = {"source": "FICTIONAL demo network (scripts/make_demo_data.py)", "licence": "MIT, like the repository",
+            "generated": GENERATED, "bbox": bbox, "demo": True}
+    _dump(data / "lines.geojson", {"type": "FeatureCollection", "meta": dict(meta, count=len(rail)), "features": rail})
+    _dump(data / "bus_lines.geojson", {"type": "FeatureCollection", "meta": dict(meta, count=len(bus)), "features": bus})
+
+
+def household_seed_toml() -> str:
+    """The demo household as an affut.toml [household] seed (for an installation started on the demo data)."""
+    out = ["# [household] seed of the demo (scripts/make_demo_data.py): the destinations its journeys were computed for"]
+    for d in DEMO_DESTINATIONS:
+        out.append("[[household.destinations]]")
+        out += [f"{k} = {_toml(v)}" for k, v in d.items() if v is not None]
+    return "\n".join(out) + "\n"
+
+
+def build_journeys(out: Path, cfg, conn, ref: dict, stamp: str) -> dict:
+    """Door-to-door journeys of every listing to the demo transit destination, by the real code: the GTFS of the
+    fictional network -> journeys.build (timetable and profile) -> compute.refresh_journeys (features_dest,
+    journey_cache2, features.door_to_door). Walking times are straight-line estimates (no routing engine)."""
+    import copy
+    import time
+
+    from appart import household as household_mod
+    from appart.config import Config
+    from appart.features import compute, gtfsroute, journeys
+
+    t0 = time.time()
+    data = out / "data"
+    net = build_network(ref)
+    n_times = write_gtfs(data / "gtfs", net)
+    write_map_lines(data, net)
+    (out / "household.toml").write_text(household_seed_toml(), encoding="utf-8")
+    raw = copy.deepcopy(cfg.raw)
+    raw["journeys"] = {**(raw.get("journeys") or {}), "enabled": True, "service_date": SERVICE_DATE,
+                       "line_labels": "generic", "gtfs_dir": str(data / "gtfs"), "data_dir": str(data / "transit")}
+    dests = [{"address": None, "members": [], "transit_stops": None, "geo_rev": 1, "archived_at": None,
+              "position": i, **d} for i, d in enumerate(DEMO_DESTINATIONS)]
+    h = household_mod.Household(household_mod.default_settings(), dests, source="seed")
+    cfg_h = Config(raw=raw, base=cfg.base, deploy=cfg.deploy, household=h)
+    built = journeys.build(cfg_h)
+    f_tt = Path(built["files"][0])
+    tt = gtfsroute.Timetable.load(f_tt)
+    tt.meta["built_at"] = f"{GENERATED}T00:00:00"          # the version string of the journeys: no clock in it
+    tt.meta["gtfs_dir"] = "data/gtfs"
+    tt.save(f_tt)
+    journeys._loaded.clear()
+    saved = compute.utcnow
+    compute.utcnow = lambda: stamp
+    try:
+        n = compute.refresh_journeys(conn, cfg_h)
+    finally:
+        compute.utcnow = saved
+    return {"stop_times": n_times, "connections": built["connections"], "listings": n,
+            "routes": len(net["routes"]), "seconds": round(time.time() - t0, 1)}
+
+
+# ----------------------------------------------------------------------------------------------- fictional listings
+STREETS =["rue des Lilas", "avenue des Tilleuls", "rue du Moulin", "allée des Peupliers", "rue de la Gare",
+           "boulevard du Parc", "rue des Écoles", "place de la Mairie", "rue Victor Hugo", "rue des Jardins",
+           "chemin des Vignes", "rue de la Fontaine", "avenue de la République", "rue Pasteur", "rue des Acacias"]
+OPENERS = ["Dans une résidence calme et arborée", "Au cœur du centre-ville", "À deux pas des commerces",
+           "Proche des écoles et des transports", "Dans un petit immeuble récent", "Au calme, sur cour",
+           "Dans une maison de ville divisée", "Au dernier étage d'un immeuble ancien rénové"]
+ROOMS_TXT = {2: "un séjour et une chambre", 3: "un séjour et deux chambres", 4: "un séjour double et trois chambres",
+             5: "un grand séjour et quatre chambres"}
+EXTRAS = ["une cuisine équipée", "une cuisine séparée", "une salle d'eau avec WC séparés", "un dressing",
+          "un balcon exposé sud", "une cave", "une place de parking en sous-sol", "un double vitrage récent",
+          "un parquet en chêne", "une terrasse de 10 m²", "un cellier", "de grands placards"]
+CLOSERS = ["Disponible rapidement.", "Libre au 1er du mois prochain.", "Visites sur rendez-vous.",
+           "Dossier complet demandé.", "Chauffage individuel au gaz.", "Chauffage collectif compris dans les charges."]
+
+
+def _listing(rng: random.Random, n: int, commune: dict) -> dict:
+    rooms = rng.choices([2, 3, 4, 5], weights=[2, 5, 4, 1])[0]
+    surface = round(rng.uniform(18, 26) * rooms + rng.uniform(-6, 8), 1 if rng.random() < 0.3 else 0)
+    house = rng.random() < 0.12
+    per_m2 = rng.uniform(14.5, 23.0) * (0.92 if house else 1.0)
+    charges = float(round(rng.uniform(1.2, 3.2) * surface / 10) * 10) if not house else float(rng.choice([0, 20, 40]))
+    rent_cc = float(round(per_m2 * surface + charges, -1))
+    precision = rng.choice([0.0, 0.0, 0.0, 150.0, 300.0, 500.0])
+    ang, dist = rng.uniform(0, 2 * math.pi), rng.uniform(0.1, 1.1)
+    lat = round(commune["lat"] + dist * math.sin(ang) / KY, 6)
+    lon = round(commune["lon"] + dist * math.cos(ang) / _kx(commune["lat"]), 6)
+    floor = None if house else rng.choice([0, 1, 1, 2, 2, 3, 4, 5, 6])
+    extras = rng.sample(EXTRAS, k=rng.randint(2, 4))
+    kind = "Maison" if house else "Appartement"
+    desc = (f"{rng.choice(OPENERS)} de {commune['name']}, {kind.lower()} de {int(surface)} m² comprenant "
+            f"{ROOMS_TXT[rooms]}, {', '.join(extras)}. {rng.choice(CLOSERS)} Annonce fictive de démonstration.")
+    return {
+        "url": f"https://example.invalid/demo/annonce/{n}",
+        "title": f"{kind} {rooms} pièces {int(surface)} m²",
+        "rent_cc": rent_cc, "charges": charges, "charges_known": True,
+        "surface": float(surface), "rooms": rooms, "bedrooms": rooms - 1,
+        "city": commune["name"], "postal_code": commune["postal_codes"][0], "insee": commune["insee"],
+        "address": f"{rng.randint(1, 120)} {rng.choice(STREETS)}" if precision == 0 else None,
+        "lat": lat, "lon": lon, "geo_precision_m": precision,
+        "floor": floor, "elevator": None if house else rng.random() < 0.5,
+        "balcony": "balcon" in " ".join(extras), "terrace": "terrasse" in " ".join(extras),
+        "parking": "yes" if "parking" in " ".join(extras) else rng.choice(["no", None]),
+        "cellar": "cave" in extras, "furnished": False,
+        "dpe": rng.choice("BCCDDDEEF"), "ges": rng.choice("ABCDEF"),
+        "heating": rng.choice(["gaz individuel", "électrique", "collectif", None]),
+        "year_built": rng.choice([None, 1932, 1958, 1968, 1975, 1989, 1998, 2008, 2016, 2021]),
+        # placeholder addresses on a reserved domain (RFC 2606): they never load, the page shows its empty frame
+        "description": desc, "photos": [f"https://img.example.invalid/demo/{n}/{k}.jpg" for k in range(rng.randint(3, 6))],
+        "property_type": "house" if house else "flat",
+        "agency_name": rng.choice(["Agence Démo", "Cabinet Exemple", "Particulier", "Immobilière Fictive"]),
+        "reference": f"DEMO-{n:05d}",
+    }
+
+
+def build_database(out: Path, cfg_path: Path, n_listings: int, seed: int, ref: dict, journeys: bool = True) -> dict:
+    sys.path.insert(0, str(APP_DIR))
+    from appart.collect import run_source
+    from appart.config import load_config
+    from appart.db import connect
+    from appart.sources.base import Check, Item, SearchResult, Source, scope_check
+    from appart.store import signature
+
+    cfg = load_config(cfg_path)
+    db = cfg.db_path
+    db.parent.mkdir(parents=True, exist_ok=True)
+    for suffix in ("", "-wal", "-shm"):
+        Path(str(db) + suffix).unlink(missing_ok=True)
+
+    rng = random.Random(seed)
+    scope = listing_communes(ref)
+    days = 14
+    plan = []
+    for n in range(1, n_listings + 1):
+        rec = _listing(rng, n, rng.choice(scope))
+        appear = rng.randint(0, days - 1)
+        gone = appear + rng.randint(3, 12) if rng.random() < 0.25 else None
+        rent_change = (appear + rng.randint(1, 6), -rng.choice([20.0, 30.0, 50.0, 100.0])) if rng.random() < 0.12 else None
+        plan.append((f"demo{n:05d}", rec, appear, gone, rent_change))
+
+    class DemoSource(Source):
+        name = "demo"
+        day = 0
+
+        def search(self, client):
+            res = SearchResult(complete=True)
+            for sid, rec, appear, gone, change in plan:
+                if appear <= self.day and (gone is None or self.day < gone):
+                    r = dict(rec)
+                    if change and self.day >= change[0]:
+                        r["rent_cc"] = r["rent_cc"] + change[1]
+                    r["published_at"] = _day(appear)
+                    sc, reason = scope_check(self.cfg, r)
+                    res.items.append(Item(sid, r, {"id": sid, "demo": True}, signature(r), sc, reason))
+            return res
+
+        def check_removed(self, client, listing):
+            return Check("inconclusive", "demo")
+
+    class Client:
+        requests_made = 0
+
+    src = DemoSource(cfg)
+    conn = connect(db)
+    for d in range(days):
+        src.day = d
+        clock = iter(f"{_day(d)[:10]}T{7 + k // 60:02d}:{k % 60:02d}:00Z" for k in range(10**6))
+        run_source(conn, cfg, src, Client(), now_fn=lambda: next(clock))
+    counts = dict(conn.execute("SELECT status, COUNT(*) FROM listings GROUP BY status").fetchall())
+    if journeys:
+        counts["journeys"] = build_journeys(out, cfg, conn, ref, f"{_day(days - 1)[:10]}T23:00:00Z")
+    conn.close()
+    return counts
+
+
+def _day(d: int) -> str:
+    return (datetime(2026, 11, 1, tzinfo=timezone.utc) + timedelta(days=d)).strftime("%Y-%m-%dT07:00:00Z")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--out", default=str(REPO / "demo"), help="output directory (default: ./demo, ignored by git)")
+    ap.add_argument("--listings", type=int, default=400, help="listings drawn (those outside the search criteria are set aside, as a real collect would)")
+    ap.add_argument("--seed", type=int, default=2026)
+    ap.add_argument("--reference-only", action="store_true", help="reference files and configuration only, no database")
+    ap.add_argument("--no-journeys", action="store_true", help="no transit network nor door-to-door journeys (faster)")
+    args = ap.parse_args(argv)
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    ref = build_reference(out)
+    cfg_path = write_config(out)
+    print(f"reference files and configuration: {out}")
+    if not args.reference_only:
+        counts = build_database(out, cfg_path, args.listings, args.seed, ref, not args.no_journeys)
+        print(f"database: {out / 'var' / 'appart.db'} {counts}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

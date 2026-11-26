@@ -1,0 +1,87 @@
+# Region preset "idf" (Île-de-France): layer 2 of the configuration (docs/ARCHITECTURE.md §5.1 and §6.6).
+# Selected by `[region] preset = "idf"` of affut.toml. Edited by the developers; a `custom` region copies these keys
+# into `[region.custom]` of affut.toml.
+
+id = "idf"
+label = "Île-de-France"
+country = "FR"
+timezone = "Europe/Paris"
+packs = ["fr"]                        # packs that make sense for this region (affut.toml [region] packs decides)
+departments = ["75", "77", "78", "91", "92", "93", "94", "95"]
+
+[osm]
+extract_url = "https://download.geofabrik.de/europe/france/ile-de-france-latest.osm.pbf"
+
+[[gtfs]]
+id = "idfm"
+url = "https://eu.ftp.opendatasoft.com/stif/GTFS/IDFM-gtfs.zip"
+id_prefix = "IDFM:"
+line_labels = "idfm"
+
+[journeys]
+service_date = "auto"                 # the next Tuesday without holiday inside the calendar of the GTFS
+gtfs_dir = "raw/gtfs/idfm"            # under paths.data_dir: the unpacked GTFS of [[gtfs]]
+
+[map]
+center = [2.35, 48.86]                # [lon, lat] of the default map view
+zoom = 10
+emphasis_lines = []                   # no line highlighted by default (the household chooses in the Réglages page)
+
+# Hubs: optional. Stations of stations.json that form a hub, and its names in `direct_minutes_to_hubs`.
+# Only a fallback of the door-to-door journeys (§6.4).
+[hubs."La Défense"]
+stations = ["La Défense"]
+keys = ["La Défense"]
+weight = 0.0
+[hubs."Charles de Gaulle-Étoile"]
+stations = ["Charles de Gaulle - Etoile"]
+keys = ["Charles de Gaulle-Étoile"]
+weight = 0.0
+[hubs."Auber/Saint-Lazare"]           # one hub: a short walk links the three stations
+stations = ["Auber", "Haussmann Saint-Lazare", "Gare Saint-Lazare"]
+keys = ["Auber", "Haussmann Saint-Lazare", "Paris Saint-Lazare"]
+key_station = { "Paris Saint-Lazare" = "Gare Saint-Lazare" }   # station where a ride to this key arrives
+weight = 0.0
+[hubs."Châtelet-les-Halles"]
+stations = ["Châtelet les Halles", "Châtelet"]
+keys = ["Châtelet-les-Halles"]
+weight = 1.0
+[hubs."Gare du Nord"]
+stations = ["Gare du Nord"]
+keys = ["Paris Gare du Nord"]
+weight = 0.0
+
+# Extra walk (minutes) between two stations of the same hub complex, added to the transfer penalty when a change
+# means leaving one station for the other. ASSUMPTIONS (not in the timetable data).
+[hubs_walk]
+"Gare Saint-Lazare|Auber" = 7
+"Gare Saint-Lazare|Haussmann Saint-Lazare" = 4
+"Haussmann Saint-Lazare|Auber" = 4
+"Châtelet|Châtelet les Halles" = 4
+
+# Ride minutes used between two hubs ONLY when the timetable data gives no direct link (documented constants).
+[hubs_fallback]
+"Auber/Saint-Lazare>Gare du Nord" = 6        # RER E Haussmann -> Magenta
+"Gare du Nord>Auber/Saint-Lazare" = 6
+"Auber/Saint-Lazare>Châtelet-les-Halles" = 4  # métro 14 / RER A
+"Châtelet-les-Halles>Auber/Saint-Lazare" = 4
+"Châtelet-les-Halles>Gare du Nord" = 4        # RER B / D
+"Gare du Nord>Châtelet-les-Halles" = 4
+"La Défense>Gare du Nord" = 12                 # RER E La Défense -> Magenta
+"Gare du Nord>La Défense" = 12
+"Charles de Gaulle-Étoile>Gare du Nord" = 13    # métro 2 Étoile -> La Chapelle + walk
+"Gare du Nord>Charles de Gaulle-Étoile" = 13
+
+[features]
+hubs = ["La Défense", "Châtelet-les-Halles", "Paris Saint-Lazare"]   # names of `direct_minutes_to_hubs` kept per listing
+
+[sources.inli]
+# department code -> slug of the search URL /locations/offres/<slug>_d:<code>/
+departments = { "78" = "yvelines", "95" = "val-d-oise", "92" = "hauts-de-seine", "93" = "seine-saint-denis", "94" = "val-de-marne", "91" = "essonne", "77" = "seine-et-marne" }
+
+[sources.cdchabitat]
+# department code -> slug of /recherche/location/<region_slug>/<slug>
+region_slug = "ile-de-france"
+departments = { "78" = "yvelines", "95" = "val-doise", "92" = "hauts-de-seine", "93" = "seine-saint-denis", "94" = "val-de-marne", "91" = "essonne", "77" = "seine-et-marne" }
+
+# [routing] rush_file: absent = a uniform rush-hour multiplier (the calibrated file of an installation stays local).

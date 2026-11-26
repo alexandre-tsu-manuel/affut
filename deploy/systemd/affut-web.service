@@ -1,0 +1,39 @@
+# Affût web server. Installation without Docker: docs/INSTALL.md.
+#   sudo cp deploy/systemd/affut-*.service deploy/systemd/affut@.service deploy/systemd/affut-*.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now affut-web.service affut-jobs.timer affut-collect.timer
+# Assumes: code in /opt/affut (owned by root, readable), user "affut", affut.toml in /etc/affut/ with ABSOLUTE
+# [paths] under /var/lib/affut, secrets in /etc/affut/affut.env (mode 0640, group affut), uv venvs created with
+# `uv sync` in /opt/affut/app and /opt/affut/web. The server listens on 127.0.0.1 only: put nginx or Caddy in front.
+[Unit]
+Description=Affût - serveur web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=affut
+Group=affut
+Environment=AFFUT_CONFIG=/etc/affut/affut.toml
+EnvironmentFile=/etc/affut/affut.env
+WorkingDirectory=/opt/affut/web
+# --port: same as [server] port. --no-proxy-headers: X-Forwarded-For is read by the application itself, and only
+# when the connection comes from an address of [server] trusted_proxies (nothing to repeat here).
+ExecStart=/opt/affut/web/.venv/bin/python -m uvicorn dash.app:app --host 127.0.0.1 --port 8767 --no-proxy-headers
+Restart=on-failure
+RestartSec=3
+
+# hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/affut
+StateDirectory=affut
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

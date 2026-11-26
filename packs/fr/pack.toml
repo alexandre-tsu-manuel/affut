@@ -1,0 +1,108 @@
+# Pack "fr": data and rules specific to France (docs/ARCHITECTURE.md §5.1, layer 3). Active when "fr" is in
+# `[region] packs` of affut.toml. In v1 the code of the pack stays where it is (features/home.py, textrules.py,
+# employer.py, web/dash/plafonds.py) and is switched off by deploy.pack_enabled("fr").
+# Every table below except [pack] is merged into Config.raw under its own name.
+
+[pack]
+id = "fr"
+label = "France"
+country = "FR"
+criteria = ["energy_cost", "rent_cap", "employer_reserved"]   # optional criteria that need this pack (app/appart/data/criteria.json)
+
+[energy]
+# Yearly energy cost added to the rent (appart/features/home.py; method and limits in SCHEMA.md).
+# The amount stated by the ad is used first (true) even though its prices are those of its reference year.
+prefer_stated = true
+price_year = 2026                     # year of the unit prices below (label of the re-indexing note)
+# Electricity, regulated tariff "Tarif Bleu" option Base, TTC, in force since 1 August 2026 (CRE deliberation
+# 2026-147; grid read on fournisseurs-electricite.com/edf/tarifs/bleu-reglemente and selectra.info, 2026-11-12).
+elec_kwh = 0.2001                     # EUR/kWh (3-6 kVA; 0.1985 from 9 kVA: the difference is ignored)
+elec_sub_6kva = 190.32                # EUR/year, home not heated by electricity
+elec_sub_9kva = 238.56                # EUR/year, home heated by electricity
+# Gas, CRE "prix repère de vente de gaz" of November 2026, TTC, tier "Chauffage", GRDF zone, average kWh
+# (CRE open-data workbook OPEN_DATA_GRDF.xlsx and cre.fr page, 2026-11-12; same figures on selectra.info and
+# hellowatt.fr). The other tier, "Cuisson / eau chaude", is 0.19027 EUR/kWh + 152.46 EUR/year: not used.
+gas_kwh = 0.1576                      # EUR/kWh PCS
+gas_sub = 360.79                      # EUR/year, only counted with individual gas heating
+gas_pcs_per_pci = 1.11                # the DPE counts gas in kWh PCI, the bill in kWh PCS
+# ASSUMPTIONS (no regulated price; rarely used: these energies are nearly always collective, hence in the charges)
+district_kwh = 0.115                  # heat network, EUR/kWh
+fuel_kwh = 0.12                       # heating oil
+wood_kwh = 0.08
+# Primary -> final energy for electricity in the DPE: 2.3 until 31 Dec 2025, 1.9 since 1 Jan 2026 (arrêté du
+# 13 août 2025). Chosen by the DPE date; DPE date unknown -> old coefficient, unless the building is from 2026+.
+elec_coef_old = 2.3
+elec_coef_new = 1.9
+elec_coef_switch = "2026-01-01"
+range_pct = 0.15                      # low/high around a DPE value
+period_range_pct = 0.30               # low/high around a construction-period guess
+# DPE classes, kWh primary energy / m² / year (arrêté du 31 mars 2021): bounds, and the value used when only
+# the letter is known (midpoint; A and G are open classes: 30 and 550 are ASSUMED outer bounds).
+class_bounds = { A = [30, 70], B = [70, 110], C = [110, 180], D = [180, 250], E = [250, 330], F = [330, 420], G = [420, 550] }
+class_mid = { A = 50, B = 90, C = 145, D = 215, E = 290, F = 375, G = 480 }
+# ASSUMPTION, no DPE at all: typical consumption by construction period (kWh primary / m² / year).
+period_kwh = { before_1950 = 260, "1950_1975" = 290, "1975_2000" = 220, "2000_2015" = 150, after_2015 = 80 }
+# A stated amount and the DPE estimate (same removals) apart by more than this factor: flagged in the
+# assumptions, both monthly figures in the detail; the stated amount stays the one used.
+discrepancy_ratio = 1.6
+
+# Re-indexing of the yearly amount stated by an ad (at the prices of its reference year, subscriptions
+# included) to today's prices: (amount - subscriptions of the reference year, floored at 0) x (today's kWh
+# price / kWh price of the reference year) + today's subscriptions. Mean over the years when several are given.
+# Values in force on 1 January of each year (the DPE's own convention), TTC.
+# Individual gas heating: gas + electricity (6 kVA) subscriptions, and a kWh factor weighted by what gas
+# (heating + hot water) and electricity (the rest) cost at the reference-year prices. Every other case:
+# electricity only (9 kVA subscription with individual electric heating). Reference years not given: deduced
+# from the DPE date (below). Sources and limits in SCHEMA.md.
+[energy.index]
+# Reference years not given by the ad. Calibrated on the live database (2026-11-22, 1 408 stated amounts): every
+# jinka DPE that prints its years and is dated from August 2024 on says "2021, 2022, 2023" (88/88); before July
+# 2024, 27/29 say 2021 alone; bienici's single reference year agrees (mostly 2021 before mid-2024, most often 2023
+# after). DPE not dated (seloger / leboncoin): 2021-2023, since 2/3 of the dated DPEs of active listings are
+# from July 2024 on.
+dpe_prices_switch = "2024-07-01"
+years_old_dpe = [2021]
+years_new_dpe = [2021, 2022, 2023]
+years_no_dpe_date = [2021, 2022, 2023]
+default_year = 2021                   # only used by an older config without the four keys above
+# Regulated tariff "Tarif Bleu", option Base, 6 kVA: kWh and yearly subscription (history tables of
+# comparonslenergie.com/prix/evolution-prix-electricite and fournisseurs-electricite.com/contrat-electricite/
+# prix/evolution, which agree on the kWh; read 2026-11-12). 9 kVA subscription: 6 kVA x today's ratio (ASSUMPTION).
+elec = { "2020" = 0.1524, "2021" = 0.1557, "2022" = 0.1558, "2023" = 0.1740, "2024" = 0.2276, "2025" = 0.2516, "2026" = 0.1952 }
+elec_sub = { "2020" = 119.72, "2021" = 128.52, "2022" = 137.66, "2023" = 136.85, "2024" = 149.96, "2025" = 151.86, "2026" = 185.94 }
+# Gas, HEATING tier ("Chauffage", consumer type of 11.37 MWh/year; the former B1 tier), average kWh and yearly
+# subscription. 2024-2026 and today: CRE "prix repère de vente de gaz", GRDF zone, sheet "Historique grilles" of
+# the CRE open-data workbook OPEN_DATA_GRDF.xlsx (cre.fr, read 2026-11-12). 2023: last regulated grid, B1 zone 1
+# (0.1036, subscription 249.84). 2020-2022 are APPROXIMATE (regulated tariff B1 zone 1, no official table
+# found): 2022 = 2023 / 1.15 (rise of 1 Jan 2023 capped at 15 %); 2021 ~0.053 and 2020 ~0.055 (secondary
+# sources; consistent with 0.0686 in Aug 2021 and the monthly rises of 2021); subscription 2020-2022 = that of
+# 2023 (ASSUMPTION).
+gas = { "2020" = 0.055, "2021" = 0.053, "2022" = 0.090, "2023" = 0.1036, "2024" = 0.1095, "2025" = 0.11845, "2026" = 0.10192 }
+gas_sub = { "2020" = 249.84, "2021" = 249.84, "2022" = 249.84, "2023" = 249.84, "2024" = 257.18, "2025" = 277.43, "2026" = 343.90 }
+
+# Collective heating, hot water not stated by the listing (appart/features/home.py infer_hot_water): one of
+# three outcomes. "individual" when the description names one's own production (ballon, cumulus, chauffe-eau,
+# "eau chaude individuelle"); "collective" with district heating, or with charges >= collective_charges_m2
+# EUR/m²/month and a heating energy in charges_rule_energies; otherwise "uncertain": uncertain_removed of the
+# hot-water share is taken out and the low / high range spans "all removed" .. "all kept". A hot-water mode the
+# listing states is never changed. Calibration (live database 2026-11-22, collective heating, hot water stated:
+# 668 collective, 42 individual) in SCHEMA.md: charges per m² separate the two only weakly (stated collective
+# >= 3.0: 361/374 = 97 %, below: 245/271 = 90 %; for gas alone no gain), so the threshold is a mild signal and the
+# base rate (most listings with collective heating have collective hot water) carries the rule.
+[energy.hot_water]
+collective_energies = ["reseau_chaleur"]          # 47/47 stated collective
+collective_charges_m2 = 3.0
+charges_rule_energies = ["gaz", "reseau_chaleur", "inconnue"]   # fioul: 7 collective / 5 individual, left uncertain
+uncertain_removed = 0.5
+
+# ASSUMPTION: split of the DPE's 5 usages (primary energy) by class; the rest (lighting, auxiliaries, cooling)
+# is always electricity. With collective heating the heating share is already in the charges and is removed;
+# same for hot water when it is collective / included. The better the class, the smaller the heating share.
+[energy.shares]
+A = { heating = 0.30, hot_water = 0.40 }
+B = { heating = 0.40, hot_water = 0.35 }
+C = { heating = 0.55, hot_water = 0.28 }
+D = { heating = 0.65, hot_water = 0.22 }
+E = { heating = 0.70, hot_water = 0.19 }
+F = { heating = 0.75, hot_water = 0.16 }
+G = { heating = 0.80, hot_water = 0.13 }

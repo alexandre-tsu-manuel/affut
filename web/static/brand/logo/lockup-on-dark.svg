@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 64" fill="none" stroke="#E4E1FF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Affût — hand-written mark, 64 px grid, 7 px strokes. Geometry lives in logo.js. -->
+  <title>Affût</title>
+  <path d="M8 24 32 6l24 18"/>
+  <path d="M14 31v8a18 18 0 0 0 36 0v-8"/>
+  <circle cx="32" cy="39" r="6.5" fill="#FFBE2E" stroke="none"/>
+  <g transform="translate(82 0)" stroke-width="6">
+    <circle cx="16" cy="44" r="12.5"/>
+    <path d="M28.5 31.5v25"/>
+<path d="M47.5 56.5V18a7 7 0 0 1 7-7h1"/>
+    <path d="M68.5 56.5V18a7 7 0 0 1 7-7h1"/>
+    <path d="M40.5 31.5h37"/>
+<path d="M86.5 20 103 8l16.5 12"/>
+    <path d="M90.5 31.5V44a12.5 12.5 0 0 0 25 0V31.5"/>
+<path d="M134.5 17v31.5a8 8 0 0 0 8 8h2"/>
+    <path d="M127.5 31.5h16"/>
+  </g>
+</svg>

@@ -1,0 +1,36 @@
+# Build context of deploy/Dockerfile (the root of the repository): code only.
+.git
+.github
+**/.venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/node_modules
+var/
+demo/
+screenshots/
+web/screenshots/
+extension/tests/e2e/shots/
+.secrets/
+.env
+*.env
+affut.toml
+deploy/affut.toml
+secret.key
+service.token
+*.db
+*.db-wal
+*.db-shm
+*.log
+# built or downloaded data: lives in the volumes, never in the image
+app/data/
+data/raw/
+data/transit/
+data/*.json
+data/*.geojson
+data/*.csv
+routing/data/
+routing/valhalla*/
+*.pbf
+*.zip
+!web/static/ext/*.zip

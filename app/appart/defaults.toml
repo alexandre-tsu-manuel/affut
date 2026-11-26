@@ -1,0 +1,229 @@
+# Layer 1 of the configuration: parameters of the algorithms (docs/ARCHITECTURE.md §5.1).
+# Edited by the developers only. An installation changes a section through `[advanced.<section>]` in affut.toml.
+# What is NOT here: paths and services of the installation (affut.toml), the region (regions/<id>/region.toml), the
+# country pack (packs/<id>/pack.toml) and the household's own criteria (dashboard.db, Réglages page).
+# appart.config.load_config() merges the layers into Config.raw, whose sections keep the names of the former
+# config.toml: the code that reads cfg.raw["dedup"] does not change.
+
+[paths]
+# Reference files built for the region: names under paths.data_dir of affut.toml (absolute paths in
+# [advanced.paths] override them one by one).
+stations = "stations.json"
+communes_all = "communes_all.json"        # every commune of the region with contour: commune resolution, official names
+communes = "communes_scope.json"          # communes of the search zone (job scope-build)
+workplace = "workplace.json"              # fallback only, for an installation whose household has no driving destination
+
+[http]
+user_agent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+delay_seconds = 1.5                   # minimum pause between two requests to the same host
+timeout_seconds = 30
+search_retries = 1                    # one retry on network error / 5xx for search pages, none for details
+
+[collect]
+max_detail_pages_per_run = 60         # per source; the rest is fetched on the next runs
+max_removal_checks_per_run = 40       # per source
+
+[removal]
+absent_after_runs = 3                 # consecutive successful runs without the listing -> removed, evidence "absent"
+
+[sources.bienici]
+zones_per_search = 30                 # communes per search batch
+page_size = 100
+property_types = ["flat", "house"]
+unknown_furnished = true              # search with isNotFurnished: the ads stated unfurnished AND those whose flag is unset; false = isFurnished: false, the stated ones only
+origin_fill_per_run = 20              # ads a Jinka row names on Bien'ici that we know neither as a listing nor as a scope skip, read by id per run (appart/originfill.py), oldest first; 0 = off
+origin_fill_max_attempts = 3          # ... network errors / unusable answers before such an id is given up
+
+[sources.cdchabitat]
+prefilter_km = 6.0                    # lots without a result card: detail fetched only within this distance of a scope commune centroid
+
+[sources.jinka]
+# Aggregator (agency sites, LocService...). GET only, with the account's bearer token (AFFUT_JINKA_TOKEN).
+api = "https://api.jinka.fr/apiv2"
+recheck_hours = 12                    # an ad that left the list and was confirmed online is asked again after this
+assumed_geo_precision_m = 300         # ASSUMPTION: Jinka does not say how exact its coordinates are
+
+[features]
+walk_detour = 1.3
+walk_kmh = 4.8
+bike_detour = 1.3
+bike_kmh = 15.0
+drive_detour = 1.35
+drive_kmh = 22.0
+
+[dedup]
+enabled = true                        # kill switch: false = collect / features / cities leave the stored groups as they are
+# Duplicate publications of one flat (appart/features/dedup.py; rule in SCHEMA.md). The price is never a condition.
+surface_abs_m2 = 1.5                  # candidates: surfaces within 1.5 m² ...
+surface_pct = 0.02                    # ... or 2 % of the larger one; same commune (or positions closer than their blur); same room count when both known
+photo_max_hamming = 6                 # two pictures are the same when their 64-bit fingerprints differ by at most 6 bits
+min_photo_matches = 2                 # distinct pictures in common that confirm a pair on their own
+few_photos = 3                        # a listing with at most 3 pictures: 1 common picture is enough with a similar description
+desc_similar = 0.6                    # ... "similar": Jaccard of the word 3-grams (numbers and boilerplate removed)
+desc_very_similar = 0.85              # confirms alone, only when one side has no usable picture
+desc_min_shingles = 12                # shorter descriptions are not compared
+generic_min_communes = 3              # a picture (logo, placeholder, energy label) or a phrase seen in 3 communes proves nothing
+generic_max_hamming = 2
+distance_slack_m = 300                # two EXACT positions (geo_precision_m = 0) more than 300 m apart: two addresses
+near_m = 1000                         # positions within 1 km are the same place whatever commune each site wrote (stated blurs are optimistic)
+ref_tail_digits = 5                   # lot number = last run of >= 5 digits of a reference (SNI_0000_389736 = A810-389736)
+single_inventory_sources = ["inli", "cdchabitat"]   # the landlord's own site: one entry per dwelling, never two for one flat
+group_twin_lots = true                # true: twin lots of one programme (same pictures, other floor / lot) share a card, kind "lots"
+price_tie_eur = 1.0                   # primary publication: rents within 1 EUR are equal (cents rounded by an aggregator)
+# Review classes (dashboard page "Doublons à vérifier"; they decide what is shown for review, never what is grouped)
+sure_photo_matches = 3                # 3 common pictures (or 2 with a similar description) are "sure"; fewer are "probable"
+desc_identical = 0.97                 # a description-only pair at least this similar is "probable", under it "uncertain"
+near_surface_m2 = 0.5                 # near miss on the facts alone: same commune and rooms, no other floor, surfaces within 0.5 m² ...
+near_rent_eur = 5.0                   # ... and rents within 5 EUR
+near_rent_pct = 0.0                   # ... or this share of the higher one (0: the euros alone)
+# Rules learnt from the first review (SCHEMA.md "What the first review taught")
+truncated_prefix = true               # a description cut by the site ("...") is compared by the share of it found in the other
+strip_city = true                     # phrases naming the listing's own commune are not distinctive
+facts_basis = true                    # evidence "facts": same commune, same floor (known on both), same surface, same rent, never two rows of a landlord's own site
+exact_surface_m2 = 0.1                # ... "same surface" (0.5 when one site publishes whole m²); "same rent" = price_tie_eur
+desc_only_surface_m2 = 0.3            # description-only evidence: beyond this (0.5 for whole m²) the same text is two lots, not one flat
+room_veto = true                      # a room of a flat-share never merges with another room or the flat
+room_rent_ratio = 0.5                 # ... rent per m² under half the commune's median counts as a room
+house_floors = true                   # no "other floor" veto between two houses
+programme_min_lots = 2                # 2 "lots" decisions for one advertiser in one commune: its other look-alike pairs are lots without a question (0 = never)
+review_archive_days = 7               # a pending pair whose two listings were removed this many days ago leaves the queue (still listed with archived=1)
+# Rules of the second review (SCHEMA.md "What the second review taught")
+full_gallery = true                   # compare every fingerprinted photo of the two galleries, not the first 6; logos, energy labels, site plans left out
+contain_basis = true                  # evidence "contained": the smaller gallery is entirely inside the other one
+contain_share = 0.8                   # ... "entirely" for 3 photos or more: this share of its distinct real photos (and at least min_photo_matches); 2 of 2; 1 of 1 only with:
+contain_single_surface_m2 = 0.5       # ... a gallery of ONE photo (a result card): surfaces within 0.5 m² and the same room count stated on both sides
+landlord_ids = true                   # the id of a row of a landlord's own site is its lot reference
+advertiser_refs = true                # two references tell two dwellings apart only inside ONE advertiser on one site, or one lot numbering
+lot_ref_spread_digits = 3             # ... one numbering across two sites: two lot numbers that differ by their last 3 digits only
+facts_decimal = true                  # two sites stating the same surface to the cm², same commune, rooms and rent, no other floor: sure
+decimal_surface_m2 = 0.05             # ... "the same surface" when both publish decimals
+facts_rent_eur = 1.0                  # ... "the same rent"
+supported_sure = true                 # the exact facts (same floor, surface, rent) plus a photo or the text in common: sure, no question
+landlord_lots_sure = true             # two lot numbers of one advertiser, two entries of a landlord's site with two surfaces or rents, on one floor: lots, no question
+placeholder_facts = true              # an e-mail placeholder whose commune, rooms, surface and rent match exactly ONE flat is folded into it; two flats: a question
+placeholder_programmes = false        # ... false: never into a lot of a programme with twin lots; true: there too
+fetch_photos = true                   # download the first pictures of the listings that have none in the photo cache (4 collected sites only)
+max_photo_fetch_listings_per_run = 20 # per collect; the rest on the next runs
+# Merged gallery of a flat published several times (appart/features/gallery.py; SCHEMA.md "Merged gallery").
+gallery_max_vhamming = 8              # ... a second (vertical) fingerprint within 8 bits: two shots of one room stay two photos
+gallery_ratio_tolerance = 0.15        # ... and proportions (width / height) within 15 %
+gallery_max_photos = 40               # per listing: the photos beyond are never downloaded (kept in the gallery, unverified)
+gallery_fetch_photos_per_run = 150    # photos downloaded for it per collect (four collected sites only); all at once: `dedup --photos-all`
+gallery_pause_seconds = 0.5           # pause between two photo requests to one host
+gallery_workers = 3                   # hosts requested at the same time
+gallery_crop_pairs_per_run = 5000     # pairs of photos of one flat compared per collect for "one picture framed differently"; 0 = none
+gallery_crop_threads = 4              # OpenCV threads for it
+# What each photo is (appart/features/photokind.py; SCHEMA.md "Photo kinds").
+kind_ai = true                        # second opinion of the model for the uncertain band only, and to read the plans of a gallery that holds several
+kind_ai_per_run = 40                  # ... pictures shown to the model per collect; all at once: `dedup --photos-all`
+
+[mail]
+# Alert e-mails (appart/mail.py; SCHEMA.md "E-mail alerts"). Server and folders: [sources.mail] of affut.toml.
+max_messages_per_run = 200            # per folder; the rest is fetched by the next poll
+timeout_seconds = 30
+
+[routing]
+# Local routing engine (Valhalla, routing/). Called in a subprocess with its own interpreter. Paths relative to app/.
+# When it is disabled, missing or failing, the straight-line estimate is used (drive_method = "estimate").
+python = "../routing/.venv/bin/python"
+script = "../routing/drive.py"
+timeout_seconds = 180
+
+[enrich]
+photo_max_bytes = 3000000
+merged_photos = true                  # a flat published several times: its primary publication is given the first photos of the merged gallery
+
+[transit]
+# Access to the hubs by ANY line of stations.json: door-to-hub time = access + average wait + ride (+ one transfer).
+walk_max_min = 25                     # stations reachable on foot
+bike_max_min = 15                     # stations reachable by bike / scooter
+walk_preferred_under_min = 10         # with a bike available, a station this close is still reached on foot
+transfer_penalty_min = 6              # fixed cost of a change (platform to platform in one station), on top of the next wait
+max_wait_min = 20                     # cap of the average wait (30 / trains per hour)
+max_options = 8                       # station+line options kept per listing
+coverage_buffer_km = 3.0              # stations.json covers this distance around the zone (coverage_iso_* derive from the zone)
+
+[journeys]
+# Door-to-door public transport (appart/features/journeys.py, method in SCHEMA.md "door_to_door").
+peak = ["07:00", "09:00"]             # door departures of the morning peak, one every peak_step_min
+peak_step_min = 0.5
+offpeak = ["10:00", "16:00"]
+offpeak_step_min = 0.5
+# "average": the time shown and scored is the MEAN over the door departures of the window, the whole wait before the
+# first departure included. "planned": the first leg timed with the timetable in hand. Both are always stored.
+wait_mode = "average"
+average_wait_cap_min = 20             # "average" time: 0 = the wait before the first departure is never capped
+transfer_buffer_min = 2               # margin of a change, on top of the walk between the two stops (transfers.txt)
+boarding_margin_min = 1               # be at the first stop this long before the departure
+first_wait_cap_min = 5                # "planned" time only: the wait before the first departure counts up to this
+walk_max_min = 25                     # rail stations reachable on foot
+bus_walk_max_min = 12                 # nobody walks longer than this to a bus stop
+bike_max_min = 15                     # rail stations reachable by bike
+bike_lock_min = 2                     # locking the bike at the station
+# Bus-dependent journeys: the minutes SCORED get this penalty, 3 min per bus ride, flat.
+bus_leg_penalty_min = 3
+bus_headway_threshold_min = 15
+bus_headway_penalty_min = 0
+near_bus_m = 600                      # "bus près du logement": lines with a stop this close (straight line)
+min_share_served = 0.5                # a mode needs a journey for at least half of the departures of the window
+
+[context]
+# Safety, shops and neighbourhood life, from the reference files of paths.data_dir (read-only).
+qpv_near_m = 300                      # "near a QPV perimeter" threshold
+supermarket_bpe_dedup_m = 200         # a BPE supermarket this close to any OSM food shop is already known
+pharmacy_dedup_m = 250                # a BPE-only pharmacy this close to an OSM pharmacy is the same shop
+near_walk_min = 10                    # "within 10 walking minutes" (x1.3 at 4.8 km/h, straight line)
+close_walk_min = 5
+
+[dashboard]
+timeout_seconds = 10                  # calls of the commands of app/ to the web server (server.internal_url)
+
+[duel_reasons]
+# Maps the free-text reasons of the dashboard's duels to scoring criteria / themes.
+model = "sonnet"
+per_run_cap = 20
+timeout_seconds = 180
+
+[criteria]
+# Custom criteria described by the household in one sentence (appart/customcrit.py, docs/ARCHITECTURE-H.md §11.1.3).
+max_active = 8                        # active custom criteria per household (archived and off ones not counted)
+batch_size = 5                        # listings per model call (1: one listing per call)
+per_run_cap = 20                      # model calls per run of `python -m appart criteria`
+timeout_seconds = 180                 # one model call
+min_confidence = 0.4                  # under it, an answer counts as unknown
+tests_per_day = 20                    # trials from the Réglages page (one call each)
+test_sample = 5                       # listings of a trial
+max_description_chars = 6000          # description sent per listing
+model = "sonnet"                      # backend cli only; with backend api: [enrich] model
+
+[answer_notes]
+# Free-text answers of the Questions page (appart/answernotes.py). The code's own defaults apply
+# (model, per_run_cap, timeout_seconds); [advanced.answer_notes] of affut.toml may set them.
+
+[captures]
+# Browser captures (appart/captures.py). dir, dashboard_db and capture_config come from [paths] of affut.toml;
+# [advanced.captures] may set scope_recheck_sites.
+
+[surface_eff]
+# Effective surface = stated surface corrected as the household values it (appart/features/home.py).
+# needed_bedrooms derives from the criterion `office` of the household: 2 when it is on, 1 otherwise.
+extra_wc_m2 = 1.5                     # each WC beyond the first is lost space
+entrance_factor = 0.5                 # an entrance hall counts half
+entrance_default_m2 = 3.0             # entrance present, size unknown
+extra_bedroom_factor = 0.5
+extra_bedroom_default_m2 = 10.0
+cellar_factor = 0.3                   # a cellar is extra surface, degraded
+cellar_default_m2 = 4.0
+loggia_factor = 0.4                   # added when outside the stated surface, else (1 - factor) is removed
+loggia_default_m2 = 0.0               # loggia of unknown size: no adjustment
+
+[recheck]
+# Cross-site re-check (appart/recheck.py): when a publication of a flat goes missing / is removed, the other
+# publications of the same flat are asked again. A listing is withdrawn only when it is withdrawn everywhere.
+enabled = true                        # false: `collect` skips the step (the `recheck` command still works)
+max_per_source_per_run = 30           # collected sources: publications asked again per source and run, oldest request first
+fresh_hours = 3                       # ... not asked when its source confirmed it online (own page) less than this ago
+max_attempts = 5                      # ... inconclusive answers (one per run, never a retry) before the request is closed
+max_errors_per_run = 3                # ... consecutive network errors that stop a source for the run
+browser_retry_hours = 12              # leboncoin / seloger / pap: opened by the extension at most once per 12 h
+placeholder_unknown_days = 7          # read layer: a flat kept "online" only by uncheckable mail-only rows unseen for this long is "état inconnu"

@@ -1,0 +1,23 @@
+From: leboncoin <no-reply@leboncoin.fr>
+To: Alertes <alerts@example.invalid>
+Subject: Votre code de =?utf-8?q?v=C3=A9rification?= leboncoin
+Date: Thu, 12 Nov 2026 09:04:00 +0000
+Message-ID: <synthetic-lbc_verification@example.invalid>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============1922187776347185920=="
+
+--===============1922187776347185920==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Version texte indisponible.
+
+--===============1922187776347185920==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+<html><body><p>Votre code : <b>000000</b></p></body></html>
+
+--===============1922187776347185920==--

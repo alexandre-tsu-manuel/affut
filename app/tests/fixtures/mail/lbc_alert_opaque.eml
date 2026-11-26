@@ -1,0 +1,27 @@
+From: leboncoin <no-reply@leboncoin.fr>
+To: Alertes <alerts@example.invalid>
+Subject: Nouvelle annonce pour votre recherche
+Date: Thu, 12 Nov 2026 09:03:00 +0000
+Message-ID: <synthetic-lbc_alert_opaque@example.invalid>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============5583692310202247087=="
+
+--===============5583692310202247087==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Version texte indisponible.
+
+--===============5583692310202247087==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><body>
+<a href=3D"https://u123.ct.tracker.invalid/ls/click?upn=3Du001.OPAQUEtokenOPA=
+QUEtokenOPAQUE"><b>Appartement 3 pi=C3=A8ces</b></a>
+<p>1 200 =E2=82=AC</p><a href=3D"https://u123.ct.tracker.invalid/ls/click?upn=
+=3Du001.OTHERopaque">Voir l'annonce</a></body></html>
+
+--===============5583692310202247087==--

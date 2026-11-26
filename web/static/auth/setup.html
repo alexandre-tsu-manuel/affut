@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Configuration requise · Affût</title>
+<link rel="icon" href="__ROOT__static/brand/icons/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="__ROOT__static/auth/auth.css">
+</head>
+<body data-root="__ROOT__">
+<main>
+<a class="logo" href="__ROOT__"><img class="light" src="__ROOT__static/brand/logo/lockup.svg" alt="Affût"><img class="dark" src="__ROOT__static/brand/logo/lockup-on-dark.svg" alt="Affût"></a>
+<h1>Affût n'est pas encore configuré</h1>
+<p>Aucun fournisseur de connexion n'est déclaré : l'application n'est pas servie sans authentification.</p>
+<p>Dans <code>affut.toml</code>, déclarez au moins un fournisseur dans <code>[auth.providers]</code>, par exemple&nbsp;:</p>
+<pre>[auth.providers.google]
+preset = "google"
+client_id = "…apps.googleusercontent.com"</pre>
+<p>Le secret du client se met dans l'environnement&nbsp;: <code>AFFUT_AUTH_GOOGLE_CLIENT_SECRET</code>. Préréglages&nbsp;: google, microsoft, apple, gitlab, github, oidc.</p>
+<p>Puis redémarrez le serveur : il écrit dans son journal le lien d'amorçage du premier propriétaire.</p>
+<p class="note">Essai sur cette machine seulement&nbsp;: <code>AFFUT_AUTH_MODE=none</code> (mode démo, refusé si <code>public_url</code> n'est pas une adresse localhost).</p>
+</main>
+</body>
+</html>

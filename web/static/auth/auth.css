@@ -1,0 +1,40 @@
+/* Pages of the login (static/auth/*.html): the charter of Affût (brand/tokens.css), light and dark themes. */
+@import url("../brand/tokens.css");
+
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: light dark; }
+body {
+  margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px;
+  background: var(--bg); color: var(--text); font: 16px/1.5 var(--font-text);
+}
+main {
+  width: 100%; max-width: 28rem; background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 20px; box-shadow: var(--shadow-2); padding: 28px 24px;
+}
+.logo { display: block; height: 36px; margin: 0 0 20px; }
+.logo img { height: 36px; width: auto; }
+.logo .dark { display: none; }
+@media (prefers-color-scheme: dark) { .logo .light { display: none; } .logo .dark { display: inline; } }
+h1 { font: 700 1.5rem/1.25 var(--font-display); margin: 0 0 8px; }
+p { margin: 0 0 12px; color: var(--text-2); }
+.providers, .claim { display: grid; gap: 10px; margin: 18px 0 0; padding: 0; list-style: none; }
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px;
+  padding: 10px 16px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-1);
+  color: var(--text); font: 600 1rem/1.2 var(--font-text); text-decoration: none; cursor: pointer;
+}
+.btn:hover { border-color: var(--brand); }
+.btn.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.btn.primary:hover { background: var(--brand-hover); }
+.btn:focus-visible, input:focus-visible + span { outline: 3px solid var(--brand); outline-offset: 2px; }
+.claim label {
+  display: flex; gap: 10px; align-items: center; padding: 10px 14px; border: 1px solid var(--border);
+  border-radius: 12px; cursor: pointer;
+}
+.claim input { accent-color: var(--brand); }
+.note { font-size: .875rem; color: var(--text-3); margin-top: 18px; }
+.error { color: var(--bad); }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; background: var(--surface-2);
+  padding: 1px 5px; border-radius: 6px; }
+pre { background: var(--surface-2); border-radius: 10px; padding: 12px; overflow-x: auto; font-size: .85rem; }
+[hidden] { display: none !important; }

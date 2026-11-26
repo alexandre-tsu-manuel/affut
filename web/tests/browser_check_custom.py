@@ -1,0 +1,262 @@
+"""Real-browser check of the custom criteria block (sub-lot H1: static/js/customview.js, docs/ARCHITECTURE-H.md §11.1.7).
+
+Its own server on a free port, in demo mode (AFFUT_AUTH_MODE=none, localhost only: every visitor is the first owner),
+built by browser_check_settings.Server: an affut.toml of its own in a temporary directory under var/, a copy of the demo
+listings, a NEW dashboard database, [enrich] enabled = false (no model). A blank test page of the same origin mounts
+customview.mountSettings with settingsview.makeCtx, then the whole Réglages page (its section « Critères »).
+Requests that leave 127.0.0.1 are recorded and checked; the listing sites are never requested. The rate is filled by
+`python -m appart criteria eval` run on the temporary installation, as the scheduler would.
+
+    cd app && uv run python ../scripts/make_demo_data.py --out ../demo      # once
+    cd web && uv run python tests/browser_check_custom.py
+Screenshots go to web/screenshots/custom-*.png. Exit code 1 when a check fails.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import browser_check as bc  # noqa: E402
+from browser_check import check, new_ctx, no_junk, overflow, shot, watch  # noqa: E402
+from browser_check_settings import MAP_HOSTS, OUTSIDE, Server  # noqa: E402
+
+WEB = Path(__file__).resolve().parents[1]
+REPO = WEB.parent
+DEMO = REPO / "demo"
+L = "[critères]"
+MODEL_OFF = "Non évalué : l'enrichissement par modèle est désactivé sur cette installation"
+TEST_PAGE = """<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Critères (essai)</title>
+<link rel="stylesheet" href="static/brand/tokens.css"><link rel="stylesheet" href="static/css/app.css">
+<link rel="stylesheet" href="static/css/settings.css">
+<script type="module">
+import * as S from './static/js/settingsview.js';
+import * as C from './static/js/customview.js';
+const get = p => fetch(p, { credentials: 'same-origin' }).then(r => r.json());
+window.__h1 = { S, C, get, changed: [],
+  async block() { const [household, me] = await Promise.all([get('api/household'), get('api/me')]);
+    const ctx = await S.makeCtx({ household, me, reload: async () => {} });
+    ctx.listeners.add(w => window.__h1.changed.push(w));
+    const root = document.getElementById('root');
+    root.replaceChildren();
+    const card = document.createElement('section'); card.className = 'set-card'; root.append(card);
+    C.mountSettings(card, ctx); return true; },
+  async page() { const [household, me] = await Promise.all([get('api/household'), get('api/me')]);
+    await S.mount(document.getElementById('root'), { household, me, reload: async () => {} }); return true; } };
+window.__ready = true;
+</script></head><body><main id="root" class="set-page"></main></body></html>"""
+# the contrast of the text of the block against its background (WCAG ratio), the lowest one and where
+CONTRAST = """() => {
+  const rgb = s => (s.match(/[\\d.]+/g) || []).map(Number);
+  const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
+  const bgOf = e => { for (let n = e; n; n = n.parentElement) { const c = rgb(getComputedStyle(n).backgroundColor); if (c.length >= 3 && (c.length < 4 || c[3] > .5)) return c; } return [255, 255, 255]; };
+  let worst = [99, ''];
+  for (const e of document.querySelectorAll('.set-crit strong, .set-crit .set-hint, .set-crit .set-warn, .set-crit .set-badge, .set-crit label, .set-crit .btn')) {
+    if (!e.getClientRects().length || !e.textContent.trim()) continue;
+    const a = lum(rgb(getComputedStyle(e).color)), b = lum(bgOf(e));
+    const r = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+    if (r < worst[0]) worst = [Math.round(r * 100) / 100, e.className + ' « ' + e.textContent.trim().slice(0, 30) + ' »'];
+  }
+  return worst; }"""
+MARKUP_ATTR = """() => [...document.querySelectorAll('*')].flatMap(e => [...e.attributes].filter(a => a.name !== 'd' && /[<>]/.test(a.value)).map(a => e.tagName + '@' + a.name)).slice(0, 3).join(' | ')"""
+
+
+def context(browser, base, outside: list, **kw):
+    ctx = new_ctx(browser, profile=None, **kw)
+    ctx.route(MAP_HOSTS, lambda r: r.abort())
+    ctx.route(base + "__h1", lambda r: r.fulfill(status=200, content_type="text/html; charset=utf-8", body=TEST_PAGE))
+    ctx.on("request", lambda r: outside.append(r.url) if OUTSIDE.match(r.url) else None)
+    return ctx
+
+
+def open_page(ctx, base, errors):
+    page = ctx.new_page()
+    watch(page, errors)
+    page.goto(base + "__h1")
+    page.wait_for_function("window.__ready === true", timeout=10000)
+    return page
+
+
+def eval_cli(tmp: Path) -> subprocess.CompletedProcess:
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("APPART_", "AFFUT_", "PYTHONPATH"))}
+    env["PYTHONPATH"] = str(REPO / "app")                  # the backend of this tree, as dash/adapter.py does
+    return subprocess.run([sys.executable, "-m", "appart", "--config", str(tmp / "affut.toml"), "criteria", "eval"],
+                          cwd=WEB, env=env, capture_output=True, text=True, timeout=120)
+
+
+def block(browser, base, outside, tmp):
+    S = f"{L}[bloc]"
+    errors: list = []
+    ctx = context(browser, base, outside, viewport={"width": 1200, "height": 900}, color_scheme="light")
+    page = open_page(ctx, base, errors)
+    page.evaluate("window.__h1.block()")
+    page.wait_for_selector(".set-crit h3")
+    check(page.locator("text=Aucun critère personnalisé").count() == 1, f"{S} base neuve : aucun critère")
+    check(page.locator(".set-crit > .set-warn").count() == 1, f"{S} modèle désactivé : averti en tête du bloc")
+
+    # add: a phrase that a rule computes -> the proposal, accepted; trial at once; saved
+    page.click("button:text-is('Ajouter un critère')")
+    page.fill("textarea[name=phrase]", "Le logement est au rez-de-chaussée")
+    page.wait_for_selector(".cc-suggest:not([hidden])")
+    check("Ce critère peut être calculé sans modèle" in page.inner_text(".cc-suggest"), f"{S} proposition d'une méthode sans modèle")
+    page.click("button:text-is('Utiliser cette méthode')")
+    check(page.input_value("select[name=method]") == "field", f"{S} méthode « donnée de l'annonce » retenue")
+    page.fill("input[name=label]", "Rez-de-chaussée")
+    check(page.locator("button:text-is('Enregistrer')").is_enabled(), f"{S} « Enregistrer » disponible sans essai")
+    page.click("button:text-is('Tester sur 5 annonces')")
+    page.wait_for_selector(".cc-results li", timeout=8000)
+    n = page.locator(".cc-results li").count()
+    answers = page.locator(".cc-results li .set-badge").all_inner_texts()
+    check(1 <= n <= 5 and any(a in ("oui", "non") for a in answers), f"{S} essai sur 5 annonces au plus, réponses lisibles ({n} : {answers})")
+    shot(page, "custom-trial")
+    page.click("button:text-is('Enregistrer')")
+    page.wait_for_selector("li[data-id=x_rez_de_chaussee]")
+    st = page.inner_text("li[data-id=x_rez_de_chaussee] > .set-status")
+    check("Enregistré" in st, f"{S} critère enregistré ({st})")
+    check("custom" in page.evaluate("window.__h1.changed"), f"{S} la page est prévenue (ctx.changed)")
+
+    # the rate, after a pass of `criteria eval` (what the scheduler runs)
+    r = eval_cli(tmp)
+    check(r.returncode == 0, f"{S} python -m appart criteria eval sur l'installation d'essai ({r.stdout.strip()[-80:]}{r.stderr.strip()[-200:]})")
+
+    # a criterion read by the model, without a model: said in the form, at the trial and in the list
+    page.click("button:text-is('Ajouter un critère')")
+    page.fill("textarea[name=phrase]", "Le logement n'a pas de vis-à-vis proche")
+    page.fill("input[name=label]", "Pas de vis-à-vis")
+    check(MODEL_OFF in page.inner_text("form.set-card"), f"{S} formulaire : « Non évalué : l'enrichissement… » sans modèle")
+    page.click("button:text-is('Tester sur 5 annonces')")
+    page.wait_for_selector(".cc-results .set-warn")
+    check(MODEL_OFF in page.inner_text(".cc-results"), f"{S} essai sans modèle : non évalué, rien d'appelé")
+    page.click("button:text-is('Enregistrer')")
+    page.wait_for_selector("li[data-id=x_pas_de_vis_a_vis]")
+    warn = page.inner_text("li[data-id=x_pas_de_vis_a_vis] .set-warn")
+    check(MODEL_OFF in warn and "ne compte pas dans les notes" in warn, f"{S} liste : note « non évalué » du critère lu par le modèle")
+    rate = page.inner_text("li[data-id=x_rez_de_chaussee] .cc-rate")
+    check(re.match(r"^\d+ annonces? évaluées? sur \d+, dont \d+ avec une réponse", rate) and not rate.startswith("0 "),
+          f"{S} taux affiché ({rate})")
+
+    # a refusal of the server, next to its field or under the form
+    page.click("button:text-is('Ajouter un critère')")
+    page.fill("textarea[name=phrase]", "Une école à moins de 10 minutes")
+    page.click("form.set-card summary")
+    page.select_option("select[name=method]", "poi")
+    page.fill("textarea[name=spec]", '{"category": "school", "max_walk_min": 10}')
+    page.click("button:text-is('Enregistrer')")
+    page.wait_for_function("() => [...document.querySelectorAll('form.set-card .set-err, form.set-card > .set-status')].some(e => !e.hidden && /école/.test(e.textContent))", timeout=5000)
+    check(True, f"{S} refus 422 (école) affiché en clair")
+    page.click("button:text-is('Annuler')")
+
+    # disable / enable
+    page.click("li[data-id=x_rez_de_chaussee] button:text-is('Désactiver')")
+    page.wait_for_selector("li[data-id=x_rez_de_chaussee] button:text-is('Activer')")
+    check("désactivé" in page.inner_text("li[data-id=x_rez_de_chaussee]"), f"{S} critère désactivé")
+    page.click("li[data-id=x_rez_de_chaussee] button:text-is('Activer')")
+    page.wait_for_selector("li[data-id=x_rez_de_chaussee] button:text-is('Désactiver')")
+
+    # a hostile trial answer (title and evidence quoting markup): shown as text, nothing run
+    hostile = {"version": "v", "state": "done", "job": None, "results": [
+        {"key": "fake:1", "title": '<img src=x onerror="window.__pwn=1">Studio', "value": "yes", "score": None,
+         "confidence": .9, "evidence": '<b onmouseover="window.__pwn=2">calme</b>" title="x', "note": 1, "state": "done"}]}
+    page.route(base + "api/household/criteria/custom/test", lambda rt: rt.fulfill(
+        status=200, content_type="application/json", body=json.dumps(hostile)))
+    page.click("button:text-is('Ajouter un critère')")
+    page.fill("textarea[name=phrase]", "Le logement est calme")
+    page.click("button:text-is('Tester sur 5 annonces')")
+    page.wait_for_selector(".cc-results li")
+    tags = page.evaluate("document.querySelectorAll('.cc-results img, .cc-results b').length")
+    text = page.inner_text(".cc-results")
+    check(tags == 0 and "<img" in text and "<b onmouseover" in text, f"{S} réponse hostile affichée en texte, aucune balise créée")
+    page.unroute(base + "api/household/criteria/custom/test")
+    page.click("button:text-is('Annuler')")
+
+    # chips and detail of a listing (lot B's calls) with hostile data, and a criterion not evaluated
+    res = page.evaluate("""() => { const { C } = window.__h1;
+      const l = { custom: { x_calme: 1 }, custom_detail: { x_calme: { evidence: '<script>window.__pwn=3</script>rue calme "x' } } };
+      const result = { lines: [{ key: 'x_calme', label: 'Calme<img src=x>', raw: 'oui', unknown: false }],
+        subs: { x_calme: { sub: 1, raw: 'oui', custom: true, label: 'Calme<img src=x>' }, cost: { sub: 1 } },
+        unrated: [{ key: 'x_vue', label: 'Vue <b>dégagée</b>' }] };
+      const d = C.detail(l, result), c = C.chips(l, result);
+      document.getElementById('root').append(d, c);
+      return { kids: d.querySelectorAll('*').length + c.querySelectorAll('*').length - c.children.length, title: d.firstChild.title,
+        dim: [...d.querySelectorAll('.dim')].map(p => p.textContent), chip: c.textContent,
+        none: C.chips(l, { subs: { cost: { sub: 1 } } }) === null && C.detail(l, { lines: [], subs: {}, unrated: [] }) === null }; }""")
+    check(res["kids"] == 2, f"{S} detail et pastilles : aucune balise venue des données ({res['kids']} éléments)")
+    check(res["title"] == "« window.__pwn=3 rue calme \"x »", f"{S} preuve au survol sans balise ({res['title']})")
+    check(res["dim"] == ["Vue <b>dégagée</b> : non évalué"], f"{S} note grise « non évalué » ({res['dim']})")
+    check(res["chip"] == "✓ calme<img src=x>" and res["none"], f"{S} pastille « ✓ label » ; rien sans critère personnalisé")
+    check(page.evaluate("window.__pwn") is None, f"{S} aucun script des données exécuté")
+    bad = page.evaluate(MARKUP_ATTR)
+    check(not bad, f"{S} aucun attribut ne contient de balise ({bad})")
+    worst = page.evaluate(CONTRAST)
+    check(worst[0] >= 4.5, f"{S} thème clair lisible (contraste le plus faible {worst[0]} : {worst[1]})")
+    no_junk(page, S)
+    shot(page, "custom-light")
+    unexpected = [e for e in errors if "422" not in e]
+    check(not unexpected, f"{S} aucune erreur de console hors le 422 attendu ({unexpected[:3]})")
+    ctx.close()
+
+
+def phone_dark(browser, base, outside):
+    S = f"{L}[téléphone sombre]"
+    errors: list = []
+    ctx = context(browser, base, outside, viewport={"width": 375, "height": 760}, color_scheme="dark", is_mobile=True,
+                  has_touch=True, device_scale_factor=2, user_agent=bc.PHONE_UA)
+    page = open_page(ctx, base, errors)
+    page.evaluate("window.__h1.page()")
+    page.wait_for_selector(".set-custom .set-crit li[data-id=x_pas_de_vis_a_vis]", timeout=10000)
+    page.locator(".set-custom").scroll_into_view_if_needed()
+    check(page.locator(".set-custom li[data-id]").count() == 2, f"{S} page Réglages : le bloc liste les deux critères")
+    bg = page.evaluate("getComputedStyle(document.querySelector('.set-card')).backgroundColor")
+    check(sum(int(x) for x in re.findall(r"\d+", bg)[:3]) < 200, f"{S} cartes en thème sombre ({bg})")
+    page.click(".set-custom button:text-is('Ajouter un critère')")
+    page.wait_for_selector(".set-custom form.set-card")
+    check(overflow(page) <= 0, f"{S} aucun débordement horizontal à 375 px")
+    out = page.evaluate("""() => [...document.querySelectorAll('.set-custom input, .set-custom select, .set-custom textarea, .set-custom button')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1; }).length""")
+    check(out == 0, f"{S} aucun champ ni bouton du bloc hors de l'écran ({out})")
+    worst = page.evaluate(CONTRAST)
+    check(worst[0] >= 4.5, f"{S} thème sombre lisible (contraste le plus faible {worst[0]} : {worst[1]})")
+    no_junk(page, S)
+    page.locator(".set-custom").screenshot(path=str(bc.SHOTS / "custom-phone-dark.png"))
+    check(not errors, f"{S} aucune erreur de console ({errors[:3]})")
+    ctx.close()
+
+
+def main():
+    if not (DEMO / "var" / "appart.db").is_file() or not (DEMO / "data" / "communes_all.json").is_file():
+        sys.exit("demo data missing: cd app && uv run python ../scripts/make_demo_data.py --out ../demo")
+    bc.SHOTS.mkdir(exist_ok=True)
+    (REPO / "var").mkdir(exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="affut-custom-", dir=REPO / "var"))
+    srv = Server(tmp)
+    base = f"http://127.0.0.1:{srv.port}/"
+    outside: list = []
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                block(browser, base, outside, tmp)
+                phone_dark(browser, base, outside)
+            finally:
+                browser.close()
+    finally:
+        srv.stop()
+        shutil.rmtree(tmp, ignore_errors=True)
+    others = sorted({u for u in outside if not MAP_HOSTS.match(u)})
+    check(not others, f"{L} aucune requête hors du serveur local ({others[:3]})")
+    check(not any(bc.BLOCKED.match(u) for u in outside), f"{L} aucune requête vers un site d'annonces")
+    failed = [w for ok, w in bc.RESULTS if not ok]
+    print(f"\n{len(bc.RESULTS) - len(failed)} vérifications réussies, {len(failed)} en échec.")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

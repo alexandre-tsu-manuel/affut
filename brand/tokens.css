@@ -1,0 +1,257 @@
+/* Affût — design tokens.
+   Idea: "l'heure bleue". Indigo evening ink, one lit window in amber.
+   Light values on :root; dark values twice (system preference, explicit toggle).
+   The two dark blocks must stay identical: tools/contrast.mjs fails if they drift. */
+
+:root {
+  color-scheme: light;
+
+  /* ---- Brand ---- */
+  --brand-ink: #2A2473;        /* logo strokes, headings accents */
+  --brand: #4B3FD6;            /* interactive: buttons, links, focus, slider */
+  --brand-hover: #3A2FB8;
+  --brand-soft: #E7E5FB;       /* tinted background behind brand elements */
+  --on-brand: #FFFFFF;         /* text on --brand */
+  --accent: #FFB000;           /* the lit window: the dot, "pépite" flags, alerts */
+  --accent-ink: #855600;       /* amber usable as text on light surfaces */
+  --accent-soft: #FFF1CC;
+  --on-accent: #2A1E00;        /* text on --accent */
+
+  /* ---- Neutral ramp (greys biased toward the indigo) ---- */
+  --n-0: #FFFFFF;
+  --n-50: #F6F6FB;
+  --n-100: #ECECF5;
+  --n-200: #DCDCEA;
+  --n-300: #C2C2D6;
+  --n-400: #9C9CB8;
+  --n-500: #77779A;
+  --n-600: #5A5A7E;
+  --n-700: #414164;
+  --n-800: #2B2B4B;
+  --n-900: #1A1A36;
+  --n-950: #0F0F28;
+
+  /* ---- Surfaces and elevation ---- */
+  --bg: #F6F6FB;               /* page */
+  --surface-1: #FFFFFF;        /* cards */
+  --surface-2: #ECECF5;        /* wells, tracks, table stripes */
+  --surface-3: #FFFFFF;        /* popovers, sheets (with --shadow-3) */
+  --border: #DCDCEA;           /* decorative separators */
+  --border-strong: #7F7FA2;    /* control outlines, UI marks (>= 3:1) */
+
+  /* ---- Text ---- */
+  --text: #1A1A36;
+  --text-2: #4A4A6E;
+  --text-3: #66668A;           /* captions, still >= 4.5:1 on --bg */
+  --link: #4B3FD6;
+
+  /* ---- Semantic ---- */
+  --good: #00708A;
+  --good-soft: #D8EFF5;
+  --medium: #8A6400;
+  --medium-soft: #FBEFC9;
+  --bad: #B01E4A;
+  --bad-soft: #FBE1E8;
+  --warning: #A8500A;
+  --warning-soft: #FDE8D3;
+  --info: #2F5FD0;
+  --info-soft: #DFE8FB;
+
+  /* ---- Score scale: one hue family, lightness only (no red-to-green).
+     --score-1 = weak ... --score-5 = excellent. In light the best is the darkest,
+     in dark the best is the brightest: "more ink / more light = better". ---- */
+  --score-1: #8E8EAD;
+  --score-2: #7F78D6;
+  --score-3: #6355DC;
+  --score-4: #4435B9;
+  --score-5: #2A2473;
+  --score-track: #E3E3EF;
+
+  /* ---- Travel-time zones: 5 steps, near (lit, warm) to far (night).
+     Lightness falls at every step, so the order survives colour-blindness and greyscale.
+     Always draw zones with a --zone-outline stroke: the nearest steps are light by design. ---- */
+  --zone-1: #FFC233;           /* 0-10 min */
+  --zone-2: #F4874B;           /* 10-20 min */
+  --zone-3: #D2527F;           /* 20-30 min */
+  --zone-4: #8E3FA8;           /* 30-40 min */
+  --zone-5: #3B2F96;           /* 40 min and more */
+  --zone-outline: #2A2473;
+  --zone-fill-opacity: 0.55;
+
+  /* ---- Logo colours (logo.js reads these) ---- */
+  --logo-ink: var(--brand-ink);
+  --logo-dot: var(--accent);
+
+  /* ---- Typography ---- */
+  --font-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-text: "Figtree", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-num: var(--font-text); /* use with font-variant-numeric: tabular-nums */
+
+  /* scale 1.25 (major third) on 16 px */
+  --fs-xs: 0.75rem;     /* 12 */
+  --fs-sm: 0.875rem;    /* 14 */
+  --fs-md: 1rem;        /* 16 */
+  --fs-lg: 1.25rem;     /* 20 */
+  --fs-xl: 1.5625rem;   /* 25 */
+  --fs-2xl: 1.9375rem;  /* 31 */
+  --fs-3xl: 2.4375rem;  /* 39 */
+  --fs-4xl: 3.0625rem;  /* 49 */
+  --fs-5xl: 3.8125rem;  /* 61 */
+  --lh-tight: 1.05;
+  --lh-snug: 1.25;
+  --lh-normal: 1.5;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-display: 700;
+  --tracking-display: -0.02em;
+
+  /* ---- Spacing (4 px base) ---- */
+  --sp-1: 0.125rem;  /* 2 */
+  --sp-2: 0.25rem;   /* 4 */
+  --sp-3: 0.5rem;    /* 8 */
+  --sp-4: 0.75rem;   /* 12 */
+  --sp-5: 1rem;      /* 16 */
+  --sp-6: 1.5rem;    /* 24 */
+  --sp-7: 2rem;      /* 32 */
+  --sp-8: 3rem;      /* 48 */
+  --sp-9: 4rem;      /* 64 */
+  --sp-10: 6rem;     /* 96 */
+
+  /* ---- Radii ---- */
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 22px;
+  --r-pill: 999px;
+
+  /* ---- Shadows (indigo-tinted) ---- */
+  --shadow-1: 0 1px 2px rgba(42, 36, 115, 0.08), 0 1px 1px rgba(42, 36, 115, 0.04);
+  --shadow-2: 0 4px 12px rgba(42, 36, 115, 0.10), 0 1px 3px rgba(42, 36, 115, 0.06);
+  --shadow-3: 0 16px 40px rgba(42, 36, 115, 0.16), 0 4px 10px rgba(42, 36, 115, 0.08);
+  --focus-ring: 0 0 0 3px rgba(75, 63, 214, 0.35);
+
+  /* ---- Motion ---- */
+  --dur-1: 120ms;   /* press, toggle */
+  --dur-2: 200ms;   /* hover, small moves */
+  --dur-3: 320ms;   /* re-rank, panels */
+  --dur-4: 520ms;   /* gauge fill, large moves */
+  --dur-intro: 1500ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);  /* small overshoot */
+  --ease-linear: linear;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --brand-ink: #E4E1FF;
+    --brand: #A39BFF;
+    --brand-hover: #BDB7FF;
+    --brand-soft: #25235A;
+    --on-brand: #0F0F28;
+    --accent: #FFBE2E;
+    --accent-ink: #FFC94D;
+    --accent-soft: #3A2E0E;
+    --on-accent: #2A1E00;
+    --bg: #0F0F28;
+    --surface-1: #17173A;
+    --surface-2: #20204C;
+    --surface-3: #2A2A5E;
+    --border: #2E2E5C;
+    --border-strong: #7A7AB0;
+    --text: #EEEEFB;
+    --text-2: #BDBDDD;
+    --text-3: #9C9CC4;
+    --link: #A39BFF;
+    --good: #4FD6C4;
+    --good-soft: #0E3A3A;
+    --medium: #F0C24A;
+    --medium-soft: #3A3010;
+    --bad: #FF8FA3;
+    --bad-soft: #471C2A;
+    --warning: #FFA45C;
+    --warning-soft: #45280F;
+    --info: #8FB2FF;
+    --info-soft: #1B2B5C;
+    --score-1: #6F6F9E;
+    --score-2: #857BE0;
+    --score-3: #A198FF;
+    --score-4: #C6C0FF;
+    --score-5: #EDEBFF;
+    --score-track: #2A2A5E;
+    --zone-1: #FFC94D;
+    --zone-2: #F58F58;
+    --zone-3: #DB5F8B;
+    --zone-4: #9E50BA;
+    --zone-5: #5446BF;
+    --zone-outline: #E4E1FF;
+    --zone-fill-opacity: 0.6;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-2: 0 4px 14px rgba(0, 0, 0, 0.45);
+    --shadow-3: 0 18px 44px rgba(0, 0, 0, 0.55);
+    --focus-ring: 0 0 0 3px rgba(163, 155, 255, 0.45);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --brand-ink: #E4E1FF;
+  --brand: #A39BFF;
+  --brand-hover: #BDB7FF;
+  --brand-soft: #25235A;
+  --on-brand: #0F0F28;
+  --accent: #FFBE2E;
+  --accent-ink: #FFC94D;
+  --accent-soft: #3A2E0E;
+  --on-accent: #2A1E00;
+  --bg: #0F0F28;
+  --surface-1: #17173A;
+  --surface-2: #20204C;
+  --surface-3: #2A2A5E;
+  --border: #2E2E5C;
+  --border-strong: #7A7AB0;
+  --text: #EEEEFB;
+  --text-2: #BDBDDD;
+  --text-3: #9C9CC4;
+  --link: #A39BFF;
+  --good: #4FD6C4;
+  --good-soft: #0E3A3A;
+  --medium: #F0C24A;
+  --medium-soft: #3A3010;
+  --bad: #FF8FA3;
+  --bad-soft: #471C2A;
+  --warning: #FFA45C;
+  --warning-soft: #45280F;
+  --info: #8FB2FF;
+  --info-soft: #1B2B5C;
+  --score-1: #6F6F9E;
+  --score-2: #857BE0;
+  --score-3: #A198FF;
+  --score-4: #C6C0FF;
+  --score-5: #EDEBFF;
+  --score-track: #2A2A5E;
+  --zone-1: #FFC94D;
+  --zone-2: #F58F58;
+  --zone-3: #DB5F8B;
+  --zone-4: #9E50BA;
+  --zone-5: #5446BF;
+  --zone-outline: #E4E1FF;
+  --zone-fill-opacity: 0.6;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --shadow-3: 0 18px 44px rgba(0, 0, 0, 0.55);
+  --focus-ring: 0 0 0 3px rgba(163, 155, 255, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-1: 0ms;
+    --dur-2: 0ms;
+    --dur-3: 0ms;
+    --dur-4: 0ms;
+    --dur-intro: 0ms;
+  }
+}

@@ -1,0 +1,84 @@
+# Affût with Docker Compose (docs/INSTALL.md, "Installation avec Docker").
+#
+#   cp affut.example.toml deploy/affut.toml          # then edit: public_url, SSO provider, sources, trusted_proxies
+#   cp deploy/affut.env.example deploy/affut.env     # then fill in the secrets; chmod 600 deploy/affut.env
+#   docker compose -f deploy/compose.yaml up -d --build
+#   docker compose -f deploy/compose.yaml logs web | grep 'auth/bootstrap'     # link of the first owner
+#
+# deploy/affut.toml and deploy/affut.env are ignored by git. The server listens on 127.0.0.1:8767 of the host only:
+# put a reverse proxy in https in front of it (deploy/nginx/, deploy/caddy/).
+#
+# trusted_proxies: a proxy running ON THE HOST reaches the container through the gateway of the network below,
+# 172.30.57.1. Put that address in [server] trusted_proxies of affut.toml (a proxy in another container of this
+# network: its own address in 172.30.57.0/24).
+
+name: affut
+
+x-affut: &affut
+  image: affut:latest
+  build:                                       # same build for both services: the second one is all cache
+    context: ..
+    dockerfile: deploy/Dockerfile
+    args:
+      WITH_ROUTING: "${AFFUT_WITH_ROUTING:-0}"   # 1: include the routing engine (pyvalhalla, a few hundred MB)
+  env_file:
+    - path: ./affut.env
+      required: true
+  environment:
+    AFFUT_CONFIG: /srv/affut/affut.toml
+  volumes:
+    - ./affut.toml:/srv/affut/affut.toml:ro
+    - affut-var:/srv/affut/var                 # databases, captures, photos, logs, secret.key, service.token
+    - affut-data:/srv/affut/data               # reference files of the region (python -m appart region build)
+    - affut-routing:/srv/affut/routing/data    # routing graph and travel-time zones
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  web:
+    <<: *affut
+    command: ["web"]
+    ports:
+      - "127.0.0.1:8767:8767"
+    networks:
+      - affut
+    healthcheck:
+      # GET healthz: public, answers {"ok": true} and nothing else (docs/ARCHITECTURE.md §3.1)
+      test: ["CMD", "/opt/affut/app/.venv/bin/python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8767/healthz', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  scheduler:
+    <<: *affut
+    command: ["scheduler"]
+    # Same network namespace as web: the commands reach the server at http://127.0.0.1:8767, the default
+    # server.internal_url, and authenticate with the service token (AFFUT_SERVICE_TOKEN, or var/service.token).
+    network_mode: "service:web"
+    depends_on:
+      - web
+    environment:
+      AFFUT_CONFIG: /srv/affut/affut.toml
+      # command=interval items (s, m, h, d); see deploy/scheduler.py
+      AFFUT_SCHEDULE: "${AFFUT_SCHEDULE:-jobs=5m collect=3h enrich=1h duel-reasons=6h answer-notes=6h criteria=1h}"
+
+networks:
+  affut:
+    ipam:
+      config:
+        - subnet: 172.30.57.0/24
+          gateway: 172.30.57.1
+
+volumes:
+  affut-var:
+  affut-data:
+  affut-routing:

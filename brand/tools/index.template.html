@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{NAME}}, identité visuelle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Figtree:wght@400..700&display=swap">
+<style>
+/*__TOKENS__*/
+</style>
+<style>
+/* Brand page layout: one left-aligned column of sections, the animated mark is the only loud thing. */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: var(--fw-regular) var(--fs-md)/var(--lh-normal) var(--font-text); }
+h1, h2, h3, p, ul, figure { margin: 0; }
+ul { padding: 0; list-style: none; }
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: var(--tracking-display); text-wrap: balance; }
+code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.86em; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: var(--r-xs); }
+.wrap { max-width: 71rem; margin-inline: auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.lead { max-width: 38rem; color: var(--text-2); font-size: var(--fs-lg); line-height: 1.45; }
+.note { color: var(--text-3); font-size: var(--fs-sm); }
+
+/* top bar */
+.bar { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+.bar .wrap { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-5); padding-block: var(--sp-4); }
+.bar nav { display: flex; gap: var(--sp-6); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.bar nav a { color: var(--text-2); text-decoration: none; }
+.bar nav a:hover { color: var(--text); }
+@media (max-width: 760px) { .bar nav { display: none; } }
+
+/* buttons (also a showcased component) */
+.btn { display: inline-flex; align-items: center; gap: var(--sp-3); min-height: 2.75rem; padding: 0 var(--sp-5); border: 1.5px solid transparent; border-radius: var(--r-pill); font: var(--fw-semibold) var(--fs-sm)/1 var(--font-text); cursor: pointer; transition: background var(--dur-2) var(--ease-out), transform var(--dur-1) var(--ease-out), border-color var(--dur-2); }
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: var(--brand); color: var(--on-brand); }
+.btn-primary:hover { background: var(--brand-hover); }
+.btn-ghost { background: transparent; color: var(--text); border-color: var(--border-strong); }
+.btn-ghost:hover { background: var(--surface-2); }
+.btn-accent { background: var(--accent); color: var(--on-accent); }
+.btn-small { min-height: 2.25rem; padding: 0 var(--sp-4); }
+
+/* hero: one giant animated lockup, sonar rings centred on its lit point */
+.hero { overflow: hidden; border-bottom: 1px solid var(--border); }
+.hero .wrap { display: grid; gap: var(--sp-8); padding-block: var(--sp-9); }
+.hero-mark { position: relative; width: min(100%, 54rem); }
+.hero-mark #heroLogo, .hero-mark .afl { position: relative; display: block; height: auto; }
+.hero-mark .afl svg { width: 100%; height: auto; }
+.hero-mark .rings { position: absolute; left: 13.8%; top: 60.9%; width: 150%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; -webkit-mask-image: radial-gradient(circle, #000 14%, transparent 56%); mask-image: radial-gradient(circle, #000 14%, transparent 56%); }
+.hero-mark .rings circle { fill: none; stroke: var(--n-300); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.hero-text { position: relative; display: grid; gap: var(--sp-4); max-width: 40rem; }
+.hero h1 { font: var(--fw-semibold) clamp(var(--fs-xl), 4vw, var(--fs-3xl))/var(--lh-snug) var(--font-display); letter-spacing: var(--tracking-display); }
+.hero .lead { font-size: var(--fs-md); }
+.hero-actions { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-top: var(--sp-3); }
+@media (max-width: 760px) { .hero .wrap { padding-block: var(--sp-8); gap: var(--sp-7); } }
+
+/* sections */
+section.block { padding-block: var(--sp-9); border-bottom: 1px solid var(--border); }
+section.block > .wrap { display: grid; gap: var(--sp-7); }
+.block h2 { font-size: clamp(var(--fs-2xl), 5vw, var(--fs-4xl)); font-weight: var(--fw-display); line-height: var(--lh-tight); }
+.block h2 + .lead { margin-top: var(--sp-4); }
+.block h3 { font-size: var(--fs-lg); font-weight: var(--fw-semibold); letter-spacing: -0.01em; }
+.stack { display: grid; gap: var(--sp-4); }
+
+/* names */
+.names { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: var(--sp-5); }
+.name { padding: var(--sp-6); border-radius: var(--r-lg); border: 1.5px solid var(--border); display: grid; gap: var(--sp-3); align-content: start; }
+.name b { font: 800 var(--fs-3xl)/1 var(--font-display); letter-spacing: 0.005em; }
+.name p { color: var(--text-2); font-size: var(--fs-sm); }
+.name.chosen { background: var(--brand-ink); border-color: var(--brand-ink); color: var(--bg); }
+.name.chosen b { font-size: var(--fs-5xl); }
+.name.chosen p { color: inherit; opacity: 0.86; font-size: var(--fs-md); }
+.pill { display: inline-flex; align-items: center; gap: 0.4em; width: fit-content; padding: 0.3em 0.75em; border-radius: var(--r-pill); font: var(--fw-semibold) var(--fs-xs)/1.2 var(--font-text); }
+.name.chosen .pill { background: var(--accent); color: var(--on-accent); }
+.name .pill { background: var(--surface-2); color: var(--text-2); }
+@media (max-width: 760px) { .names { grid-template-columns: minmax(0, 1fr); } }
+
+/* the sign: three readings */
+.readings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-6); }
+.reading { display: grid; gap: var(--sp-3); align-content: start; }
+.reading svg { width: 5.5rem; height: 5.5rem; color: var(--brand-ink); }
+.reading p { color: var(--text-2); font-size: var(--fs-sm); max-width: 22rem; }
+.reading .ghost { stroke: var(--n-400); }
+@media (max-width: 760px) { .readings { grid-template-columns: minmax(0, 1fr); } }
+
+/* logo version tiles: fixed backgrounds on purpose, so their colours are literal */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-4); }
+.tile { position: relative; display: grid; place-items: center; min-height: 11rem; padding: var(--sp-6) var(--sp-5) var(--sp-7); border-radius: var(--r-md); border: 1px solid var(--border); }
+.tile .afl { height: 4.25rem; }
+.tile.wide { grid-column: span 2; }
+.tile.wide .afl { height: 3.5rem; max-width: 100%; }
+.tile.wide .afl svg { max-width: 100%; }
+.tile figcaption { position: absolute; left: var(--sp-4); bottom: var(--sp-3); font-size: var(--fs-xs); font-weight: var(--fw-medium); opacity: 0.8; }
+.t-light { background: #F6F6FB; color: #1A1A36; --logo-ink: #2A2473; --logo-dot: #FFB000; }
+.t-dark { background: #0F0F28; color: #EEEEFB; --logo-ink: #E4E1FF; --logo-dot: #FFBE2E; }
+.t-night { background: #2A2473; color: #FFFFFF; --logo-ink: #FFFFFF; --logo-dot: #FFFFFF; }
+.t-amber { background: #FFB000; color: #2A1E00; --logo-ink: #2A1E00; --logo-dot: #2A1E00; }
+.t-white { background: #FFFFFF; color: #000000; --logo-ink: #000000; --logo-dot: #000000; }
+.tile .appicon { width: 5rem; height: 5rem; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.25)); }
+.tile .appicon svg { display: block; width: 100%; height: 100%; }
+.tile .appicon.round svg { border-radius: 50%; }
+@media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.sizes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+.sizes > div { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-5); padding: var(--sp-5); border-radius: var(--r-md); border: 1px solid var(--border); }
+.sizes span.s { display: grid; justify-items: center; gap: var(--sp-2); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.sizes .fav svg { display: block; }
+@media (max-width: 760px) { .sizes { grid-template-columns: minmax(0, 1fr); } }
+
+/* motion */
+.motion { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-4); }
+.stage { display: grid; gap: var(--sp-4); padding: var(--sp-5); border-radius: var(--r-lg); background: var(--surface-1); border: 1px solid var(--border); align-content: start; grid-template-rows: auto auto 1fr auto; }
+.stage .screen { display: grid; place-items: center; height: 10.5rem; border-radius: var(--r-md); background: var(--bg); }
+.stage .screen .afl { height: 5.5rem; }
+.stage p { color: var(--text-2); font-size: var(--fs-sm); }
+.stage .btn { justify-self: start; }
+.stage.lock { grid-template-rows: none; grid-column: 1 / -1; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: center; }
+.stage.lock .screen .afl { height: 4rem; max-width: 86%; }
+.stage.lock .screen .afl svg { max-width: 100%; }
+@media (max-width: 900px) { .motion { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .motion, .stage.lock { grid-template-columns: minmax(0, 1fr); } }
+
+/* colours */
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: var(--sp-4); }
+.sw { display: grid; gap: var(--sp-2); font-size: var(--fs-xs); }
+.sw i { display: block; height: 4.5rem; border-radius: var(--r-md); border: 1px solid var(--border); }
+.sw b { font-weight: var(--fw-semibold); font-size: var(--fs-sm); }
+.sw code { color: var(--text-3); }
+.ramp { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--border); }
+.ramp span { display: grid; align-content: end; height: 4.5rem; padding: var(--sp-2) var(--sp-3); font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
+.ramps { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-6); }
+@media (max-width: 760px) { .ramps { grid-template-columns: minmax(0, 1fr); } }
+.scroll-x { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-1); }
+table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+th, td { padding: 0.55rem 0.9rem; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { font-weight: var(--fw-semibold); color: var(--text-2); background: var(--surface-2); }
+tr:last-child td { border-bottom: 0; }
+td.num { text-align: right; font-weight: var(--fw-semibold); }
+th.num { text-align: right; }
+.chip { display: inline-grid; place-items: center; width: 2.4rem; height: 1.5rem; border-radius: var(--r-xs); font-weight: var(--fw-bold); font-size: var(--fs-xs); margin-right: 0.5rem; border: 1px solid rgba(128, 128, 160, 0.35); vertical-align: middle; }
+.ok { color: var(--good); font-weight: var(--fw-semibold); }
+.ko { color: var(--bad); font-weight: var(--fw-bold); }
+
+/* type */
+.type { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-7); }
+.type .big { font: 800 clamp(3rem, 9vw, 5.5rem)/0.95 var(--font-display); letter-spacing: -0.025em; color: var(--brand-ink); overflow-wrap: anywhere; }
+.type .txt { font-size: var(--fs-lg); }
+.scale { display: grid; gap: var(--sp-3); }
+.scale div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: baseline; gap: var(--sp-4); border-bottom: 1px solid var(--border); padding-bottom: var(--sp-3); }
+.scale code { color: var(--text-3); }
+.scale span { min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
+@media (max-width: 760px) { .type { grid-template-columns: minmax(0, 1fr); } }
+
+/* components */
+.kit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--sp-6); align-items: start; }
+@media (max-width: 900px) { .kit { grid-template-columns: minmax(0, 1fr); } }
+.panel { display: grid; gap: var(--sp-5); padding: var(--sp-6); border-radius: var(--r-lg); background: var(--surface-1); border: 1px solid var(--border); }
+.card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-5); padding: var(--sp-6); border-radius: var(--r-lg); background: var(--surface-1); box-shadow: var(--shadow-2); }
+.card h3 { font-size: var(--fs-xl); line-height: var(--lh-snug); }
+.card .where { color: var(--text-2); margin-top: var(--sp-2); }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-4); grid-column: 1 / -1; padding-block: var(--sp-4); border-block: 1px solid var(--border); }
+.facts dt { font-size: var(--fs-xs); color: var(--text-3); }
+.facts dd { margin: 0; font: var(--fw-semibold) var(--fs-lg)/1.3 var(--font-display); font-variant-numeric: tabular-nums; }
+.facts small { font: var(--fw-regular) var(--fs-xs) var(--font-text); color: var(--text-2); }
+dl { margin: 0; }
+.badges { display: flex; flex-wrap: wrap; gap: var(--sp-3); grid-column: 1 / -1; }
+.badge { display: inline-flex; align-items: center; gap: 0.45em; padding: 0.35em 0.8em; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 1.3; }
+.badge::before { content: ""; width: 0.5em; height: 0.5em; border-radius: 50%; background: currentColor; }
+.b-new { background: var(--accent); color: var(--on-accent); }
+.b-good { background: var(--good-soft); color: var(--good); }
+.b-medium { background: var(--medium-soft); color: var(--medium); }
+.b-bad { background: var(--bad-soft); color: var(--bad); }
+.b-warning { background: var(--warning-soft); color: var(--warning); }
+.b-info { background: var(--info-soft); color: var(--info); }
+.b-plain { background: var(--surface-2); color: var(--text-2); }
+.b-good::before { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.b-bad::before { border-radius: 0; }
+.b-warning::before { border-radius: 0; transform: rotate(45deg); }
+.foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4); }
+.gauge { position: relative; width: 5.5rem; height: 5.5rem; }
+.gauge svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.gauge circle { fill: none; stroke-width: 9; }
+.gauge .track { stroke: var(--score-track); }
+.gauge .val { stroke: var(--score-color, var(--score-4)); stroke-linecap: round; transition: stroke-dashoffset var(--dur-4) var(--ease-out), stroke var(--dur-3); }
+.gauge output { position: absolute; inset: 0; display: grid; place-items: center; font: 800 var(--fs-2xl)/1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.gauge .flag { position: absolute; top: -2px; right: -2px; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--accent); border: 3px solid var(--surface-1); transform: scale(0); transition: transform var(--dur-3) var(--ease-spring); }
+.gauge[data-top] .flag { transform: scale(1); }
+.field { display: grid; gap: var(--sp-3); }
+.field .row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-4); font-weight: var(--fw-semibold); }
+.field output { font: var(--fw-bold) var(--fs-lg) var(--font-display); font-variant-numeric: tabular-nums; color: var(--brand); }
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 2rem; margin: 0; background: transparent; cursor: pointer; --fill: 60%; }
+input[type="range"]::-webkit-slider-runnable-track { height: 0.5rem; border-radius: var(--r-pill); background: linear-gradient(to right, var(--brand) var(--fill), var(--score-track) var(--fill)); }
+input[type="range"]::-moz-range-track { height: 0.5rem; border-radius: var(--r-pill); background: var(--score-track); }
+input[type="range"]::-moz-range-progress { height: 0.5rem; border-radius: var(--r-pill); background: var(--brand); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 1.6rem; height: 1.6rem; margin-top: -0.55rem; border-radius: 50%; background: var(--surface-1); border: 0.45rem solid var(--brand); box-shadow: var(--shadow-2); transition: transform var(--dur-1) var(--ease-out); }
+input[type="range"]::-moz-range-thumb { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--surface-1); border: 0.45rem solid var(--brand); box-shadow: var(--shadow-2); }
+input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.12); }
+input[type="range"]:focus-visible { outline: none; }
+input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--focus-ring); }
+.scorebar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+.scorebar span { display: grid; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.scorebar i { height: 0.75rem; border-radius: 3px; }
+.btnrow { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: center; }
+.map { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-5); align-items: center; }
+.map svg { width: 100%; height: auto; border-radius: var(--r-md); background: var(--surface-2); }
+.map .z { stroke: var(--zone-outline); stroke-width: 1; fill-opacity: var(--zone-fill-opacity); }
+.legend { display: grid; gap: var(--sp-3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.legend li { display: flex; align-items: center; gap: var(--sp-3); white-space: nowrap; }
+.legend i { width: 1.5rem; height: 1rem; border-radius: 4px; border: 1.5px solid var(--zone-outline); }
+@media (max-width: 520px) { .map { grid-template-columns: minmax(0, 1fr); } .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+pre { margin: 0; padding: var(--sp-5); border-radius: var(--r-md); background: var(--surface-2); overflow-x: auto; line-height: 1.55; }
+footer .wrap { padding-block: var(--sp-7); display: flex; flex-wrap: wrap; gap: var(--sp-5); justify-content: space-between; align-items: center; color: var(--text-3); font-size: var(--fs-sm); }
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { transition-duration: 0ms !important; } }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a href="#top" id="barLogo" aria-label="{{NAME}}, haut de page"></a>
+    <nav aria-label="Sections">
+      <a href="#nom">Nom</a><a href="#signe">Logo</a><a href="#mouvement">Mouvement</a><a href="#couleurs">Couleurs</a><a href="#typo">Typographie</a><a href="#composants">Composants</a>
+    </nav>
+    <button class="btn btn-ghost btn-small" id="themeBtn" type="button">Thème : auto</button>
+  </div>
+</header>
+
+<main id="top">
+<div class="hero">
+  <div class="wrap">
+    <div class="hero-mark">
+      <svg class="rings" viewBox="-100 -100 200 200" aria-hidden="true"><circle r="9"/><circle r="17"/><circle r="27"/><circle r="39"/><circle r="53"/><circle r="69"/></svg>
+      <span id="heroLogo"></span>
+    </div>
+    <div class="hero-text">
+      <h1>{{TAGLINE}}</h1>
+      <p class="lead">{{NAME}} est un radar personnel pour trouver un appartement à louer dans les boucles de la Seine. Il relève les annonces toutes les 20 minutes, les note selon vos critères et vous prévient avant qu'elles ne disparaissent.</p>
+      <div class="hero-actions">
+        <button class="btn btn-primary" type="button" data-play="hero:intro">Rejouer l'animation</button>
+        <button class="btn btn-ghost" type="button" data-play="hero:alert">Simuler une pépite</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="block" id="nom">
+  <div class="wrap">
+    <div>
+      <h2>Le nom</h2>
+      <p class="lead">Trois noms courts, français, sans rapport avec une marque immobilière connue. Le premier est retenu, les deux autres restent disponibles.</p>
+    </div>
+    <div class="names">
+      <div class="name chosen">
+        <span class="pill">Retenu</span>
+        <b>Affût</b>
+        <p>Être à l'affût, c'est guetter sans bruit et partir le premier. Cinq lettres, un accent circonflexe qui dessine déjà un toit sur le u.</p>
+      </div>
+      <div class="name">
+        <span class="pill">Alternative</span>
+        <b>Boucle</b>
+        <p>Les boucles de la Seine où vous cherchez, et la boucle de relevé qui tourne toutes les 20 minutes.</p>
+      </div>
+      <div class="name">
+        <span class="pill">Alternative</span>
+        <b>Vigie</b>
+        <p>Le poste de guet en haut du mât. Plus marin, moins joueur.</p>
+      </div>
+    </div>
+    <p class="note">Le nom est défini à un seul endroit, <code>BRAND.name</code> dans <code>logo.js</code>. Le mot dessiné à la main n'existe que pour Affût ; un autre nom s'affiche en Bricolage Grotesque.</p>
+  </div>
+</section>
+
+<section class="block" id="signe">
+  <div class="wrap">
+    <div>
+      <h2>Le signe</h2>
+      <p class="lead">Un seul dessin, trois lectures. Trois traits ronds et un point : il tient en 16 pixels.</p>
+    </div>
+    <div class="readings">
+      <div class="reading">
+        <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 24 32 6l24 18"/><path d="M14 31v8a18 18 0 0 0 36 0v-8"/></svg>
+        <h3>La lettre û</h3>
+        <p>L'accent circonflexe et le u du nom. La signature du mot Affût, réduite à une lettre.</p>
+      </div>
+      <div class="reading">
+        <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 24 32 6l24 18"/><path class="ghost" stroke-width="2" stroke-dasharray="1 5" d="M14 31v8a18 18 0 0 0 36 0v-8"/><circle cx="32" cy="39" r="6.5" fill="var(--accent)" stroke="none"/></svg>
+        <h3>Un toit, une fenêtre allumée</h3>
+        <p>L'accent devient le toit, le u les murs, et le point ambre la fenêtre éclairée à l'heure bleue.</p>
+      </div>
+      <div class="reading">
+        <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ghost" stroke-width="2" stroke-dasharray="1 5" d="M8 24 32 6l24 18"/><path d="M14 31v8a18 18 0 0 0 36 0v-8"/><circle cx="32" cy="39" r="6.5" fill="var(--accent)" stroke="none"/><circle cx="32" cy="39" r="12" stroke="var(--accent)" stroke-width="1.5" opacity=".7"/></svg>
+        <h3>Un écho dans la boucle</h3>
+        <p>Le u est un méandre de la Seine, le point l'annonce repérée. En mouvement, il émet des ondes de sonar et regarde à gauche et à droite.</p>
+      </div>
+    </div>
+
+    <div class="tiles">
+      <figure class="tile t-light"><span data-logo="symbol"></span><figcaption>Symbole, fond clair</figcaption></figure>
+      <figure class="tile t-dark"><span data-logo="symbol"></span><figcaption>Symbole, fond sombre</figcaption></figure>
+      <figure class="tile wide t-light"><span data-logo="lockup"></span><figcaption>Logo horizontal, fond clair</figcaption></figure>
+      <figure class="tile wide t-dark"><span data-logo="lockup"></span><figcaption>Logo horizontal, fond sombre</figcaption></figure>
+      <figure class="tile t-white"><span data-logo="symbol" data-mono></span><figcaption>Monochrome noir</figcaption></figure>
+      <figure class="tile t-night"><span data-logo="symbol" data-mono></span><figcaption>Monochrome blanc</figcaption></figure>
+      <figure class="tile wide t-night"><span data-logo="lockup" data-mono></span><figcaption>Monochrome blanc sur indigo</figcaption></figure>
+      <figure class="tile wide t-amber"><span data-logo="lockup" data-mono></span><figcaption>Monochrome sur ambre</figcaption></figure>
+      <figure class="tile t-light"><span class="appicon" data-icon="icon"></span><figcaption>Icône d'application</figcaption></figure>
+      <figure class="tile t-dark"><span class="appicon" data-icon="icon"></span><figcaption>Icône, fond sombre</figcaption></figure>
+      <figure class="tile t-light"><span class="appicon round" data-icon="icon-maskable"></span><figcaption>Masquable, rogné en cercle</figcaption></figure>
+      <figure class="tile t-light"><span class="appicon" data-icon="favicon"></span><figcaption>Favicon, coupe petite taille</figcaption></figure>
+    </div>
+
+    <div class="stack">
+      <h3>Tailles</h3>
+      <div class="sizes">
+        <div class="t-light" id="sizesLight"></div>
+        <div class="t-dark" id="sizesDark"></div>
+      </div>
+      <p class="note">Rangée du haut : le symbole seul. Rangée du bas : le favicon sur sa tuile indigo, aux traits épaissis, celui qui sert à 16 et 32 px.</p>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="mouvement">
+  <div class="wrap">
+    <div>
+      <h2>En mouvement</h2>
+      <p class="lead">Quatre états, pilotés par <code>setState</code>. Seuls la position, l'opacité et le tracé sont animés. Si le système demande moins d'animations, le signe reste fixe.</p>
+    </div>
+    <div class="motion">
+      <div class="stage">
+        <div class="screen"><span id="mIntro"></span></div>
+        <h3>Intro</h3>
+        <p>Au premier chargement, 1,6 s. Le u se trace depuis sa base, le point s'allume, le toit se pose, une onde part.</p>
+        <button class="btn btn-ghost btn-small" type="button" data-play="mIntro:intro">Rejouer</button>
+      </div>
+      <div class="stage">
+        <div class="screen"><span id="mLoading"></span></div>
+        <h3>Veille</h3>
+        <p>Indicateur de chargement, en boucle. Le point guette à gauche et à droite et sonde.</p>
+        <button class="btn btn-ghost btn-small" type="button" data-toggle="mLoading">Mettre en pause</button>
+      </div>
+      <div class="stage">
+        <div class="screen"><span id="mAlert"></span></div>
+        <h3>Pépite</h3>
+        <p>Une très bonne annonce vient d'arriver, 0,9 s. Le toit sursaute, le point s'embrase.</p>
+        <button class="btn btn-ghost btn-small" type="button" data-play="mAlert:alert">Rejouer</button>
+      </div>
+      <div class="stage">
+        <div class="screen"><span id="mHover"></span></div>
+        <h3>Survol et appui</h3>
+        <p>Le toit se soulève au survol. À l'appui, le signe se tasse puis reprend sa forme.</p>
+        <span class="note">Passez la souris ou appuyez sur le signe.</span>
+      </div>
+      <div class="stage lock">
+        <div class="screen"><span id="mLock"></span></div>
+        <div class="stack">
+          <h3>Intro du logo complet</h3>
+          <p>Les lettres arrivent une à une après le signe. Pour l'écran d'ouverture.</p>
+          <button class="btn btn-ghost btn-small" type="button" data-play="mLock:intro">Rejouer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="couleurs">
+  <div class="wrap">
+    <div>
+      <h2>Les couleurs</h2>
+      <p class="lead">L'heure bleue : un indigo de fin de journée et une seule lumière ambre. Les gris tirent vers l'indigo. Changez de thème avec le bouton en haut pour voir l'autre jeu.</p>
+    </div>
+    <div class="swatches" id="swBrand"></div>
+    <div class="stack"><h3>Neutres et surfaces</h3><div class="ramp" id="rampNeutral"></div><div class="swatches" id="swSurface"></div></div>
+    <div class="stack"><h3>Couleurs de sens</h3><div class="swatches" id="swSemantic"></div>
+      <p class="note">Bon, moyen et mauvais ne reposent jamais sur la seule couleur : chaque pastille porte aussi un mot et une forme.</p></div>
+    <div class="ramps">
+      <div class="stack"><h3>Échelle de score</h3><div class="ramp" id="rampScore"></div>
+        <p class="note">Une seule famille de teinte, du plus pâle au plus dense. Pas de rouge contre vert. La meilleure annonce reçoit en plus le point ambre.</p></div>
+      <div class="stack"><h3>Zones de temps de trajet</h3><div class="ramp" id="rampZone"></div>
+        <p class="note">Du proche, clair et chaud, au lointain, sombre. La clarté baisse à chaque pas, l'ordre se lit donc aussi en niveaux de gris.</p></div>
+    </div>
+    <div class="stack">
+      <h3>Contrastes mesurés</h3>
+      <p class="note">Rapports WCAG 2 calculés par <code>tools/contrast.mjs</code> à partir de <code>tokens.css</code>. Seuils : 4,5 pour le texte, 3 pour les grands textes et les éléments d'interface.</p>
+      <div class="scroll-x"><table id="contrastTable"></table></div>
+      <div class="scroll-x"><table id="cvdTable"></table></div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="typo">
+  <div class="wrap">
+    <div>
+      <h2>La typographie</h2>
+      <p class="lead">Deux familles Google Fonts. Bricolage Grotesque, dessinée en France, pour les titres et les chiffres clés. Figtree pour tout ce qui se lit et se manipule.</p>
+    </div>
+    <div class="type">
+      <div class="stack">
+        <p class="big">62 m² à 7 min du RER A</p>
+        <p class="note">Bricolage Grotesque, graisses 600 à 800, interlettrage −0,02 em</p>
+      </div>
+      <div class="stack">
+        <p class="txt">Figtree porte les libellés, les filtres et les descriptions. Ses chiffres s'alignent en colonnes : 1 290 €, 24 min, 62 m², 3ᵉ étage.</p>
+        <p class="note">Figtree, graisses 400 à 700, chiffres tabulaires dans les tableaux</p>
+      </div>
+    </div>
+    <div class="scale" id="typeScale"></div>
+  </div>
+</section>
+
+<section class="block" id="composants">
+  <div class="wrap">
+    <div>
+      <h2>Quelques composants</h2>
+      <p class="lead">L'allure visée pour le tableau de bord. Les données ci-dessous sont des exemples.</p>
+    </div>
+    <div class="kit">
+      <div class="stack" style="gap: var(--sp-6)">
+        <article class="card">
+          <div>
+            <h3>T3 traversant avec balcon</h3>
+            <p class="where">Bords de Seine, quartier de la gare</p>
+          </div>
+          <div class="gauge" id="gauge" role="img" aria-label="Score 76 sur 100">
+            <svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42"/><circle class="val" cx="50" cy="50" r="42" pathLength="100" stroke-dasharray="100" stroke-dashoffset="24"/></svg>
+            <output id="gaugeOut" for="wDrive">76</output>
+            <i class="flag" aria-hidden="true"></i>
+          </div>
+          <dl class="facts">
+            <div><dt>Loyer charges comprises</dt><dd>1 290 €</dd></div>
+            <div><dt>Surface</dt><dd>62 m² <small>3 pièces</small></dd></div>
+            <div><dt>En voiture, son travail</dt><dd>24 min</dd></div>
+            <div><dt>À pied, RER A</dt><dd>7 min</dd></div>
+            <div><dt>Étage</dt><dd>3ᵉ <small>sans ascenseur</small></dd></div>
+            <div><dt>Annonce vue</dt><dd>il y a 12 min</dd></div>
+          </dl>
+          <div class="badges">
+            <span class="badge b-new">Nouveau</span>
+            <span class="badge b-good">Frais l'été</span>
+            <span class="badge b-medium">Loyer un peu haut</span>
+            <span class="badge b-bad">Sans ascenseur</span>
+            <span class="badge b-warning">Part vite : 3 jours en moyenne</span>
+            <span class="badge b-info">Transilien J à 11 min</span>
+            <span class="badge b-plain">Parking</span>
+          </div>
+          <div class="foot">
+            <span class="note">Exemple fictif</span>
+            <div class="btnrow"><button class="btn btn-ghost btn-small" type="button">Écarter</button><button class="btn btn-primary btn-small" type="button">Voir l'annonce</button></div>
+          </div>
+        </article>
+
+        <div class="panel">
+          <div class="field">
+            <div class="row"><label for="wDrive">Poids du trajet en voiture</label><output id="wOut" for="wDrive">6</output></div>
+            <input type="range" id="wDrive" min="0" max="10" step="1" value="6">
+            <p class="note">Bougez le curseur : le score de la carte se recalcule. À partir de 85, l'annonce devient une pépite et le logo en haut de page le signale.</p>
+          </div>
+          <div class="scorebar" id="scoreBar"></div>
+        </div>
+      </div>
+
+      <div class="stack" style="gap: var(--sp-6)">
+        <div class="panel">
+          <h3>Temps de trajet depuis la gare</h3>
+          <div class="map">
+            <svg viewBox="0 0 240 190" role="img" aria-label="Carte d'exemple : cinq zones concentriques de temps de trajet autour d'une gare, traversées par la Seine">
+              <ellipse class="z" cx="118" cy="98" rx="112" ry="84" fill="var(--zone-5)" transform="rotate(-8 118 98)"/>
+              <ellipse class="z" cx="116" cy="97" rx="88" ry="66" fill="var(--zone-4)" transform="rotate(-12 116 97)"/>
+              <ellipse class="z" cx="114" cy="96" rx="64" ry="48" fill="var(--zone-3)" transform="rotate(-6 114 96)"/>
+              <ellipse class="z" cx="112" cy="95" rx="41" ry="31" fill="var(--zone-2)" transform="rotate(-14 112 95)"/>
+              <ellipse class="z" cx="111" cy="95" rx="19" ry="15" fill="var(--zone-1)" transform="rotate(-10 111 95)"/>
+              <path d="M-6 150C30 158 52 128 60 96s34-52 58-30 6 62 34 78 62-8 94-52" fill="none" stroke="var(--info)" stroke-width="7" stroke-linecap="round" opacity=".85"/>
+              <path d="M-4 40 111 95l133 18" fill="none" stroke="var(--text)" stroke-width="2" stroke-dasharray="7 4"/>
+              <circle cx="111" cy="95" r="5" fill="var(--surface-1)" stroke="var(--text)" stroke-width="2.5"/>
+            </svg>
+            <ul class="legend">
+              <li><i style="background:var(--zone-1)"></i>moins de 10 min</li>
+              <li><i style="background:var(--zone-2)"></i>10 à 20 min</li>
+              <li><i style="background:var(--zone-3)"></i>20 à 30 min</li>
+              <li><i style="background:var(--zone-4)"></i>30 à 40 min</li>
+              <li><i style="background:var(--zone-5)"></i>plus de 40 min</li>
+            </ul>
+          </div>
+          <p class="note">Tracé d'exemple. En bleu la Seine, en pointillé la ligne de train.</p>
+        </div>
+        <div class="panel">
+          <h3>Boutons</h3>
+          <div class="btnrow">
+            <button class="btn btn-primary" type="button">Voir l'annonce</button>
+            <button class="btn btn-ghost" type="button">Écarter</button>
+            <button class="btn btn-accent" type="button">Suivre cette pépite</button>
+          </div>
+          <h3>Chargement</h3>
+          <div class="btnrow"><span id="kitLoading"></span><span class="note">Relevé des annonces en cours</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <h3>Brancher le logo</h3>
+<pre><code>import { mountLogo } from './brand/logo.js';
+
+const logo = mountLogo(document.querySelector('#logo'), { variant: 'lockup', size: 40, state: 'intro' });
+logo.setState('loading');   // pendant un relevé
+logo.setState('alert');     // une pépite arrive, puis retour à l'état précédent</code></pre>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap"><span id="footLogo"></span><span>Identité de {{NAME}}. Tout le dossier : <code>brand/</code>, mode d'emploi dans <code>README.md</code>.</span></div></footer>
+
+<script>
+/*__LOGO_JS__*/
+
+/* ---------- page ---------- */
+const CONTRAST = /*__CONTRAST__*/;
+const ICONS = /*__ICONS__*/;
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, props = {}, kids = []) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+// logos
+const logos = {
+  hero: mountLogo($('#heroLogo'), { variant: 'lockup', state: 'intro', size: null }),
+  bar: mountLogo($('#barLogo'), { variant: 'lockup', size: 30, interactive: false }),
+  mIntro: mountLogo($('#mIntro'), { state: 'intro', size: null, interactive: false }),
+  mLoading: mountLogo($('#mLoading'), { state: 'loading', size: null, interactive: false }),
+  mAlert: mountLogo($('#mAlert'), { size: null, interactive: false }),
+  mHover: mountLogo($('#mHover'), { size: null }),
+  mLock: mountLogo($('#mLock'), { variant: 'lockup', state: 'intro', size: null, interactive: false }),
+  kit: mountLogo($('#kitLoading'), { state: 'loading', size: 32, interactive: false }),
+  foot: mountLogo($('#footLogo'), { variant: 'lockup', size: 24, interactive: false, mono: true }),
+};
+logos.mHover.el.tabIndex = 0;
+document.querySelectorAll('[data-logo]').forEach(n => mountLogo(n, { variant: n.dataset.logo, mono: 'mono' in n.dataset, size: null, interactive: false }));
+document.querySelectorAll('[data-icon]').forEach(n => { n.innerHTML = ICONS[n.dataset.icon]; });
+document.querySelectorAll('[data-play]').forEach(b => b.addEventListener('click', () => { const [k, s] = b.dataset.play.split(':'); logos[k].setState(s); }));
+document.querySelectorAll('[data-toggle]').forEach(b => b.addEventListener('click', () => {
+  const l = logos[b.dataset.toggle], on = l.state === 'loading';
+  l.setState(on ? 'idle' : 'loading'); b.textContent = on ? 'Relancer' : 'Mettre en pause';
+}));
+
+// sizes
+for (const id of ['sizesLight', 'sizesDark']) {
+  const box = $('#' + id);
+  for (const px of [16, 24, 32, 48, 96]) {
+    const s = el('span', { className: 's' }), a = el('span'), f = el('span', { className: 'fav', innerHTML: ICONS.favicon });
+    f.firstElementChild.setAttribute('width', px); f.firstElementChild.setAttribute('height', px);
+    s.append(a, f, px + ' px'); box.append(s);
+    mountLogo(a, { size: px, interactive: false });
+  }
+}
+
+// theme toggle: auto -> clair -> sombre
+const themeBtn = $('#themeBtn'), themes = [['', 'auto'], ['light', 'clair'], ['dark', 'sombre']];
+let themeIdx = 0;
+themeBtn.addEventListener('click', () => {
+  themeIdx = (themeIdx + 1) % themes.length;
+  const [v, label] = themes[themeIdx];
+  if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme;
+  themeBtn.textContent = 'Thème : ' + label;
+  paint();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paint());
+
+// colours (read from the live tokens so the page always shows the real values)
+const lumOf = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const inkOn = h => (lumOf(h) > 0.3 ? '#1A1A36' : '#FFFFFF');
+function swatches(id, list) {
+  $('#' + id).replaceChildren(...list.map(([name, label]) => {
+    const i = el('i'); i.style.background = `var(${name})`;
+    return el('div', { className: 'sw' }, [i, el('b', { textContent: label }), el('code', { textContent: `${name} ${css(name).toUpperCase()}` })]);
+  }));
+}
+function ramp(id, names, labels) {
+  $('#' + id).replaceChildren(...names.map((n, k) => {
+    const h = css(n).toUpperCase(), s = el('span', {}, [el('b', { textContent: labels ? labels[k] : n.replace('--n-', '') }), h]);
+    s.style.background = `var(${n})`; s.style.color = inkOn(h);
+    return s;
+  }));
+}
+function paint() {
+  swatches('swBrand', [['--brand-ink', 'Encre de marque'], ['--brand', 'Indigo d’action'], ['--brand-soft', 'Indigo pâle'], ['--accent', 'Ambre, la fenêtre'], ['--accent-ink', 'Ambre en texte'], ['--accent-soft', 'Ambre pâle']]);
+  ramp('rampNeutral', ['--n-0', '--n-50', '--n-100', '--n-200', '--n-300', '--n-400', '--n-500', '--n-600', '--n-700', '--n-800', '--n-900', '--n-950']);
+  swatches('swSurface', [['--bg', 'Page'], ['--surface-1', 'Carte'], ['--surface-2', 'Fond creux'], ['--surface-3', 'Panneau flottant'], ['--border', 'Filet'], ['--border-strong', 'Contour de contrôle'], ['--text', 'Texte'], ['--text-2', 'Texte secondaire'], ['--text-3', 'Légende']]);
+  swatches('swSemantic', [['--good', 'Bon'], ['--medium', 'Moyen'], ['--bad', 'Mauvais'], ['--warning', 'Avertissement'], ['--info', 'Information']]);
+  ramp('rampScore', [1, 2, 3, 4, 5].map(n => '--score-' + n), ['0 à 44', '45 à 59', '60 à 71', '72 à 84', '85 à 100']);
+  ramp('rampZone', [1, 2, 3, 4, 5].map(n => '--zone-' + n), ['< 10 min', '10 à 20', '20 à 30', '30 à 40', '> 40 min']);
+  $('#scoreBar').replaceChildren(...[1, 2, 3, 4, 5].map((n, k) => { const i = el('i'); i.style.background = `var(--score-${n})`; return el('span', {}, [i, ['0', '45', '60', '72', '85'][k]]); }));
+}
+paint();
+
+// contrast tables (figures computed by tools/contrast.mjs)
+const fr = n => n.toFixed(2).replace('.', ',');
+function chip(row) { const c = el('span', { className: 'chip', textContent: 'Aa' }); c.style.background = row.bgHex; c.style.color = row.fgHex; return c; }
+function cell(row) { return el('td', {}, [chip(row), el('code', { textContent: `${row.fgHex} / ${row.bgHex}` })]); }
+function ratioCell(row) { return el('td', { className: 'num' }, [fr(row.ratio) + ' ', el('span', { className: row.pass ? 'ok' : 'ko', textContent: row.min ? (row.pass ? 'conforme' : 'insuffisant') : 'indicatif' })]); }
+{
+  const head = el('tr', {}, ['Usage', 'Clair', 'Rapport', 'Sombre', 'Rapport', 'Seuil'].map((t, i) => el('th', { textContent: t, className: i === 2 || i === 4 || i === 5 ? 'num' : '' })));
+  const rows = CONTRAST.themes.light.map((L, i) => { const D = CONTRAST.themes.dark[i];
+    return el('tr', {}, [el('td', { textContent: L.label }), cell(L), ratioCell(L), cell(D), ratioCell(D), el('td', { className: 'num', textContent: L.min ? String(L.min).replace('.', ',') : 'aucun' })]); });
+  $('#contrastTable').append(el('thead', {}, [head]), el('tbody', {}, rows));
+  const h2 = el('tr', {}, ['Rampe vue par un daltonien', 'Thème', 'Clarté L* par pas', 'Écart mini, vision normale', 'Protanopie', 'Deutéranopie', 'Tritanopie'].map((t, i) => el('th', { textContent: t, className: i > 2 ? 'num' : '' })));
+  const r2 = [];
+  for (const [theme, label] of [['light', 'clair'], ['dark', 'sombre']]) for (const r of CONTRAST.ramps[theme])
+    r2.push(el('tr', {}, [el('td', { textContent: r.label }), el('td', { textContent: label }), el('td', { textContent: r.lightness.join(', ') }), ...['normal', 'protan', 'deutan', 'tritan'].map(k => el('td', { className: 'num', textContent: 'ΔE ' + String(r.minDeltaE[k]).replace('.', ',') }))]));
+  $('#cvdTable').append(el('thead', {}, [h2]), el('tbody', {}, r2));
+}
+
+// type scale
+$('#typeScale').replaceChildren(...[['--fs-4xl', 49, 'Pépite repérée'], ['--fs-3xl', 39, 'À l’affût depuis 8 h 12'], ['--fs-2xl', 31, '14 nouvelles annonces ce matin'], ['--fs-xl', 25, 'T3 traversant avec balcon'], ['--fs-lg', 20, 'Bords de Seine, quartier de la gare'], ['--fs-md', 16, 'Texte courant : 1 290 € charges comprises, 62 m², 3ᵉ étage.'], ['--fs-sm', 14, 'Texte secondaire : annonce vue il y a 12 min'], ['--fs-xs', 12, 'Légende : relevé toutes les 20 minutes']].map(([t, px, sample]) => {
+  const s = el('span', { textContent: sample }); s.style.fontSize = `var(${t})`;
+  if (px >= 20) { s.style.fontFamily = 'var(--font-display)'; s.style.fontWeight = 700; s.style.letterSpacing = 'var(--tracking-display)'; }
+  return el('div', {}, [el('code', { textContent: `${t.slice(2)} ${px}` }), s]);
+}));
+
+// slider demo: the weight changes the score, the gauge follows, a "pépite" triggers the alert state
+const range = $('#wDrive'), gauge = $('#gauge');
+let wasTop = false;
+function score() {
+  const w = +range.value, s = Math.round(55 + 3.5 * w);
+  const level = s >= 85 ? 5 : s >= 72 ? 4 : s >= 60 ? 3 : s >= 45 ? 2 : 1;
+  range.style.setProperty('--fill', (w * 10) + '%');
+  $('#wOut').textContent = w;
+  $('#gaugeOut').textContent = s;
+  gauge.setAttribute('aria-label', `Score ${s} sur 100`);
+  gauge.style.setProperty('--score-color', `var(--score-${level})`);
+  $('.val', gauge).setAttribute('stroke-dashoffset', 100 - s);
+  const top = s >= 85;
+  gauge.toggleAttribute('data-top', top);
+  if (top && !wasTop) logos.bar.setState('alert');
+  wasTop = top;
+}
+range.addEventListener('input', score);
+score();
+</script>
+</body>
+</html>

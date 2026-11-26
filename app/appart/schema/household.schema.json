@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://affut.example.org/schema/household.schema.json",
+  "title": "Réglages du foyer (household_settings.data, docs/ARCHITECTURE.md §5.3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "name", "search", "budget", "margins", "criteria", "default_weights", "map",
+               "prompt_context", "capture", "setup"],
+  "properties": {
+    "schema": { "const": 1 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["zone", "exclude_departments", "furnished", "shared"],
+      "properties": {
+        "zone": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "required": ["kind", "destination", "minutes"],
+              "properties": { "kind": { "const": "isochrone" },
+                              "destination": { "$ref": "#/$defs/destination_id" },
+                              "minutes": { "type": "integer", "minimum": 5, "maximum": 180 } } },
+            { "type": "object", "additionalProperties": false, "required": ["kind", "codes"],
+              "properties": { "kind": { "const": "departments" },
+                              "codes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/department" } } } },
+            { "type": "object", "additionalProperties": false, "required": ["kind", "insee"],
+              "properties": { "kind": { "const": "communes" },
+                              "insee": { "type": "array", "minItems": 1,
+                                         "items": { "type": "string", "pattern": "^[0-9][0-9AB][0-9]{3}$" } } } },
+            { "type": "object", "additionalProperties": false, "required": ["kind", "lat", "lon", "km"],
+              "properties": { "kind": { "const": "radius" },
+                              "lat": { "$ref": "#/$defs/lat" }, "lon": { "$ref": "#/$defs/lon" },
+                              "km": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 } } }
+          ]
+        },
+        "exclude_departments": { "type": "array", "items": { "$ref": "#/$defs/department" } },
+        "furnished": { "type": "boolean" },
+        "shared": { "type": "boolean" },
+        "kind": { "enum": ["rent", "buy"] }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rent_max", "surface_min", "rooms_min", "ppm_min"],
+      "properties": {
+        "rent_max": { "type": ["integer", "null"], "minimum": 1 },
+        "surface_min": { "type": ["number", "null"], "minimum": 0 },
+        "rooms_min": { "type": ["integer", "null"], "minimum": 1 },
+        "ppm_min": { "type": ["number", "null"], "minimum": 0 },
+        "price_max": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    },
+    "margins": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["collect", "enrich", "estimate_min"],
+      "properties": {
+        "collect": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "rent_max": { "type": "number" }, "surface_min": { "type": "number" },
+                          "rooms_min": { "type": "integer" }, "max_minutes": { "type": "number", "minimum": 0 },
+                          "price_max": { "type": "number" } }
+        },
+        "enrich": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "rent_max": { "type": "number" }, "surface_min": { "type": "number" },
+                          "rooms_min": { "type": "integer" }, "price_max": { "type": "number" } }
+        },
+        "estimate_min": { "type": "number", "minimum": 0 }
+      }
+    },
+    "criteria": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "params"],
+      "properties": {
+        "enabled": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/criterion_id" } },
+        "params": { "type": "object", "propertyNames": { "$ref": "#/$defs/criterion_id" },
+                    "additionalProperties": { "type": "object" } }
+      }
+    },
+    "default_weights": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+      "additionalProperties": { "type": "number", "minimum": 0, "maximum": 100 }
+    },
+    "map": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["center", "zoom", "emphasis_lines"],
+      "properties": {
+        "center": { "oneOf": [ { "type": "null" },
+                               { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } } ] },
+        "zoom": { "type": ["number", "null"], "minimum": 1, "maximum": 20 },
+        "emphasis_lines": { "oneOf": [ { "type": "null" },
+                                       { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 60 } } ] }
+      }
+    },
+    "prompt_context": { "type": "string", "maxLength": 1000 },
+    "finance": {
+      "title": "Achat (docs/ARCHITECTURE-H.md §11.2.1) : null tant que rien n'est saisi ; aucun taux par défaut",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "down_payment": { "type": "number", "minimum": 0 },
+        "rate_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 20 },
+        "years": { "type": "integer", "minimum": 1, "maximum": 40 },
+        "insurance_pct": { "type": "number", "minimum": 0, "maximum": 5 },
+        "notary_pct": { "type": "number", "minimum": 0, "maximum": 20 },
+        "notary_pct_new": { "type": "number", "minimum": 0, "maximum": 20 }
+      }
+    },
+    "capture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["autopilot_sites"],
+      "properties": {
+        "autopilot_sites": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" } }
+      }
+    },
+    "setup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["done"],
+      "properties": {
+        "done": { "type": "boolean" },
+        "done_at": { "type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" }
+      }
+    }
+  },
+  "$defs": {
+    "criterion_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "destination_id": { "type": "string", "pattern": "^(drive|paris|d_[a-hjkmnp-z2-9]{8})$" },
+    "member_id": { "type": "string", "pattern": "^(p[12]|m_[a-hjkmnp-z2-9]{10})$" },
+    "department": { "type": "string", "pattern": "^([0-9]{2}|2A|2B|9[78][0-9])$" },
+    "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+    "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+    "custom_criterion_id": { "type": "string", "pattern": "^x_[a-z0-9]+(_[a-z0-9]+)*$", "maxLength": 32 },
+    "custom_criterion": {
+      "title": "Un critère personnalisé de la graine [[household.custom_criteria]] (docs/ARCHITECTURE-H.md §11.1.1)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "phrase"],
+      "properties": {
+        "id": { "$ref": "#/$defs/custom_criterion_id" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "phrase": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "answer": { "enum": ["tri", "scale"] },
+        "polarity": { "enum": ["good", "bad"] },
+        "method": { "enum": ["model", "keyword", "field", "poi"] },
+        "spec": { "type": "object" },
+        "uses_photos": { "type": "boolean" },
+        "cut": { "type": "boolean" },
+        "weight": { "type": "number", "minimum": 0, "maximum": 100 },
+        "group": { "enum": ["Logement", "Quartier", "Prix", "Trajets"] },
+        "state": { "enum": ["active", "off"] }
+      }
+    },
+    "destination": {
+      "title": "Une destination (table destinations, §2.1), sans les colonnes tenues par le serveur",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "lat", "lon", "mode", "role"],
+      "properties": {
+        "id": { "$ref": "#/$defs/destination_id" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lat": { "$ref": "#/$defs/lat" },
+        "lon": { "$ref": "#/$defs/lon" },
+        "address": { "type": ["string", "null"], "maxLength": 300 },
+        "mode": { "enum": ["drive", "transit", "bike"] },
+        "members": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/member_id" } },
+        "max_minutes": { "type": ["integer", "null"], "minimum": 1, "maximum": 300 },
+        "role": { "enum": ["score", "cut", "info"] },
+        "transit_stops": { "oneOf": [ { "type": "null" },
+                                      { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } ] }
+      }
+    }
+  }
+}

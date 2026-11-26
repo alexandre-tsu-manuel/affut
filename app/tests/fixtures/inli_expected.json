@@ -1,0 +1,12 @@
+{
+ "n_items": 4,
+ "search": {
+  "link": "/location-appartement-trappes-78190/PRV-900001",
+  "record": {"url": "https://www.inli.fr/location-appartement-trappes-78190/PRV-900001", "rent_cc": 1190.4,
+             "surface": 64.0, "rooms": 3.0, "address": "12 Rue de l'Exemple", "city": "TRAPPES",
+             "postal_code": "78190", "lat": 48.77005, "lon": 1.99402, "property_type": "flat"}
+ },
+ "detail": {"title": "Appartement de 64 m² à TRAPPES", "rent_cc": 1190.0, "rent_hc": 905.0, "charges": 230.0,
+            "parking_rent": 55.0, "dpe": "D", "ges": "E", "rooms": 3.0, "bedrooms": 2.0, "surface": 64.0,
+            "floor": 1.0, "parking": "yes", "heating": "Chauffage collectif", "lat": 48.77005, "lon": 1.99402}
+}

@@ -1,0 +1,54 @@
+Affût
+Copyright (c) 2026 Affût contributors. Licensed under the MIT License (see LICENSE).
+
+This notice lists third-party data and software that Affût uses, ships or downloads. Each keeps its own licence.
+
+-------------------------------------------------------------------------------
+1. Data NOT included in this repository
+-------------------------------------------------------------------------------
+The data build scripts (data/build/, app/scripts/, routing/) download and process the following. None of their output
+is committed (see .gitignore); if you build it, you must respect these licences, in particular when sharing it.
+
+- OpenStreetMap data (points of interest, streets, green spaces, road network for the routing engine):
+  (c) OpenStreetMap contributors, Open Database License (ODbL) 1.0. https://www.openstreetmap.org/copyright
+- Public transport timetables (GTFS) of Île-de-France Mobilités: Open Database License (ODbL).
+  https://data.iledefrance-mobilites.fr
+- Base Adresse Nationale (BAN), INSEE, geo.api.gouv.fr, Ministry of the Interior crime statistics, housing zoning
+  (data.gouv.fr): Licence Ouverte / Open Licence 2.0 (Etalab).
+- Routing engine Valhalla, installed through the pyvalhalla package in routing/'s own environment: MIT License.
+
+-------------------------------------------------------------------------------
+2. Data included in this repository
+-------------------------------------------------------------------------------
+- scripts/demo/reference.json, used to generate the demo dataset:
+  - commune names, INSEE codes, postal codes and centroid coordinates (rounded) from geo.api.gouv.fr,
+    Licence Ouverte / Open Licence 2.0 (Etalab);
+  - a FICTIONAL rail network (station names, positions, lines, frequencies and ride times invented for the demo and
+    the tests), part of this project under the MIT License. Only the hub stations reuse the public names that the
+    regional preset regions/idf/region.toml refers to (La Défense, Gare Saint-Lazare, Châtelet, Gare du Nord...);
+    their positions and figures are invented too. No transport operator's data is included.
+  Commune contours, crime figures, town indicators, points of interest and listings of the demo dataset are invented
+  by scripts/make_demo_data.py and describe no real place.
+- data/regles_plafonds.md: public regulatory figures (BOFiP rent caps, ABC zoning), Licence Ouverte where applicable.
+
+-------------------------------------------------------------------------------
+3. Software and services loaded by the web pages
+-------------------------------------------------------------------------------
+- MapLibre GL JS 4.7.1 (loaded from cdnjs.cloudflare.com): BSD 3-Clause License.
+- Map tiles and styles from OpenFreeMap (tiles.openfreemap.org): data (c) OpenStreetMap contributors (ODbL), styles
+  and service under their own terms; the map shows the required attribution.
+- Fonts Figtree and Bricolage Grotesque (loaded from Google Fonts, not shipped): SIL Open Font License 1.1.
+
+-------------------------------------------------------------------------------
+4. Software dependencies (installed by uv; not shipped)
+-------------------------------------------------------------------------------
+Python: FastAPI (MIT), Uvicorn (BSD-3), Requests (Apache-2.0), Beautiful Soup 4 (MIT), jsonschema (MIT),
+Pillow (MIT-CMU), NumPy (BSD-3), OpenCV opencv-python-headless (Apache-2.0 / MIT), Shapely (BSD-3), pandas (BSD-3),
+pytest (MIT), Playwright (Apache-2.0), httpx (BSD-3). See app/uv.lock and web/uv.lock for the exact list.
+JavaScript tests run on Node.js's built-in test runner; there are no npm runtime dependencies.
+
+-------------------------------------------------------------------------------
+5. Brand
+-------------------------------------------------------------------------------
+The name « Affût », the logo and the graphic charter (brand/) were created for this project and are distributed with
+it under the MIT License. They contain no third-party artwork.

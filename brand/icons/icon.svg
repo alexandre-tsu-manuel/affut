@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Affût — app icon, rounded tile -->
+  <title>Affût</title>
+  <rect width="64" height="64" rx="15" fill="#2A2473"/>
+  <g transform="translate(10.24 10.58) scale(0.68)" fill="none" stroke="#F3F1FF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 24 32 6l24 18"/>
+    <path d="M14 31v8a18 18 0 0 0 36 0v-8"/>
+    <circle cx="32" cy="39" r="6.5" fill="#FFB000" stroke="none"/>
+  </g>
+</svg>

@@ -1,0 +1,54 @@
+# Affût behind Caddy. Caddy obtains and renews the https certificate by itself (ports 80 and 443 open, DNS pointing
+# at the server). Adapt the names, then: sudo cp deploy/caddy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+#
+# Put 127.0.0.1 (or the Docker gateway 172.30.57.1, see deploy/compose.yaml) in [server] trusted_proxies.
+# Caddy's reverse_proxy already sends X-Forwarded-For, X-Forwarded-Proto and X-Forwarded-Host (X-Forwarded-For is
+# replaced by the real client address unless Caddy's own trusted_proxies option says otherwise). The server reads
+# X-Forwarded-For only on a connection coming from an address of its trusted_proxies: without Caddy's address there,
+# every member counts as Caddy's address and the rate limits are shared.
+#
+# Rate limit on auth/: the standard Caddy build has none. The server limits auth/* per address by itself
+# (docs/ARCHITECTURE.md §9). For a limit in the proxy, build Caddy with the third-party module
+# github.com/mholt/caddy-ratelimit (xcaddy build --with github.com/mholt/caddy-ratelimit) and uncomment the
+# rate_limit blocks below. Not tested with Affût.
+
+# {
+# 	order rate_limit before basic_auth
+# }
+
+# ---- A. Affût at the root of its own name: public_url = "https://affut.example.org/"
+affut.example.org {
+	request_body {
+		max_size 4MB # captures of the extension: up to 3 MB
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	# never pass on a value sent by the client (transition mode, docs/ARCHITECTURE.md §3.7)
+	request_header -X-Affut-Legacy-Secret
+
+	# rate_limit {
+	# 	zone affut_auth {
+	# 		match {
+	# 			path /auth/*
+	# 		}
+	# 		key {remote_host}
+	# 		events 10
+	# 		window 1m
+	# 	}
+	# }
+
+	reverse_proxy 127.0.0.1:8767
+}
+
+# ---- B. Affût under /affut/ of an existing site: public_url = "https://example.org/affut/"
+# The server is mounted at "/": handle_path removes the prefix before proxying.
+# example.org {
+# 	redir /affut /affut/ 301
+# 	handle_path /affut/* {
+# 		request_body {
+# 			max_size 4MB
+# 		}
+# 		request_header -X-Affut-Legacy-Secret
+# 		reverse_proxy 127.0.0.1:8767
+# 	}
+# 	# ... the rest of the site
+# }

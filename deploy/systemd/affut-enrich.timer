@@ -1,0 +1,12 @@
+# AI completion of the listings; does nothing while [enrich] enabled = false.
+[Unit]
+Description=Affût - enrich (toutes les heures)
+
+[Timer]
+Unit=affut@enrich.service
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

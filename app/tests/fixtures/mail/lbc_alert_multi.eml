@@ -1,0 +1,70 @@
+From: leboncoin <no-reply@leboncoin.fr>
+To: Alertes <alerts@example.invalid>
+Subject: 3 nouvelles annonces pour votre recherche
+Date: Thu, 12 Nov 2026 09:01:00 +0000
+Message-ID: <synthetic-lbc_alert_multi@example.invalid>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============5362774202710109908=="
+
+--===============5362774202710109908==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Version texte indisponible.
+
+--===============5362774202710109908==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><head><title>x</title><style>p{margin:0}</style></head><body>
+<table><tr><td><img src=3D"https://static.tracker.invalid/logo-leboncoin.png"=
+ width=3D"120"><h1>3 nouvelles annonces</h1>
+<p>Votre recherche =C2=AB Locations 3 pi=C3=A8ces =C2=BB a de nouveaux r=C3=
+=A9sultats.</p></td></tr></table>
+<table class=3D"card"><tr>
+ <td><a href=3D"https://www.leboncoin.fr/ad/locations/2900000001?utm_source=
+=3Dalert&amp;utm_campaign=3Dx#top"><img src=3D"https://img.leboncoin.fr/api/v=
+1/lbcpb1/images/aa/11.jpg?rule=3Dad-image" width=3D"180" alt=3D""></a></td>
+ <td><a href=3D"https://www.leboncoin.fr/ad/locations/2900000001?utm_source=
+=3Dalert&amp;utm_campaign=3Dx#top" style=3D"font-weight:bold">Appartement 3 p=
+i=C3=A8ces lumineux proche gare</a>
+  <p>1&nbsp;250&nbsp;=E2=82=AC</p><p>3 pi=C3=A8ces =C2=B7 65 m=C2=B2</p><p>Tr=
+appes 78190</p>
+  <a href=3D"https://www.leboncoin.fr/ad/locations/2900000001?utm_source=3Dal=
+ert&amp;utm_campaign=3Dx#top">Voir l'annonce</a></td></tr></table>
+<table class=3D"card"><tr>
+ <td><a href=3D"https://click.tracker.invalid/r?id=3Dabc&amp;url=3Dhttps%3A%2=
+F%2Fwww.leboncoin.fr%2Fad%2Flocations%2F2900000002%3Futm_source%3Dalert%26utm=
+_medium%3Demail"><img src=3D"https://img.leboncoin.fr/api/v1/lbcpb1/images/bb=
+/22.jpg?rule=3Dad-image" width=3D"180" alt=3D""></a></td>
+ <td><a href=3D"https://click.tracker.invalid/r?id=3Dabc&amp;url=3Dhttps%3A%2=
+F%2Fwww.leboncoin.fr%2Fad%2Flocations%2F2900000002%3Futm_source%3Dalert%26utm=
+_medium%3Demail" style=3D"font-weight:bold">Maison de ville avec jardin</a>
+  <p>1 890 =E2=82=AC CC</p><p>4 pi=C3=A8ces =C2=B7 2 chambres =C2=B7 82,5 m=
+=C2=B2</p><p>Guyancourt (78280)</p>
+  <a href=3D"https://click.tracker.invalid/r?id=3Dabc&amp;url=3Dhttps%3A%2F%2=
+Fwww.leboncoin.fr%2Fad%2Flocations%2F2900000002%3Futm_source%3Dalert%26utm_me=
+dium%3Demail">Voir l'annonce</a></td></tr></table>
+<table class=3D"card"><tr>
+ <td><a href=3D"https://t.tracker.invalid/c/aHR0cHM6Ly93d3cubGVib25jb2luLmZyL=
+2FkL2xvY2F0aW9ucy8yOTAwMDAwMDAzP3h0b3I9RVBSLTE"><img src=3D"https://img.lebon=
+coin.fr/api/v1/lbcpb1/images/cc/33.jpg?rule=3Dad-image" width=3D"180" alt=3D"=
+"></a></td>
+ <td><a href=3D"https://t.tracker.invalid/c/aHR0cHM6Ly93d3cubGVib25jb2luLmZyL=
+2FkL2xvY2F0aW9ucy8yOTAwMDAwMDAzP3h0b3I9RVBSLTE" style=3D"font-weight:bold">T3=
+ centre ville</a>
+  <p>980 =E2=82=AC</p><p>3 pi=C3=A8ces =C2=B7 61 m=C2=B2</p><p>Lyon 69003</p>
+  <a href=3D"https://t.tracker.invalid/c/aHR0cHM6Ly93d3cubGVib25jb2luLmZyL2Fk=
+L2xvY2F0aW9ucy8yOTAwMDAwMDAzP3h0b3I9RVBSLTE">Voir l'annonce</a></td></tr></ta=
+ble>
+<p><a href=3D"https://www.leboncoin.fr/recherche?category=3D10&amp;locations=
+=3DTrappes_78190">Voir toutes les annonces</a></p>
+<p><a href=3D"https://click.tracker.invalid/unsub?u=3Dzzz">Se d=C3=A9sabonner=
+</a></p>
+<img src=3D"https://click.tracker.invalid/open.gif?m=3D1" width=3D"1" height=
+=3D"1">
+</body></html>
+
+--===============5362774202710109908==--

@@ -1,0 +1,104 @@
+# affut.toml: deployment of one Affût installation (docs/ARCHITECTURE.md §5.2).
+# Copy to affut.toml (or /etc/affut/affut.toml, or point AFFUT_CONFIG at it), adapt, then check it:
+#     cd app && uv run python -m appart --config ../affut.toml config check
+# An unknown key is an error. Secrets never go here: they come from the environment (AFFUT_SECRET_KEY,
+# AFFUT_SERVICE_TOKEN, AFFUT_AUTH_<KEY>_CLIENT_SECRET, AFFUT_JINKA_TOKEN, AFFUT_IMAP_USER, AFFUT_IMAP_PASSWORD,
+# ANTHROPIC_API_KEY). Relative paths are relative to this file.
+# The household's own criteria (budget, zone, destinations, criteria) are NOT here: the Réglages page edits them.
+# Algorithm parameters: app/appart/defaults.toml, changed section by section with [advanced.<section>] at the end.
+schema = 1
+
+[server]
+public_url = "https://affut.example.org/"   # https outside localhost; a path prefix is allowed ("https://h/affut/")
+host = "127.0.0.1"
+port = 8767
+trusted_proxies = ["127.0.0.1"]             # X-Forwarded-* read only from these addresses
+# internal_url = "http://127.0.0.1:8767"    # how the commands of app/ reach the server (default from port)
+
+[paths]
+var_dir = "./var"                           # databases, captures, photos, logs, secret.key, service.token
+data_dir = "./data"                         # reference files built for the region
+routing_dir = "./routing/data"              # routing graph and travel-time zones
+# db, dashboard_db, captures_dir, photos_dir, mail_dir, log_dir, cache_dir, backup_dir, capture_config, lock_file:
+# each defaults to a name under var_dir.
+
+[auth]
+session_days = 30
+session_idle_days = 14
+bootstrap_ttl_hours = 24
+invitation_ttl_hours = 72
+
+[auth.providers.google]
+preset = "google"                           # google | microsoft | apple | gitlab | github | oidc
+client_id = "1234567890-exemple.apps.googleusercontent.com"
+# secret: AFFUT_AUTH_GOOGLE_CLIENT_SECRET
+# label = "Google"
+# trust_email = false
+
+# [auth.providers.sso]
+# preset = "oidc"
+# client_id = "affut"
+# issuer = "https://sso.affut.example.org/realms/foyer"
+# label = "SSO du foyer"
+
+# Transition from a basic-auth installation only: basic logins accepted on api/capture, mapped to members.
+# [auth.legacy_basic]
+# enabled = true
+# logins = { alice = "p1", bruno = "p2" }
+
+[region]
+preset = "idf"                              # regions/<preset>/region.toml, or "custom" with [region.custom]
+packs = ["fr"]                              # country packs: energy prices, rent caps, employer-reserved housing
+
+[sources]
+enabled = ["bienici", "captures"]           # bienici | inli | cdchabitat | jinka | mail | captures
+
+# [sources.jinka]                           # token: AFFUT_JINKA_TOKEN (or token_file)
+# token_file = "./.secrets/jinka.env"
+
+# [sources.mail]                            # credentials: AFFUT_IMAP_USER / AFFUT_IMAP_PASSWORD (or env_file)
+# host = "imap.affut.example.org"
+# port = 993
+# authserv_id = "affut.example.org"
+# folders = ["INBOX"]
+# sites = ["leboncoin", "seloger", "pap"]
+
+[enrich]
+enabled = false                             # AI completion of the listings
+backend = "cli"                             # cli: Claude Code CLI; api: Anthropic API (ANTHROPIC_API_KEY, model required)
+model = "sonnet"
+claude_bin = "claude"
+per_run_cap = 20
+timeout_seconds = 300
+max_photos = 6
+
+[routing]
+enabled = true                              # local routing engine; off: straight-line estimates
+
+[journeys]
+enabled = true                              # door-to-door public transport (needs the region's GTFS)
+
+# Seed of the household: copied into dashboard.db on the first start, then ignored (the Réglages page edits it).
+# Without it, the first owner is led through the setup assistant.
+# [household]
+# name = "Notre foyer"
+# [household.search]
+# zone = { kind = "isochrone", destination = "d_k3f9zq2m", minutes = 40 }
+# exclude_departments = []
+# [household.budget]
+# rent_max = 1500
+# surface_min = 50
+# rooms_min = 2
+# [[household.destinations]]
+# id = "d_k3f9zq2m"
+# label = "Bureau"
+# lat = 48.8566
+# lon = 2.3522
+# mode = "drive"
+# members = []
+# max_minutes = 40
+# role = "score"
+
+# Algorithm parameters of this installation, over app/appart/defaults.toml, the region and the packs.
+# [advanced.dedup]
+# near_m = 800

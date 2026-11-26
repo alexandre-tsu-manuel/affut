@@ -1,0 +1,12 @@
+# Free-text answers of the Questions page, read by the model; does nothing while [enrich] enabled = false.
+[Unit]
+Description=Affût - answer-notes (toutes les 6 heures)
+
+[Timer]
+Unit=affut@answer-notes.service
+OnCalendar=*-*-* 00/6:50:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

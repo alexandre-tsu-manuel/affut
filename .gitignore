@@ -1,0 +1,69 @@
+# ---- secrets and local configuration (never committed) ----
+.secrets/
+.env
+*.env
+!.env.example
+app/config.toml
+*.local.json
+*.local.toml
+
+# ---- runtime state: databases, mail, photos, captures, logs ----
+/var/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.log
+
+# ---- generated demo dataset (scripts/make_demo_data.py) ----
+/demo/
+
+# ---- built or downloaded data (OSM, GTFS, BAN, INSEE...: see NOTICE) ----
+app/data/
+data/raw/
+data/transit/
+data/*.json
+data/*.geojson
+data/*.csv
+data/*.parquet
+routing/data/
+routing/valhalla*/
+*.pbf
+*.osm
+*.mbtiles
+*.pmtiles
+
+# ---- build outputs ----
+web/static/ext/*.zip
+*.zip
+*.tmp
+
+# ---- screenshots of the browser checks ----
+screenshots/
+web/screenshots/
+extension/tests/e2e/shots/
+
+# ---- Python / Node tooling ----
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+node_modules/
+.coverage
+htmlcov/
+
+# ---- editors, OS, leftovers ----
+*.orig
+*.rej
+*.bak
+*~
+.*.swp
+.DS_Store
+.idea/
+.vscode/
+affut.toml
+secret.key
+service.token

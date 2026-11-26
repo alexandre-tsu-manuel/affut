@@ -1,0 +1,71 @@
+From: "PAP.fr" <users-alertes@pap.fr>
+To: Alertes <alerts@example.invalid>
+Subject: Alerte email : Appartement 4 pièces Poissy (78300)
+Date: Mon, 16 Nov 2026 15:59:40 +0100
+Message-ID: <synthetic-pap_alert_real@example.invalid>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1=_synthetic_pap_alert_real"
+
+--b1=_synthetic_pap_alert_real
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+PAP.fr                          De Particulier à Particulier
+____________________________________________________________
+
+
+Une annonce correspond à votre recherche Location appartement, maison location vide Yvelines - 78, Hauts-de-Seine - 92, Val-d'Oise - 95 3 pièces et plus de 1.000 à 2.000 EUR de 65 à 110 m².
+
+Location appartement
+Poissy (78300)
+4 pièces - 90&nbsp;m²
+1.850&nbsp;&euro; / mois
+
+Pour voir l'annonce, suivez ce lien :
+https://www.pap.fr/annonces/-r460000101?a=60000001&email=alerts%40example.invalid&md5=00000000000000000000000000000000&utm_source=alerte_location&utm_medium=email&utm_campaign=alerte_location
+
+
+Se désinscrire :
+https://www.pap.fr/utilisateur/alertes?email=alerts%40example.invalid&md5=00000000000000000000000000000000&utm_source=alerte_location
+
+
+--
+De Particulier à Particulier
+SAS au capital de 337 800 euros
+
+--b1=_synthetic_pap_alert_real
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"></head>
+<body bgcolor="#f2f2f2">
+<table width="600" align="center" border="0" cellpadding="32" bgcolor="#ffffff" class="pap-container">
+<tr><td class="pap-pad-top"><table width="100%" border="0" cellpadding="0"><tr><td><img src="https://www.pap.fr/images/groupe/pap-logo.png" width="296" alt="PAP - Particulier à Particulier" class="pap-fluid-img"></td></tr></table></td></tr>
+<tr><td> Votre recherche sur pap&zwnj;.fr </td></tr>
+<tr><td class="pap-title"> Un 4 pièces de 90&nbsp;m² se libère à Poissy (78300) </td></tr>
+<tr><td><table border="0" cellpadding="0" cellspacing="0" width="100%"><tr>
+<td width="22" valign="top"><img src="https://www.pap.fr/images/icons/icon-check.png" width="18" height="18" border="0"></td>
+<td valign="top"> Votre alerte : Location &middot; appartement &middot; Poissy (78300) &middot; 4 pièces &middot; budget 1.850&nbsp;&euro; </td></tr></table></td></tr>
+<tr><td><table border="0" cellpadding="0" cellspacing="0" width="100%">
+<tr><td><a href="https://www.pap.fr/annonces/-r460000101?a=60000001&amp;email=alerts%40example.invalid&amp;md5=00000000000000000000000000000000&amp;utm_source=alerte_location&amp;utm_medium=email&amp;utm_campaign=alerte_location"><img src="https://cdn.pap.fr/photos/pap/46/00/46000010100000000000000000000000/4-p5.jpg" width="534" border="0"></a></td></tr>
+<tr><td class="pap-card-pad pap-card-top"><table border="0" cellpadding="0" cellspacing="0" width="171"><tr><td align="center" nowrap><img src="https://www.pap.fr/images/icons/icon-badge-lightening.png" width="16" height="16" border="0"> Annonce&nbsp;Exclusive </td></tr></table></td></tr>
+<tr><td class="pap-card-pad"><span>Location appartement · Poissy (78300)</span> <br><span>1.850&nbsp;&euro; / mois</span> <br><span>4 pièces · 90&nbsp;m²</span></td></tr>
+<tr><td class="pap-card-pad pap-card-bottom"><table border="0" cellpadding="0" cellspacing="0" width="100%"><tr><td align="center" bgcolor="#E1E9FE"><a href="https://www.pap.fr/annonces/-r460000101?a=60000001&amp;email=alerts%40example.invalid&amp;md5=00000000000000000000000000000000&amp;utm_source=alerte_location&amp;utm_medium=email&amp;utm_campaign=alerte_location"> Voir l'annonce et contacter le propriétaire </a></td></tr></table></td></tr>
+</table></td></tr>
+<tr><td><table border="0" cellpadding="0" cellspacing="0" width="100%"><tr><td class="pap-prio-pad"><table border="0" cellpadding="0" cellspacing="0" width="100%">
+<tr><td colspan="2"> Accès&nbsp;Prioritaire </td></tr>
+<tr><td colspan="2"> Contactez les propriétaires avant tout le monde </td></tr>
+<tr><td colspan="2" align="center" bgcolor="#2409f1"><a href="https://www.pap.fr/pass-prioritaire?email=alerts%40example.invalid&amp;utm_source=alerte_location&amp;utm_medium=email&amp;utm_campaign=alerte_location_bandeau"> Je prends mon Pass Prioritaire </a></td></tr>
+<tr><td colspan="2" align="center"> 39&nbsp;&euro; pour un mois sans engagement </td></tr>
+</table></td></tr></table></td></tr>
+<tr><td> Agenda </td></tr>
+<tr><td><table border="0" cellpadding="0" cellspacing="0" width="100%"><tr><td class="pap-webinar-pad"> WEBINAIRE Signer un contrat de location <b>Le jeudi 19 novembre 2026 à 18h00</b>. Notre atelier vous explique tout ce qu'il faut savoir avant de signer un contrat de location (loyer, charges, durée...).
+<a href="https://www.pap.fr/outils/atelier/detail?origine=alerte-location&amp;slug=signer-contrat-location&amp;utm_source=alerte_location"> Je m'inscris </a></td></tr></table></td></tr>
+<tr><td align="center"> Vous recevez cet e-mail parce que vous avez créé une alerte : Location &middot; appartement &middot; Poissy (78300) &middot; 4 pièces &middot; budget 1.850&nbsp;&euro; </td></tr>
+<tr><td align="center" class="pap-pad-bottom"><a href="https://www.pap.fr/utilisateur/alertes?email=alerts%40example.invalid&amp;md5=00000000000000000000000000000000&amp;utm_source=alerte_location">Se d&eacute;sabonner de cette alerte</a></td></tr>
+</table>
+<table width="550" align="center" border="0" cellpadding="0"><tr><td> &copy; De Particulier à Particulier </td></tr></table>
+</body></html>
+
+--b1=_synthetic_pap_alert_real--

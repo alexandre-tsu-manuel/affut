@@ -1,0 +1,163 @@
+{
+ "about": "Pack fr: Pinel / LLI rent caps (web/dash/plafonds.py). Public regulatory data only. caps_per_m2: metropolitan scale per m², charges excluded, by year (BOFiP BOI-BAREME-000017 § 150, versions of 17/02/2025 and 10/03/2026; service-public.fr F31151), revised on 1 January with the IRL of the 2nd quarter of the previous year. zones: a SHORT EXAMPLE of the A bis / A / B1 zoning (ministry in charge of housing, 'Liste des communes selon le zonage ABC', data.gouv.fr). Add the communes of your search area in <paths.data_dir>/rent_caps.json, same format ({\"zones\": [...]}), not here. Formula: coef = min(1.2, round(0.7 + 19 / S, 2)); cap per m² = zone cap x coef; max rent excluding charges = cap per m² x S.",
+ "caps_per_m2": {
+  "2025": {
+   "A bis": 19.51,
+   "A": 14.49,
+   "B1": 11.68,
+   "B2 et C": 10.15
+  },
+  "2026": {
+   "A bis": 19.71,
+   "A": 14.64,
+   "B1": 11.8,
+   "B2 et C": 10.26
+  }
+ },
+ "zones": [
+  {
+   "name": "Paris",
+   "insee": "75056",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 1er Arrondissement",
+   "insee": "75101",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 2e Arrondissement",
+   "insee": "75102",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 3e Arrondissement",
+   "insee": "75103",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 4e Arrondissement",
+   "insee": "75104",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 5e Arrondissement",
+   "insee": "75105",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 6e Arrondissement",
+   "insee": "75106",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 7e Arrondissement",
+   "insee": "75107",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 8e Arrondissement",
+   "insee": "75108",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 9e Arrondissement",
+   "insee": "75109",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 10e Arrondissement",
+   "insee": "75110",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 11e Arrondissement",
+   "insee": "75111",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 12e Arrondissement",
+   "insee": "75112",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 13e Arrondissement",
+   "insee": "75113",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 14e Arrondissement",
+   "insee": "75114",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 15e Arrondissement",
+   "insee": "75115",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 16e Arrondissement",
+   "insee": "75116",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 17e Arrondissement",
+   "insee": "75117",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 18e Arrondissement",
+   "insee": "75118",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 19e Arrondissement",
+   "insee": "75119",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Paris 20e Arrondissement",
+   "insee": "75120",
+   "dep": "75",
+   "zone": "A bis"
+  },
+  {
+   "name": "Lyon",
+   "insee": "69123",
+   "dep": "69",
+   "zone": "A"
+  },
+  {
+   "name": "Marseille",
+   "insee": "13055",
+   "dep": "13",
+   "zone": "A"
+  },
+  {
+   "name": "Lille",
+   "insee": "59350",
+   "dep": "59",
+   "zone": "A"
+  }
+ ]
+}

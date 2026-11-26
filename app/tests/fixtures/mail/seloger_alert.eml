@@ -1,0 +1,33 @@
+From: SeLoger <alerte@news.seloger.com>
+To: Alertes <alerts@example.invalid>
+Subject: Nouvelle annonce : Appartement 3 =?utf-8?q?pi=C3=A8ces_=C3=A0?=
+ Trappes
+Date: Thu, 12 Nov 2026 09:02:00 +0000
+Message-ID: <synthetic-seloger_alert@example.invalid>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============4624949311199153937=="
+
+--===============4624949311199153937==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Version texte indisponible.
+
+--===============4624949311199153937==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><body>
+<div><p>Bonjour, un bien correspond =C3=A0 votre alerte.</p>
+<div class=3D"bien"><a href=3D"https://www.seloger.com/annonces/locations/app=
+artement/trappes-78/centre/245000001.htm?ci=3D780621&amp;m=3Dalerte_email#an=
+chor">
+<img src=3D"https://v.seloger.com/s/width/400/visuels/1/2/3/4/1234.jpg" alt=
+=3D"Appartement 3 pi=C3=A8ces 68 m=C2=B2"></a>
+<span>Appartement</span><span>1 350 =E2=82=AC CC</span><span>3 p. 2 ch. 68 m=
+=C2=B2</span><span>Quartier centre, =C3=A0 deux pas du RER A</span></div>
+</div></body></html>
+
+--===============4624949311199153937==--

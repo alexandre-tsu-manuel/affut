@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Invitation · Affût</title>
+<link rel="icon" href="__ROOT__static/brand/icons/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="__ROOT__static/auth/auth.css">
+</head>
+<body data-root="__ROOT__">
+<main>
+<a class="logo" href="__ROOT__"><img class="light" src="__ROOT__static/brand/logo/lockup.svg" alt="Affût"><img class="dark" src="__ROOT__static/brand/logo/lockup-on-dark.svg" alt="Affût"></a>
+<h1 id="title">Invitation</h1>
+<p id="status">Vérification de l'invitation…</p>
+<form id="claim-form" hidden>
+<p>Qui êtes-vous ?</p>
+<div class="claim" id="claim"></div>
+<p></p>
+<button class="btn primary" type="submit">Continuer</button>
+</form>
+<ul class="providers" id="providers" hidden></ul>
+<p class="note" id="restricted" hidden>Cette invitation est réservée à une adresse e-mail précise : connectez-vous avec le compte qui porte cette adresse (vérifiée).</p>
+</main>
+<script src="__ROOT__static/auth/common.js"></script>
+<script src="__ROOT__static/auth/invite.js"></script>
+</body>
+</html>
