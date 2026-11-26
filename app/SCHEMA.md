@@ -18,10 +18,10 @@ Run from `app`:
 |---|---|
 | `uv run python -m appart collect [--source X]` | One full run per source: search, upsert, history, removal checks, features of touched listings. Lock file `var/collect.lock` (a second run exits 0 at once). Exit 1 when every source failed. Log: `var/log/collect.log` (rotated). |
 | `uv run python -m appart features --all` | Recompute the whole `features` table (and the duplicate groups, from the stored photo fingerprints). |
-| `uv run python -m appart features --home` | Recompute only `features.home` (real cost, effective surface, layout, outdoor) of every listing: after a change of `[energy]` / `[surface_eff]` in config.toml. No routing call, a few seconds. |
+| `uv run python -m appart features --home` | Recompute only `features.home` (real cost, layout facts, outdoor space) of every listing: after a change of `[energy]` in config.toml. No routing call, a few seconds. |
 | `uv run python -m appart adkind [--list]` | Offer or "demande de location" (section "Ad kind"): decide every listing again and write what changed in `ad_kinds` (a second, no network, no model); `--list` prints the listings that are not plain offers. `adkind --set ID offer\|wanted\|unknown-suspect\|auto [--note "…"]`: verdict set by hand (`auto` gives the listing back to the rule), then the duplicate groups are recomputed. |
 | `uv run python -m appart employer [--list]` | Housing reserved through an employer-funded scheme (section "Employer scheme"): decide every listing again and write what changed in `employer_schemes` (no network, no model); `--list` prints the flagged listings. `employer --set ID reserved\|probable\|none\|auto [--note "…"]`: verdict set by hand (`none` = never flagged; `auto` gives the listing back to the rule and the sheet). |
-| `uv run python -m appart enrich [--limit N] [--id ID ...] [--retry-failed] [--force] [--outdated] [--workers N]` | AI completion of the sheets with the Claude Code CLI (model `sonnet`). Never run by `collect`. Default: active listings with rent <= 2000 (rent with charges: stated, or ESTIMATED for a rent stated without charges only, see "Rent stated without charges only"), rooms >= 3, surface >= 60, not yet enriched, with something to read (`enrich.has_material`: a description of at least 80 characters, or a picture the server can open — an uploaded file for `leboncoin` / `seloger` / `pap`, a downloadable URL for the others; a listing known only from a result card or an alert e-mail waits for the capture of its ad page; not applied to `--id` nor `--outdated`), newest first, 20 per run. `--outdated`: only adds the `home` part (layout, outdoor, energy facts) to the valid sheets that lack the current `HOME_VERSION`, with a smaller call; the rest of the sheet (aesthetic score...) is kept; and rewrites the `look` part (`floor_type` + aesthetic estimate with its basis, `LOOK_VERSION`) of the valid sheets that lack it, with a text-only call (no photo: it reads the sheet's own notes on the photos), see "Floor and aesthetic estimate"; one call per missing part; every such listing unless `--limit` / `--id`. `--workers N`: N CLI calls at a time (photo downloads stay one at a time). `features.home` of the listings written is refreshed at the end. Exit 3 when stopped by a usage limit or login error. |
+| `uv run python -m appart enrich [--limit N] [--id ID ...] [--retry-failed] [--force] [--outdated] [--workers N]` | AI completion of the sheets with the Claude Code CLI (model `sonnet`). Never run by `collect`. Default: active listings with rent <= 2000 (rent with charges: stated, or ESTIMATED for a rent stated without charges only, see "Rent stated without charges only"), rooms >= 3, surface >= 60, not yet enriched, with something to read (`enrich.has_material`: a description of at least 80 characters, or a picture the server can open — an uploaded file for `leboncoin` / `seloger` / `pap`, a downloadable URL for the others; a listing known only from a result card or an alert e-mail waits for the capture of its ad page; not applied to `--id` nor `--outdated`), newest first, 20 per run. `--outdated`: only adds the `home` part (layout, outdoor, energy facts) to the valid sheets that lack the current `HOME_VERSION`, with a smaller call; the rest of the sheet is kept; every such listing unless `--limit` / `--id`. `--workers N`: N CLI calls at a time (photo downloads stay one at a time). `features.home` of the listings written is refreshed at the end. Exit 3 when stopped by a usage limit or login error. |
 | `uv run python -m appart dedup [--report] [--no-fetch] [--photos-all [--photos-retry]]` | Duplicate publications, full pass: fingerprints the photos of every listing that lacks them (downloads the missing pictures, first 6 per listing, one request at a time; `--no-fetch`: photo cache only), then recomputes every group. `--report` prints each group with its evidence (photos in common, description similarity, rents), most doubtful first, then the twin-lot pairs left apart, the confirmed pairs refused by the chaining guard and the near misses, then the review: the queue of pairs to review by class and rule, the owners' decisions, a `PROBLEM` line per decision that contradicts more recent ones or names a listing that is gone, the ties a decision cut, and how often each rule was confirmed or rejected ("Review of the doubtful pairs"). `collect` does the same incrementally at its end (new / changed listings only, at most `max_photo_fetch_listings_per_run` listings downloaded per run). Then the merged galleries ("Merged gallery"): every photo of the listings that share a flat is looked at once (`photo_gallery`); plain `dedup` only reads files already here, `--photos-all` downloads every missing one (collected sites only, once; `--photos-retry`: the failed ones again), `collect` at most `gallery_fetch_photos_per_run` (150) per run. |
 | `uv run python -m appart dup-cases [--pending] [--class uncertain\|near_miss\|probable ...] [--limit N] [--json]` | The duplicate pairs waiting for a review, for a reviewer who works without the dashboard (section "Review of the doubtful pairs", "Reviewer tooling"). Reads only. |
 | `uv run python -m appart dup-decide <id_a> <id_b> same\|different\|lots --by claude\|p1\|p2 [--note "…"] [--dry-run]` | Record a decision about two listings and group again at once (same code path as the dashboard). Exit 1 when refused (unknown listing; `claude` against a decision of an owner), 2 on an unknown decider. `--dry-run` writes nothing. |
@@ -279,9 +279,10 @@ input only with `--retry-failed`). `photos_read` counts the photo files the mode
 written. A sheet of prompt version 2 stays valid under version 3 (`COMPATIBLE_VERSIONS`): it is completed by
 `enrich --outdated`, which leaves `created_at`, `prompt_version`, `input_hash` and every other value untouched; a
 failed `--outdated` call changes nothing (the listing stays outdated). Both columns are added by `db.migrate`.
-`look_version` = `LOOK_VERSION` of the `floor_type` / `aesthetic` (estimate + basis) part, `look_at` = when it was written;
-null on the sheets of prompt versions 2 and 3, which stay valid under version 4 and are read through a bridge until
-`enrich --outdated` rewrites that part ("Floor and aesthetic estimate"). Added by `db.migrate` too.
+`look_version`, `look_at`: a former part of the sheet (floor covering and a note of looks, lot K removed it from the
+schema): no longer written nor read; the columns stay (migrations are additive only). Prompt version 5 (lot K) only
+REMOVED fields that judged one household's tastes; sheets of versions 2 to 4 stay valid as they are and keep those
+fields in `data`, which nothing in the repository reads any more (section "AI sheet").
 Photos are cached under `var/photos/<listing id>/`.
 
 ### `duel_reason_jobs`: analysis of the dashboard's duel reasons
@@ -961,7 +962,7 @@ Three views (sizes measured on the real database, 667 listings, 2026-11-12):
 - `features.neighbourhood`: `within_10min`, `vie_quartier`, `nearest_park {name, area_m2, walk_min range}`.
 - `features.town`: `vie_commune`, the three densities, `part_vert_ou_eau`, `equipements_presents`, presence flags.
 - `ai`: values and confidences without `evidence`, `red_flags` as a list of strings, no `photo_notes` / `questions_for_visit`.
-- `energy_cost_detail`, `surface_eff_detail`, `room_only_reason`: full view only; `ai.home` without its `evidence`.
+- `energy_cost_detail`, `room_only_reason`: full view only; `ai.home` without its `evidence`.
 - `export_slim()` adds `"view": "slim"` and `transit_weights` next to `generated_at`, `count`, `sources`.
 
 `export()`:
@@ -997,16 +998,12 @@ Three views (sizes measured on the real database, 667 listings, 2026-11-12):
 | `history` | Every `listing_history` row: `[{"at", "field", "old", "new", "note", "run_id"}]`. |
 | `ai` | AI sheet (object below) or null when the listing has no valid enrichment. |
 | `ai_status` | `ok` / `failed` / null (never attempted). |
-| `aesthetic` | Shortcut of `ai.aesthetic.score` (0..1) or null (no sheet, or an older sheet that had no interior photo to score). |
-| `parquet` | `yes` / `no` / `unknown`, or null when not enriched. Since 11/2026 it is the WOOD-LOOK floor notion (`wood_floor`): `yes` for a parquet, a laminate or a wood-look vinyl. |
-| `floor_type`, `wood_floor`, `floor_note` | Floor of the main living areas: `parquet` / `stratifie` / `vinyle_bois` / `carrelage` / `moquette` / `lino` / `beton` / `autre`, null when unknown; `wood_floor` true for the first three, false for the others, null when unknown; `floor_note`: the other rooms ("carrelage dans la cuisine"), full sheets of version 4 only. Section "Floor and aesthetic estimate". |
-| `aesthetic_estimate`, `aesthetic_basis` | ALWAYS present: `{score 0..1, basis, confidence, note}` (slim: `note` only for the basis `regle`). `basis`: `photos_interieur` (note of real interior photos), `photos_partielles` (only facade / plan / thumbnail / 3D renders), `texte` (no picture), `regle` (no model estimate: deterministic rule), `programme` (lot of a new-build programme: the note of the residence, section "Programme finish"). Section "Floor and aesthetic estimate". |
-| `programme` | null, or `{id, lots, listings, photo_lots, from, score, own {score, basis}, own_floor, deviates}` for a lot of a new-build programme: its `aesthetic_estimate`, `floor_type`, `wood_floor`, `floor_note`, `parquet` are then the residence's. Section "Programme finish". |
+| `programme` | null, or `{id, lots, listings}` for a lot of a new-build programme / residence (`lots`: its flats, a flat published several times counted once; `listings`: its publications). Identity only: section "Programmes". |
 | `renovated_or_recent` | Shortcut of `ai.renovated_or_recent.value`: `yes` / `no` / `unknown`, or null. |
 | `room_only`, `room_only_reason` | `ai.home.room_only`: true = the ad rents a single room / a share of a flat-share, false = the whole dwelling, null = unclear or not enriched. Reason: one French line (full view only). Before enrichment, `features.text.flat_sharing` is the fallback. |
 | `ad_kind`, `ad_kind_basis`, `ad_kind_reason` | Section "Ad kind": `offer` \| `unknown-suspect` (\| `wanted`, only with `include_wanted=True` or `get_listing`); basis `structured` \| `text` \| `ai` \| `human`; reason: the wording found or the model's line, null for a plain offer. |
 | `employer_scheme`, `employer_scheme_basis`, `employer_scheme_reason` | Section "Employer scheme": `reserved` \| `probable` \| null; basis `text` \| `ai` \| `human` (null when not flagged, `human` for a hand-set "none"); reason: the quoted sentence of the ad, the model's line or the note. The web adapter sends both fields in the slim list only when flagged. |
-| `energy_cost_month`, `energy_cost_detail`, `total_cost_month`, `total_cost_complete`, `surface_eff`, `surface_eff_detail`, `layout`, `outdoor` | Real monthly cost and effective surface: section "Real cost and effective surface". Always present. `energy_cost_detail` and `surface_eff_detail` are in the full view only. |
+| `energy_cost_month`, `energy_cost_detail`, `total_cost_month`, `total_cost_complete`, `layout`, `outdoor` | Real monthly cost, layout facts and outdoor space: section "Real cost, layout and outdoor space". Always present. `energy_cost_detail` is in the full view only. |
 | `raw` | Only with `with_raw=True` / `--with-raw`. |
 
 `features`:
@@ -1035,7 +1032,9 @@ text       rules on title + description, each {value, evidence, ...}:
                 colocation", "colocation de N chambres", "une chambre est disponible", "bail individuel",
                 rent per room, "loué en colocation", co-living); no = explicitly refused; "idéal pour /
                 possible / acceptée / adapté à ... colocation", "famille ou colocation" give null
-             rooms {rooms, bedrooms, office}
+             rooms {rooms, bedrooms}
+             (`textrules.recency(listing, ai)`, not stored: {year, period, new, renovated, dpe}, the age and state
+              of the building as the text and the sheet state them; used by "Programmes")
 merged     source field first, text as fallback, each {value, origin: source|text|null}:
              parking, cellar, rent_capped, bedrooms; plus furnished_contradiction, rooms_contradiction (bool)
 summer     inputs only: air_conditioning {value, origin}, cooling_kind, top_floor {value, origin},
@@ -1048,29 +1047,28 @@ price      {per_m2, basis: rent_cc|rent_hc|null, flagged, charges_known}
 
 ```
 each field below is {value, confidence 0..1, evidence}   evidence = quote of the text, "photo N: ...", or "field: name"
-bedrooms {value: int|null}            second_room_office {yes|no|unknown}
-living_room {value: sizeable|average|small|unknown, area_m2}
+bedrooms {value: int|null}
 kitchen_layout {open|semi_open|closed|unknown}      kitchen_equipped {yes|partly|no|unknown}
 parking {value: included|extra_cost|none|unknown, price_eur}      cellar {yes|no|unknown}
 cooling {air_conditioning|reversible_heat_pump|none|unknown}
 top_floor, under_roof, through {yes|no|unknown}     floor {value: int|null}     exposure {value: text}
 sun_protection {value: yes|no|unknown, kinds[]}
-floor_type {value: parquet|stratifie|vinyle_bois|carrelage|moquette|lino|beton|autre|inconnu, note, wood_look bool|null}   living areas decide
-parquet {yes|no|unknown}   DERIVED from floor_type (yes = wood-look floor); older sheets: the model's own answer (real parquet only)
-flooring {parquet|tiles|lino|carpet|mixed|unknown}   former field; derived too on version 4 (laminate = unknown there): read floor_type
 renovated_or_recent {yes|no|unknown}
 building_period {before_1950|1950_1975|1975_2000|2000_2015|after_2015|unknown}
 rent_cap_signals {value: yes|no|unknown, kinds[]}   furnished_or_coliving_contradiction {yes|no|unknown}
 and:
-summer_comfort {score 0..1|null (1 = stays cool), confidence, reasons[]}
-aesthetic {score 0..1 (never null from version 4 / LOOK_VERSION 1; null on older sheets without interior photo), confidence, justification,
-           basis: photos_interieur|photos_partielles|texte (absent on older sheets)}   without interior photos: score <= 0.85
-look_previous {parquet, aesthetic}   what an older sheet said before `enrich --outdated` rewrote its look part (full view only)
 red_flags [{flag, evidence}]     summary_fr (two French sentences)     questions_for_visit []
 photos_viewed, photo_notes []    (the model's own account; meta.photos_read is the measured count)
 home {...}                        layout, outdoor space and energy facts (below); absent from a sheet not yet completed
 meta {model, model_resolved, prompt_version, enriched_at, photos_given, photos_read, input_hash}
 ```
+
+Facts only (`PROMPT_VERSION` 5, lot K): the sheet no longer judges one household's tastes. Removed from the schema
+and the prompts: the note of looks with its basis, the floor covering (and the wood-look notion derived from it),
+a composite comfort score, whether a room could serve another use, the size class of the living room, and in `home`
+the checklist of furniture that fits and the fencing of the outdoor space. A household that wants such a judgement writes its own
+criterion. Sheets of versions 2 to 4 (`COMPATIBLE_VERSIONS`) stay valid and are not enriched again; their former
+fields stay in the database and in `ai` as stored, read by nothing in the repository.
 
 `ai.home` (flat object; null = not known, never a guess):
 
@@ -1081,9 +1079,9 @@ employer_scheme "reserved" | "probable" | "none", employer_scheme_reason   (opti
 wc_count, wc_separate (a WC outside the bathroom), bathroom_count (bathrooms + shower rooms)
 has_entrance, entrance_m2          cellar, cellar_m2
 loggia (loggia or veranda), loggia_m2, loggia_in_surface (counted in the stated living surface)
-bedroom_count, bedrooms_m2 [], main_bedroom_m2, main_bedroom_fits_double_and_wardrobe, bedroom_cupboard
-living_m2 (open kitchen included), kitchen_open, living_fits_4m_sofa, living_sofa_reason
-outdoor {kind: jardin|terrasse|balcon|loggia|aucun|null, m2, ground_floor, private, enclosed}    aucun = stated absent
+bedroom_count, bedrooms_m2 [], main_bedroom_m2
+living_m2 (open kitchen included), kitchen_open
+outdoor {kind: jardin|terrasse|balcon|loggia|aucun|null, m2, ground_floor, private}    aucun = stated absent
 floor
 heating_mode collectif|individuel|null, heating_energy electricite|gaz|reseau_chaleur|fioul|pompe_a_chaleur|bois|autre|null,
 hot_water_collective, heating_in_charges, hot_water_in_charges,
@@ -1094,70 +1092,34 @@ evidence []   short quotes / "photo N: ..."
 
 The prompt holds the listing only: its normalized fields, `source_facts` (below), its description and its photos.
 
-### Floor and aesthetic estimate
+### Programmes
 
-`appart/features/look.py` (pure functions), used by `enrich` and by the read layer. Owners' rules (11/2026):
-
-* a laminate ("sol stratifié", "parquet flottant") or a wood-look vinyl is worth exactly a parquet: one notion, the
-  wood-look floor (`wood_floor`; `ai.floor_type.wood_look`), true for `parquet` / `stratifie` / `vinyle_bois`, false for
-  the other known floors, null when unknown. The living room and the bedrooms decide; the rest goes to `note`.
-* a listing ALWAYS has an aesthetic estimate (`aesthetic_estimate`, `aesthetic_basis`). With real interior photos the
-  model scores them (`photos_interieur`). Without (`photos_partielles`: only facade, plan, thumbnail or 3D renders of a
-  programme; `texte`: no picture) it infers the score from the text, the year / "neuf" / "récent" / "rénové", the DPE
-  class, the kind of programme and landlord, the equipment: about 0.70-0.85 for a flat built from about 2012, new-build
-  or recently renovated (top of the range with DPE A-C), 0.60-0.70 for 2000-2011 or a good DPE with an unknown age,
-  0.30-0.50 for an old building without renovation (lowest with DPE E-G), 0.50 with a confidence <= 0.2 when nothing is
-  known; never 0, never above `ESTIMATE_CAP` = 0.85 (also enforced in code, `look.cap_estimate`; "photos_interieur" is
-  refused when no photo was read), confidence <= 0.5, justification starting with what it rests on.
-* no model estimate (not enriched, failed, or an older sheet without a score): `look.rule_estimate`, basis `regle`
-  (table in its docstring: year / new-build / renovated / DPE, +0.04 wood-look floor, -0.03 another known floor,
-  0.20..0.85, nothing known = 0.50 with confidence 0.15). The model's estimate replaces it as soon as a sheet has one.
-
-Versions: `PROMPT_VERSION` 4 writes the part with the whole sheet. Sheets of versions 2 and 3 stay valid
-(`COMPATIBLE_VERSIONS`, `look_version` null): the read layer bridges them (`look.floor_of`: parquet "yes" -> `parquet`;
-parquet "no" whose evidence names a laminate / wood imitation -> `stratifie`, wood-look true; else the former `flooring`
-word; a scored sheet counts as `photos_interieur`) until `enrich --outdated` rewrites the part with a text-only call
-given `previous_sheet` (photo notes, former floor fields and score): with interior photos the former score is kept,
-raised by at most 0.10 when a laminate had been counted as a weakness; without, the estimate above. The former values
-are kept once in `ai.look_previous`.
-
-### Programme finish
-
-`appart/features/programme.py`: the lots of one new-build programme / residence share ONE aesthetic note and ONE
-floor (owners, 11/2026: three lots of one residence had 0.75 / 0.80 / 0.68 only because each ad showed other photos).
-Deterministic post-step, no model call: `programme.refresh(conn)` rewrites the table
+`appart/features/programme.py`: which listings are lots of one new-build programme / residence. Identity only (lot
+K): nothing is pooled or shared between the lots; a household that wants one judgement per programme writes it in
+its own criterion. Deterministic post-step, no model call: `programme.refresh(conn)` rewrites the table
 `programmes (listing_id PK, programme_id "prg-<smallest listing id>", data JSON, updated_at)` from the listings that
 are not removed, their sheets (never written) and the duplicate groups. It runs at the end of every `enrich` run
 (`enrich._refresh_programmes`, never fails the run) and by `uv run python -m appart.features.programme [--dry]`.
 
-* Identity (conservative). Only NEW or RECENT listings (built from 2012, or new-build / recent residence in the text
-  or the sheet) and the other publications of their flats are linked: same duplicate group; same advertiser and
-  commune with the same reference stem (`45_1321_01_0004` / `45_1321_01_0012`: the last short numeric part is the
-  lot; plain numbers and long ids have no stem) not farther than 1 km; same advertiser, commune and street address
-  (with a number); same advertiser within 100 m, both located within 50 m, no different DPE class or year. A
-  duplicate group of kind `lots` is a programme whatever its age. At least two flats. Never: two flats of one
+* Identity (conservative). Only NEW or RECENT listings (`programme.is_new`: built from `[dedup]
+  programme_recent_year` on, 2012 by default, or new-build / recent residence in the text or the sheet, read by
+  `textrules.recency`) and the other publications of their flats are linked: same duplicate group; same advertiser
+  and commune with the same reference stem (`45_1321_01_0004` / `45_1321_01_0012`: the last short numeric part is
+  the lot; plain numbers and long ids have no stem) not farther than 1 km; same advertiser, commune and street
+  address (with a number); same advertiser within 100 m, both located within 50 m, no different DPE class or year.
+  A duplicate group of kind `lots` is a programme whatever its age. At least two flats. Never: two flats of one
   agency that merely share a commune.
-* Pool, per flat (a flat published several times counts once): the median of the flats' notes of real interior
-  photos; without any, of the text / partial estimates (capped 0.85); without any sheet, of the rule estimates.
-  A flat deviates only on its own interior photos scored at least 0.20 away with a confidence >= 0.6: it keeps its
-  own note and the note says why. Floor: the living room decides, read room by room in the sheets' evidence and
-  notes ("séjour en carrelage", "parquet dans la chambre"); a mix is recorded in the note; lots that disagree while
-  nothing names a room keep their own floor.
-* `data`: `{id, version, lots (flats), listings, photo_lots, from: photos_interieur|texte|regle, score,
-  aesthetic {score, basis: programme | photos_interieur (deviating lot), confidence, note, deviates},
-  own {score, basis} (the listing's own sheet or rule), floor {floor_type, wood_floor, note} | null, own_floor}`.
-* Read layer (`programme.apply`, after `look.attach`): `programme {id, lots, listings, photo_lots, from, score, own,
-  own_floor, deviates}` or null; `aesthetic_estimate` / `aesthetic_basis` become the programme's (basis `programme`,
-  note "Esthétique de la résidence (3 lots), d'après les photos de 2 autres lots de la résidence."); `floor_type`,
-  `wood_floor`, `floor_note`, `parquet` the programme's floor when it has one. `ai` and the `aesthetic` shortcut keep
-  the lot's own values. Surface, layout, floor level, outdoor space and exposure are never shared.
+* `data`: `{id, version 2, lots (flats: a flat published several times counts once), listings}`. A row of version 1
+  (before lot K) also held a pooled note: it is read as its identity.
+* Read layer (`programme.of`): `programme {id, lots, listings}` or null, on every listing.
 
-### Real cost and effective surface
+### Real cost, layout and outdoor space
 
 Computed by `appart/features/home.py` into `features.home` (by `collect`, `features --all`, `features --home` and at the
 end of `enrich`); the read layer moves it to the top level of the listing (`features` has no `home` key there).
-Every coefficient and price is in config.toml (`[energy]`, `[energy.index]`, `[energy.hot_water]`, `[energy.shares]`,
-`[surface_eff]`).
+Every coefficient and price is in config.toml (`[energy]`, `[energy.index]`, `[energy.hot_water]`, `[energy.shares]`).
+Layout and outdoor space are facts only (lot K): areas, presences and counts, no judgement of them; there is no
+corrected surface any more (features computed before lot K may still hold one: the read layer leaves it out).
 
 ```
 rent_cc, rent_hc, charges        existing columns: rent with charges, without, charges
@@ -1180,11 +1142,8 @@ energy_cost_detail {annual_low, annual_high, annual_used, method: annonce|dpe_va
                     charges_m2 (EUR/m²/month used by the inference) | null,
                     stated_month, dpe_month, discrepancy (stated vs DPE, both after the same removals; null unless
                       method annonce with a DPE estimate)}
-surface_eff                      m²; the stated surface when nothing is known
-surface_eff_detail [{label (French), m2_delta, assumed}]     assumed: the area of the line is a default
-layout  {main_bedroom_m2, main_bedroom_ok, bedroom_cupboard, office_room, living_m2, living_fits_sofa, living_reason,
-         wc_separate, wc_count, bedroom_count, kitchen_open, bathroom_count}
-outdoor {kind: jardin|terrasse|balcon|loggia|null, m2, ground_floor, private, enclosed, cat_safe}
+layout  {main_bedroom_m2, living_m2, kitchen_open, wc_separate, wc_count, bathroom_count, bedroom_count}
+outdoor {kind: jardin|terrasse|balcon|loggia|null, m2, ground_floor, private}
 ```
 
 #### Rent stated without charges only (`appart/rentest.py`)
@@ -1321,17 +1280,11 @@ individual, 542 stated. Heating mode unknown: counted as individual; energy unkn
 in `assumptions`. Heating facts: the source's `heating` field first, then `ai.home`, then rules on the description.
 Not counted: appliances and cooking (outside the DPE's 5 usages, the same for every dwelling).
 
-**Effective surface** = stated surface, with one line of `surface_eff_detail` per correction: each WC beyond the first
-- 1.5 m²; entrance x 0.5 (3 m² when its size is unknown); each bedroom beyond 2 (bedroom + office) x 0.5 (the smallest
-stated ones, 10 m² when unknown); cellar + 0.3 x its area (4 m² when unknown); loggia / veranda + 0.4 x its area when
-outside the stated surface (also when not said: `assumed`), - 0.6 x its area when included; a loggia of unknown size
-changes nothing. Inputs: `ai.home`, then `source_facts`; bedrooms and cellar also fall back on `ai.bedrooms`, the
-source columns and `features.merged`. A null input gives no line.
-
-`layout.office_room`: `ai.second_room_office`, else at least 2 bedrooms. `outdoor.kind` falls back on the source flags
-(garden, terrace, balcony) when the AI sheet does not say; `ground_floor` is deduced from the floor when not stated.
-`cat_safe`: true only for a garden or terrace that is ground-floor, private and enclosed; false for a balcony or
-loggia, when one of the three is false or when the ad says there is no outdoor space; null otherwise.
+**Layout and outdoor space** (facts only): `layout.living_m2` and `main_bedroom_m2` are the areas the listing or a
+plan states (`ai.home`); `kitchen_open` falls back on `ai.kitchen_layout`; WC and bathroom counts on `source_facts`;
+`bedroom_count` on `ai.bedrooms`, the source columns and `features.merged`. `outdoor.kind` falls back on the source
+flags (garden, terrace, balcony) when the AI sheet does not say; `ground_floor` is deduced from the floor when not
+stated. A null input stays null.
 
 Access to Paris by any line (added keys of `features`; the RER A / Transilien J fields above are unchanged):
 
@@ -2365,7 +2318,6 @@ kind_ai`, `kind_ai_per_run`. The owner wants the floor plan as the FIRST photo o
    "rooms": {
     "rooms": 4,
     "bedrooms": 3,
-    "office": null,
     "evidence": "HONORAIRES. COLOMBES ? GRAND T4 NEUF TERASSES+ PARKING ? DISP"
    }
   },
