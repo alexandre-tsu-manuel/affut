@@ -37,6 +37,8 @@ DEMO = REPO / "demo"
 L = "[réglages]"
 OUTSIDE = re.compile(r"^https?://(?!127\.0\.0\.1[:/])")
 MAP_HOSTS = re.compile(r"^https?://([^/]*\.)?(cdnjs\.cloudflare\.com|openfreemap\.org|tiles\.openfreemap\.org)(/|$)")
+# the page's web fonts (index.html), loaded by the real page only (in_app), never by the bare settings test page
+FONT_HOSTS = re.compile(r"^https://fonts\.(googleapis|gstatic)\.com/")
 TEST_PAGE = """<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Réglages (essai)</title>
 <link rel="stylesheet" href="static/brand/tokens.css"><link rel="stylesheet" href="static/css/app.css">
@@ -57,13 +59,24 @@ BAD_ATTR = """() => [...document.querySelectorAll('[title], [aria-label], [place
 ERR_AT = "p => { const b = document.querySelector(`[data-path=\"${p}\"] > .set-err`); return b && !b.hidden ? b.textContent : ''; }"
 
 
+# The close button of the sheet (« Fermer ») and the section menu, once the menu is stuck at the top of the sheet:
+# their boxes must not overlap (the button used to cover the last links of the menu). Scrolls to « État » first.
+NAV_CLEAR = """async () => { const nav = document.querySelector('.set-nav'), close = [...document.querySelectorAll('.sheet-close')].find(b => b.getClientRects().length);
+  if (!nav || !close) return 'menu or close button missing';
+  document.querySelector('#set-etat').scrollIntoView({ block: 'start' }); await new Promise(r => setTimeout(r, 400));
+  const a = nav.getBoundingClientRect(), b = close.getBoundingClientRect();
+  const hit = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  return hit ? `menu ${Math.round(a.left)}-${Math.round(a.right)} x ${Math.round(a.top)}-${Math.round(a.bottom)}, bouton ${Math.round(b.left)}-${Math.round(b.right)} x ${Math.round(b.top)}-${Math.round(b.bottom)}` : ''; }"""
+
+
 def config(tmp: Path, port: int) -> Path:
     (tmp / "var").mkdir(parents=True, exist_ok=True)
     shutil.copy(DEMO / "var" / "appart.db", tmp / "appart.db")
     text = (f'schema = 1\n[server]\npublic_url = "http://127.0.0.1:{port}/"\nhost = "127.0.0.1"\nport = {port}\n'
             f'[paths]\nvar_dir = "{(tmp / "var").as_posix()}"\ndata_dir = "{(DEMO / "data").as_posix()}"\n'
             f'db = "{(tmp / "appart.db").as_posix()}"\ndashboard_db = "{(tmp / "dashboard.db").as_posix()}"\n'
-            f'captures_dir = "{(tmp / "captures").as_posix()}"\n'
+            # the demo's pictures (read only here: nothing is captured by these checks)
+            f'captures_dir = "{(DEMO / "var" / "captures").as_posix()}"\n'
             '[routing]\nenabled = false\n[journeys]\nenabled = false\n[enrich]\nenabled = false\n')
     p = tmp / "affut.toml"
     p.write_text(text, encoding="utf-8")
@@ -285,8 +298,11 @@ def settings(browser, base, outside):
     src = page.locator("#set-sources").inner_text()
     check("sources.enabled" in src and "lecture seule" in src and page.locator("#set-sources input").count() == 0,
           f"{S} sources en lecture seule avec le nom de la clé d'affut.toml")
+    # « Actualiser » draws the card again: wait for the NEW list of jobs, not the one already there before the click
+    # (reading it then raced the redraw and found « Chargement des tâches… »)
+    page.evaluate("document.querySelectorAll('#set-etat [data-jobs]').forEach(e => e.setAttribute('data-old', ''))")
     page.click("#set-etat >> text=Actualiser")
-    page.wait_for_selector("#set-etat [data-jobs=open]", timeout=5000)
+    page.wait_for_selector("#set-etat [data-jobs=open]:not([data-old])", timeout=5000)
     etat = page.locator("#set-etat").inner_text()
     check("en attente" in etat and "Horaires des transports valables" in etat and "Analyse par le modèle" in etat,
           f"{S} état : tâches en attente, validité des horaires, analyse par le modèle" + ("" if "en attente" in etat and "Horaires des transports valables" in etat and "Analyse par le modèle" in etat else f" [{etat[:300]!r}]"))
@@ -330,6 +346,33 @@ def phone_dark(browser, base, outside):
     ctx.close()
 
 
+def in_app(browser, base, outside):
+    """The settings as the page opens them: « Réglages du foyer » of the account menu, in the account sheet, on a wide
+    screen (light) and a phone (dark). The section menu, stuck at the top of the sheet once scrolled, stays clear of the
+    sheet's « Fermer » button; the « État » card shows the region, the timetable validity and the jobs."""
+    for vp, scheme, phone in (({"width": 1400, "height": 900}, "light", False), ({"width": 390, "height": 844}, "dark", True)):
+        S = f"{L}[dans la page {vp['width']} px {scheme}]"
+        errors: list = []
+        kw = dict(is_mobile=True, has_touch=True, device_scale_factor=2, user_agent=bc.PHONE_UA) if phone else {}
+        ctx = context(browser, base, outside, viewport=vp, color_scheme=scheme, **kw)
+        page = ctx.new_page(); watch(page, errors)
+        page.goto(base); page.wait_for_selector("#account-btn", timeout=15000); page.wait_for_selector("#splash", state="hidden", timeout=15000)
+        page.locator("#account-btn").click(); page.wait_for_selector("#account-pop:not([hidden])")
+        page.locator("#acct-settings").click()
+        page.wait_for_selector("#account #set-etat .set-dl", timeout=10000)
+        clash = page.evaluate(NAV_CLEAR)
+        check(not clash, f"{S} menu des sections collé en haut : « Fermer » ne le recouvre pas ({clash})")
+        etat = page.locator("#set-etat").inner_text()
+        check("Horaires des transports valables" in etat and "Région" in etat and "Tâches de calcul" in etat,
+              f"{S} carte « État » : région, validité des horaires, tâches" + ("" if "Région" in etat else f" [{etat[:200]!r}]"))
+        check(overflow(page) <= 0, f"{S} aucun débordement horizontal")
+        no_junk(page, S)
+        shot(page, f"settings-in-app-{vp['width']}-{scheme}")
+        unexpected = [e for e in errors if "net::ERR_FAILED" not in e]
+        check(not unexpected, f"{S} aucune erreur de console ({unexpected[:3]})")
+        ctx.close()
+
+
 def main():
     if not (DEMO / "var" / "appart.db").is_file() or not (DEMO / "data" / "communes_all.json").is_file():
         sys.exit("demo data missing: cd app && uv run python ../scripts/make_demo_data.py --out ../demo")
@@ -346,12 +389,13 @@ def main():
                 wizard(browser, base, outside)
                 settings(browser, base, outside)
                 phone_dark(browser, base, outside)
+                in_app(browser, base, outside)
             finally:
                 browser.close()
     finally:
         srv.stop()
         shutil.rmtree(tmp, ignore_errors=True)
-    others = sorted({u for u in outside if not MAP_HOSTS.match(u)})
+    others = sorted({u for u in outside if not MAP_HOSTS.match(u) and not FONT_HOSTS.match(u)})
     check(not others, f"{L} aucune requête hors du serveur local en dehors de la carte demandée ({others[:3]})")
     check(not any(bc.BLOCKED.match(u) for u in outside), f"{L} aucune requête vers un site d'annonces")
     failed = [w for ok, w in bc.RESULTS if not ok]

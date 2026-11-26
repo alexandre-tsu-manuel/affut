@@ -117,6 +117,12 @@ class Server:
         self.port = free_port()
         # its own affut.toml (public_url on this port), its members and their sessions (browser_check_auth)
         self.env = bc_auth.prepare(env, self.port, members or bc_auth.TWO)
+        # the demo's pictures (make_demo_data.py writes them under var/captures/photos): each test server has its own
+        # var directory, so without this its photo route answers 404 for every picture of the demo listings (also on a
+        # copy of the demo database). The fixtures' pictures are static files: the setting changes nothing for them.
+        captures = REAL_DB.parent / "captures"
+        if captures.is_dir():
+            self.env.setdefault("AFFUT_CAPTURES_DIR", str(captures))
         self.proc = subprocess.Popen([sys.executable, "-m", "uvicorn", app, "--host", "127.0.0.1", "--port", str(self.port), "--log-level", "warning"],
                                      cwd=WEB, env={**os.environ, **self.env})
         probe = f"http://127.0.0.1:{self.port}/{'appart/' if 'prefixed' in app else ''}api/reference"

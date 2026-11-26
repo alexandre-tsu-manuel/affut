@@ -36,7 +36,7 @@ export const ZONE_TEXT = {
   radius: "Rayon autour d'un point",
 };
 export const SOURCE_TEXT = { bienici: "Bien'ici", inli: 'In’li', cdchabitat: 'CDC Habitat', jinka: 'Jinka', mail: 'Alertes par courriel', captures: "Captures de l'extension" };
-export const JOB_TEXT = { 'transit-profile': 'Profil des transports', 'dest-features': 'Temps de trajet des annonces', 'scope-build': 'Zone de recherche', 'region-build': 'Données de la région' };
+export const JOB_TEXT = { 'transit-profile': 'Profil des transports', 'dest-features': 'Temps de trajet des annonces', 'scope-build': 'Zone de recherche' };
 export const JOB_STATE = { pending: 'en attente', running: 'en cours', done: 'terminé', failed: 'échec' };
 export const AUTOPILOT_TEXT = "Je déclare disposer de l'autorisation de ce site pour une consultation automatisée et j'en assume la responsabilité";
 const STATUS_TEXT = {
@@ -795,16 +795,20 @@ registerSection({
     if (reg.error) items.push(['Données de la région', reg.error]);
     else {
       items.push(['Région', `${reg.label || reg.id || '—'}${reg.packs && reg.packs.length ? ' · packs ' + reg.packs.join(', ') : ''}`]);
-      items.push(['Horaires des transports valables', tt.validity && tt.validity.from ? `du ${fmtDate(tt.validity.from)} au ${fmtDate(tt.validity.to)}` : 'horaires absents']);
+      items.push(['Horaires des transports valables', tt.validity && tt.validity.from ? `du ${fmtDate(tt.validity.from)} au ${fmtDate(tt.validity.to)}${Number.isInteger(tt.days_left) && tt.days_left >= 0 ? ` (encore ${tt.days_left} jour${tt.days_left > 1 ? 's' : ''})` : ''}` : 'horaires absents']);
       items.push(['Tableau des horaires construit', tt.built_at ? fmtDate(tt.built_at) : 'pas encore']);
       for (const [f, at] of Object.entries(reg.files || {})) items.push([`Fichier ${f}`, at ? fmtDate(at) : 'absent']);
     }
     const en = st.services.enrich || {};
     items.push(['Analyse par le modèle', en.enabled ? `en marche${en.model ? ' (' + en.model + ')' : ''}` : 'arrêtée']);
     if (st.legacy_basic && st.legacy_basic.enabled) items.push(['Ancien accès par mot de passe', st.legacy_basic.last_used ? `dernier usage le ${fmtDate(st.legacy_basic.last_used)}` : 'jamais utilisé']);
+    // the server's advice on the timetable (expired, or about to): its own sentence, with the command to run; an older
+    // server without it: the page's own sentence once the calendar has ended
     const stale = tt.validity && tt.validity.to && new Date(tt.validity.to + 'T23:59:59Z') < new Date();
+    const advice = typeof tt.advice === 'string' && tt.advice.trim() ? tt.advice.trim()
+      : stale ? 'Les horaires des transports ont expiré : reconstruisez les données de la région sur le serveur.' : null;
     add(body, el('h3', { text: 'Fraîcheur des données' }), el('dl', { class: 'set-dl' }, items.map(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
-      stale ? el('p', { class: 'set-warn', text: 'Les horaires des transports ont expiré : reconstruisez les données de la région (python -m appart region build).' }) : null);
+      advice ? el('p', { class: 'set-warn', 'data-advice': 'timetable', text: advice }) : null);
   },
 });
 
