@@ -17,7 +17,9 @@ import { noticeEl, myName, otherName } from './duoview.js';
 import { mountLogo } from '../brand/logo.js';
 import { drawMenu, bindMenu, openAccount, openModule, maybeOpenSetup, ACCOUNT_HASH } from './accountview.js';
 import { can } from './household.js';
+import { applyStatic } from './i18n.js';
 
+applyStatic(document);                              // the texts of index.html, in the page's language (i18n.js)
 const $ = id => document.getElementById(id);
 const REFRESH_MS = 3 * 60 * 1000;
 const cards = new Map(), favCards = new Map();

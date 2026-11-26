@@ -3,7 +3,8 @@
     GET    api/me                                 the actor (session or token)
     GET    api/household                          what the page needs to show and score (ETag: revision)
     GET    api/household/members                  the members; e-mails only to an owner or to the member themself
-    PATCH  api/household/members/{id}             own name and colour; role and disabled: owner (never no active owner)
+    PATCH  api/household/members/{id}             own name, colour and language; role and disabled: owner (never no
+                                                  active owner)
     GET    api/household/invitations              owner
     POST   api/household/invitations              owner: 201 {invitation, url} (the secret is shown once)
     DELETE api/household/invitations/{id}         owner
@@ -18,13 +19,13 @@ import json
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from appart import deploy as deploy_mod
 from appart import household as household_mod
 
-from . import adapter, auth, userdb
+from . import adapter, auth, lang as lang_mod, userdb
 from .auth import Actor
 
 router = APIRouter()
@@ -37,6 +38,7 @@ class MemberPatch(BaseModel):
     color: int | None = Field(default=None, ge=0, lt=COLORS)
     role: str | None = Field(default=None, pattern=r"^(owner|member|viewer)$")
     disabled: bool | None = None
+    language: str | None = Field(default=None, pattern=r"^(fr|en|auto)$")    # auto: the browser's again
 
 
 class InvitationIn(BaseModel):
@@ -86,7 +88,8 @@ def get_me(request: Request, actor: Actor = Depends(auth.current_actor)):
     role = m["role"]
     write = auth.ROLE_RANK[role] >= auth.ROLE_RANK["member"]
     out = {"member": {"id": m["id"], "name": m["display_name"], "role": role, "color": m["color"],
-                      "scoring": role != "viewer"},
+                      "scoring": role != "viewer", "language": lang_mod.norm(m["language"])},
+           "lang": lang_mod.for_request(request),
            "via": actor.via, "provider": provider if actor.via == "session" else None,
            "email": (ident["email"] if ident is not None else m["email"]) if actor.via == "session" else None,
            "capabilities": {"write": write and actor.via == "session", "score": write and actor.via == "session",
@@ -214,9 +217,11 @@ def get_members(actor: Actor = Depends(auth.current_actor)):
 
 
 @router.patch("/api/household/members/{member_id}")
-def patch_member(member_id: str, body: MemberPatch, actor: Actor = Depends(auth.current_actor)):
+def patch_member(member_id: str, body: MemberPatch, response: Response, actor: Actor = Depends(auth.current_actor)):
     if actor.via != "session":
         raise auth.forbidden("session")
+    if body.language is not None and member_id != actor.member_id:
+        raise auth.forbidden("self")                             # a member's language is their own choice
     if body.role is not None or body.disabled is not None:
         if not _is_owner(actor):
             raise auth.forbidden("owner")
@@ -244,10 +249,12 @@ def patch_member(member_id: str, body: MemberPatch, actor: Actor = Depends(auth.
                 if others == 0:
                     conn.execute("ROLLBACK")
                     return JSONResponse({"detail": "last_owner"}, status_code=409)
-            conn.execute("UPDATE members SET display_name = ?, color = ?, role = ?, disabled_at = ?, updated_at = ? "
-                         "WHERE id = ?", ((body.name.strip() if body.name is not None else m["display_name"]),
-                                          (body.color if body.color is not None else m["color"]), role, disabled, now,
-                                          member_id))
+            language = m["language"] if body.language is None else (None if body.language == "auto" else body.language)
+            conn.execute("UPDATE members SET display_name = ?, color = ?, role = ?, disabled_at = ?, language = ?, "
+                         "updated_at = ? WHERE id = ?",
+                         ((body.name.strip() if body.name is not None else m["display_name"]),
+                          (body.color if body.color is not None else m["color"]), role, disabled, language, now,
+                          member_id))
             if disabled and not m["disabled_at"]:
                 conn.execute("DELETE FROM sessions WHERE member_id = ?", (member_id,))
                 conn.execute("UPDATE api_tokens SET revoked_at = ? WHERE member_id = ? AND revoked_at IS NULL",
@@ -265,7 +272,17 @@ def patch_member(member_id: str, body: MemberPatch, actor: Actor = Depends(auth.
         r = auth.member_row(conn, member_id)
     finally:
         conn.close()
-    return _member_public(r, True, [])
+    if body.language is not None:
+        # the login pages (no session) keep the choice too: the cookie of their own language switch
+        d = auth._d()
+        if body.language == "auto":
+            response.delete_cookie(lang_mod.COOKIE, path=d.prefix)
+        else:
+            response.set_cookie(lang_mod.COOKIE, body.language, max_age=400 * 86400, path=d.prefix, secure=auth._https(),
+                                samesite="lax")
+    out = _member_public(r, True, [])
+    out["language"] = lang_mod.norm(r["language"])
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ invitations

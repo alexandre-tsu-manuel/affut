@@ -37,7 +37,7 @@ def house(app):
 
 def test_me(house):
     j = house["p2"].get("/api/me").json()
-    assert j["member"] == {"id": "p2", "name": "Membre 2", "role": "member", "color": 1, "scoring": True}
+    assert j["member"] == {"id": "p2", "name": "Membre 2", "role": "member", "color": 1, "scoring": True, "language": None}
     assert j["via"] == "session" and j["token"] is None
     assert j["capabilities"] == {"write": True, "score": True, "settings": False, "invite": False}
     v = house["v1"].get("/api/me").json()
@@ -150,3 +150,43 @@ def test_household_tokens_for_the_owner(house):
     [t] = house["p1"].get("/api/household/tokens").json()["tokens"]
     assert t["member_id"] == "p2" and house["p2"].get("/api/household/tokens").status_code == 403
     assert house["p1"].delete(f"/api/household/tokens/{t['id']}", headers=O).json() == {"revoked": t["id"]}
+
+
+# ---- language (dash/lang.py): the member's choice, else the cookie of the login pages, else Accept-Language, else
+# [server] default_language
+def test_language_choice_is_stored_per_member_and_served_in_the_page(house):
+    p2, p1 = house["p2"], house["p1"]
+    assert p2.get("/api/me", headers={"Accept-Language": "en-GB,en;q=0.9"}).json()["lang"] == "en"
+    assert p2.get("/api/me", headers={"Accept-Language": "de-DE,fr;q=0.5"}).json()["lang"] == "fr"
+    assert p2.get("/api/me", headers={"Accept-Language": "de-DE"}).json()["lang"] == "fr"           # the default
+    r = p2.patch("/api/household/members/p2", json={"language": "en"}, headers=O)
+    assert r.status_code == 200 and r.json()["language"] == "en"
+    assert "affut_lang=en" in r.headers.get("set-cookie", "")
+    p2.cookies.delete("affut_lang")
+    j = p2.get("/api/me", headers={"Accept-Language": "fr-FR"}).json()
+    assert j["member"]["language"] == "en" and j["lang"] == "en"                                   # the choice wins
+    page = p2.get("/", headers={"Accept-Language": "fr-FR"}).text
+    assert '<html lang="en">' in page
+    # another member keeps their own language; nobody sets someone else's
+    assert '<html lang="fr">' in p1.get("/", headers={"Accept-Language": "fr-FR"}).text
+    assert p1.patch("/api/household/members/p2", json={"language": "fr"}, headers=O).status_code == 403
+    assert p2.patch("/api/household/members/p2", json={"language": "de"}, headers=O).status_code == 422
+    r = p2.patch("/api/household/members/p2", json={"language": "auto"}, headers=O)
+    assert r.json()["language"] is None
+    assert '<html lang="fr">' in p2.get("/", headers={"Accept-Language": "fr-FR"}).text
+
+
+def test_login_pages_follow_the_cookie_then_the_browser(app):
+    c = bare(app)
+    assert '<html lang="en">' in c.get("/auth/login", headers={"Accept-Language": "en-US,en;q=0.8"}).text
+    assert '<html lang="fr">' in c.get("/auth/login", headers={"Accept-Language": "fr"}).text
+    c.cookies.set("affut_lang", "en")
+    assert '<html lang="en">' in c.get("/auth/login", headers={"Accept-Language": "fr"}).text
+
+
+def test_accept_language_parsing():
+    from dash import lang
+    assert lang.from_accept("de;q=0.9, en;q=0.8, fr;q=0.85") == "fr"
+    assert lang.from_accept("en-GB") == "en" and lang.from_accept("pt-BR, es") is None
+    assert lang.from_accept("fr;q=0, en") == "en" and lang.from_accept("") is None
+    assert lang.norm("EN_us") == "en" and lang.norm(None) is None

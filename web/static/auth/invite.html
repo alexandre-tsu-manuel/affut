@@ -5,25 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<title>Invitation · Affût</title>
+<title data-i18n="auth.invite.title">Affût</title>
 <link rel="icon" href="__ROOT__static/brand/icons/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="__ROOT__static/auth/auth.css">
 </head>
 <body data-root="__ROOT__">
 <main>
+<nav class="langs" id="langs" data-i18n-attr="aria-label=lang.choose"></nav>
 <a class="logo" href="__ROOT__"><img class="light" src="__ROOT__static/brand/logo/lockup.svg" alt="Affût"><img class="dark" src="__ROOT__static/brand/logo/lockup-on-dark.svg" alt="Affût"></a>
-<h1 id="title">Invitation</h1>
-<p id="status">Vérification de l'invitation…</p>
+<h1 id="title" data-i18n="auth.invite.title"></h1>
+<p id="status" data-i18n="auth.invite.checking"></p>
 <form id="claim-form" hidden>
-<p>Qui êtes-vous ?</p>
+<p data-i18n="auth.invite.who"></p>
 <div class="claim" id="claim"></div>
 <p></p>
-<button class="btn primary" type="submit">Continuer</button>
+<button class="btn primary" type="submit" data-i18n="auth.invite.continue"></button>
 </form>
 <ul class="providers" id="providers" hidden></ul>
-<p class="note" id="restricted" hidden>Cette invitation est réservée à une adresse e-mail précise : connectez-vous avec le compte qui porte cette adresse (vérifiée).</p>
+<p class="note" id="restricted" data-i18n="auth.invite.restricted" hidden></p>
 </main>
-<script src="__ROOT__static/auth/common.js"></script>
-<script src="__ROOT__static/auth/invite.js"></script>
+<script type="module" src="__ROOT__static/auth/invite.js"></script>
 </body>
 </html>

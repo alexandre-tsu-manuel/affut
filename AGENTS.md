@@ -44,8 +44,12 @@ configuration of the tests come from `scripts/make_demo_data.py`).
   derived) in `scripts/config_reference.py`, then regenerate the reference:
   `cd app && uv run python ../scripts/config_reference.py --write` (a test checks `docs/CONFIGURATION.md`).
 - **Language.** Markdown files, code comments and docstrings, log lines, CLI output and commit messages are written
-  in English. French is kept only for the text of the page and of the extension (their users are French-speaking),
-  and for the text the server returns for display in the page (error messages, labels, reasons, evidence).
+  in English. The page, the login pages and the extension speak French and English: every visible text goes through
+  the catalogues (`web/static/i18n/{fr,en}/<area>.js` with `t('<area>.<key>')` from `web/static/js/i18n.js`;
+  `extension/_locales/{fr,en}/messages.json`), never a literal in the code (`web/tests/i18n_lint.test.js` fails on
+  one). Keys are stable identifiers, not the French text; both languages have the same keys and placeholders
+  (`web/tests/i18n.test.js`). The server returns codes the page translates, or both languages when it must write the
+  text itself; what a household writes (custom criteria, notes) and what listings say are never translated.
 - **Model calls** go through `appart.llm` only (backends `cli`, `api`, and an OpenAI-compatible `openai`), are
   optional (`[enrich] enabled = false` must leave every command working), capped, and announced before they are
   spent: a command that may call a model has a `--dry-run` or prints its cost first.

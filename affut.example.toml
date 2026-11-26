@@ -24,6 +24,7 @@ host = "127.0.0.1"
 port = 8767
 trusted_proxies = ["127.0.0.1"]             # X-Forwarded-* read only from these addresses
 # internal_url = "http://127.0.0.1:8767"    # how the commands of app/ reach the server (default from port)
+# default_language = "fr"                   # page language when the browser asks for neither fr nor en
 
 [paths]
 var_dir = "./var"                           # databases, captures, photos, logs, secret.key, service.token

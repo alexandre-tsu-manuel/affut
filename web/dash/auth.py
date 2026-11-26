@@ -40,6 +40,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from starlette.datastructures import Headers
 
 from . import adapter, oidc, userdb  # adapter first: it puts the backend (appart) on sys.path
+from . import lang as lang_mod
 from appart import deploy as deploy_mod  # noqa: E402
 
 log = logging.getLogger("affut.auth")
@@ -1005,22 +1006,24 @@ ERROR_REASONS = {
 }
 
 
-def page(name: str, root: str, status: int = 200, reason: str | None = None) -> HTMLResponse:
-    """A page of static/auth/ with its relative root (constant strings only, never request data)."""
+def page(name: str, root: str, status: int = 200, reason: str | None = None, request: Request | None = None) -> HTMLResponse:
+    """A page of static/auth/ with its relative root (constant strings only, never request data) and the language of
+    the request in <html lang> (dash/lang.py; the page's script translates itself from it)."""
     html = (STATIC_AUTH / name).read_text(encoding="utf-8").replace("__ROOT__", root)
     if reason is not None:
         html = html.replace("__REASON__", reason if reason in ERROR_REASONS else "bad_request")
+    html = lang_mod.html(html, lang_mod.for_request(request) if request is not None else lang_mod.installation_default())
     return HTMLResponse(html, status_code=status, headers={"Cache-Control": "no-store"})
 
 
-def error_page(reason: str, root: str = "../../") -> HTMLResponse:
+def error_page(reason: str, root: str = "../../", request: Request | None = None) -> HTMLResponse:
     reason = reason if reason in ERROR_REASONS else "bad_request"
-    return page("error.html", root, ERROR_REASONS[reason], reason)
+    return page("error.html", root, ERROR_REASONS[reason], reason, request)
 
 
-def setup_page(root: str = "") -> HTMLResponse:
+def setup_page(root: str = "", request: Request | None = None) -> HTMLResponse:
     """What the server shows instead of the application when no SSO provider is configured."""
-    return page("setup.html", root, 503)
+    return page("setup.html", root, 503, request=request)
 
 
 def html_with_hashes(html: str, status: int = 200, headers: dict | None = None) -> HTMLResponse:
@@ -1042,10 +1045,10 @@ def healthz():
 
 
 @router.get("/auth/login")
-def login_page():
+def login_page(request: Request):
     if not configured():
-        return setup_page("../")
-    return page("login.html", "../")
+        return setup_page("../", request)
+    return page("login.html", "../", request=request)
 
 
 @router.get("/auth/providers")
@@ -1056,7 +1059,7 @@ def get_providers():
 @router.get("/auth/login/{provider}")
 def login_start(provider: str, request: Request, next: str | None = None):  # noqa: A002
     if provider not in providers():
-        return error_page("unknown_provider")
+        return error_page("unknown_provider", request=request)
     p = _d().provider(provider)
     state, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     verifier, challenge = oidc.pkce_pair()
@@ -1064,7 +1067,7 @@ def login_start(provider: str, request: Request, next: str | None = None):  # no
         url = oidc.authorize_url(p, state, nonce, challenge)
     except oidc.OIDCError as e:
         log.warning("login %s: %s", provider, e)
-        return error_page(e.reason if e.reason in ERROR_REASONS else "provider_error")
+        return error_page(e.reason if e.reason in ERROR_REASONS else "provider_error", request=request)
     previous = parse_transient(request.cookies.get(TRANSIENT_COOKIE)) or {}
     data = {"p": provider, "s": state, "n": nonce, "v": verifier, "x": safe_next(next),
             "i": previous.get("i"), "m": previous.get("m"), "t": int(time.time()) + TRANSIENT_SECONDS}
@@ -1077,7 +1080,7 @@ async def _callback(provider: str, request: Request, params: dict) -> Response:
     transient = parse_transient(request.cookies.get(TRANSIENT_COOKIE))
 
     def refuse(reason: str) -> Response:
-        r = error_page(reason)
+        r = error_page(reason, request=request)
         clear_transient(r)
         return r
     if provider not in providers():
@@ -1118,7 +1121,7 @@ async def callback_get(provider: str, request: Request):
 async def callback_post(provider: str, request: Request):
     body = await request.body()
     if len(body) > 65536:
-        return error_page("bad_request")
+        return error_page("bad_request", request=request)
     form = parse_qs(body.decode("utf-8", "replace"), max_num_fields=20)
     return await _callback(provider, request, {k: (form.get(k) or [None])[0] for k in ("code", "state", "error")})
 
@@ -1146,13 +1149,13 @@ def logout(request: Request, all: int = 0):  # noqa: A002
 
 
 @router.get("/auth/invite")
-def invite_page():
-    return page("invite.html", "../") if configured() else setup_page("../")
+def invite_page(request: Request):
+    return page("invite.html", "../", request=request) if configured() else setup_page("../", request)
 
 
 @router.get("/auth/bootstrap")
-def bootstrap_page():
-    return page("invite.html", "../") if configured() else setup_page("../")
+def bootstrap_page(request: Request):
+    return page("invite.html", "../", request=request) if configured() else setup_page("../", request)
 
 
 @router.post("/auth/invite/accept")

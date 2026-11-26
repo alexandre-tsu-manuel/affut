@@ -16,11 +16,11 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 import mimetypes
 
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictInt
 
-from . import adapter, auth, market, userdb
+from . import adapter, auth, lang, market, userdb
 from .auth import Actor
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -149,12 +149,18 @@ class NameIn(BaseModel):
     name: str = Field(min_length=1, max_length=40)
 
 
-UNKNOWN_CODE_PAGE = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Affût</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#F6F6FB;color:#1A1A36;padding:24px}
-main{max-width:34rem;text-align:center}h1{font-size:1.6rem;margin:0 0 .5rem}a{display:inline-block;margin-top:1rem;padding:.7rem 1.2rem;border-radius:999px;background:#4B3FD6;color:#fff;text-decoration:none;font-weight:600}
-@media (prefers-color-scheme: dark){body{background:#0F0F28;color:#EEEEFB}a{background:#A39BFF;color:#0F0F28}}</style></head>
-<body><main><h1>Ce lien ne mène à aucune annonce</h1><p>Le code est peut-être incomplet ou mal recopié. Les liens courts d'Affût ressemblent à <code>a/k3f9zq</code>.</p>
-<a href="../">Voir toutes les annonces</a></main></body></html>"""
+UNKNOWN_CODE_PAGE = """<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Affût</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#F6F6FB;color:#1A1A36;padding:24px}}
+main{{max-width:34rem;text-align:center}}h1{{font-size:1.6rem;margin:0 0 .5rem}}a{{display:inline-block;margin-top:1rem;padding:.7rem 1.2rem;border-radius:999px;background:#4B3FD6;color:#fff;text-decoration:none;font-weight:600}}
+@media (prefers-color-scheme: dark){{body{{background:#0F0F28;color:#EEEEFB}}a{{background:#A39BFF;color:#0F0F28}}}}</style></head>
+<body><main><h1>{title}</h1><p>{text} <code>a/k3f9zq</code>.</p>
+<a href="../">{back}</a></main></body></html>"""
+UNKNOWN_CODE_TEXTS = {
+    "fr": {"title": "Ce lien ne mène à aucune annonce", "back": "Voir toutes les annonces",
+           "text": "Le code est peut-être incomplet ou mal recopié. Les liens courts d'Affût ressemblent à"},
+    "en": {"title": "This link leads to no listing", "back": "See all the listings",
+           "text": "The code may be incomplete or mistyped. Affût's short links look like"},
+}
 
 
 def basic_user(request: Request) -> str | None:
@@ -220,12 +226,14 @@ def create_app() -> FastAPI:
             return cache["data"]
 
     @app.get("/")
-    def index():
-        """The page itself (its data needs a session: on a 401 the page goes to auth/login). Without any SSO provider
-        configured, a page that says what to configure instead (never the application without authentication)."""
+    def index(request: Request):
+        """The page itself (its data needs a session: on a 401 the page goes to auth/login), in the language of the
+        request (dash/lang.py, written in <html lang>). Without any SSO provider configured, a page that says what to
+        configure instead (never the application without authentication)."""
         if not auth.configured() and not auth.demo():
-            return auth.setup_page("")
-        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+            return auth.setup_page("", request)
+        html = lang.html((STATIC / "index.html").read_text(encoding="utf-8"), lang.for_request(request))
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache", "Vary": "Cookie, Accept-Language"})
 
     @app.get("/marque")
     def brand_redirect():
@@ -532,11 +540,12 @@ def create_app() -> FastAPI:
         return {"deleted": duel_id}
 
     @app.get("/a/{code}")
-    def short_link(code: str):
+    def short_link(code: str, request: Request):
         """Short link of a listing: redirects (relatively, so the /appart/ prefix is kept) to the page opened on it.
         Without a session the policy sends to the login first (next=a/<code>), whether the code exists or not."""
         if not code.isalnum() or len(code) > 16 or not userdb.resolve_code(adapter.dash_db_path(), code.lower()):
-            return auth.html_with_hashes(UNKNOWN_CODE_PAGE, status=404)
+            lg = lang.for_request(request)
+            return auth.html_with_hashes(UNKNOWN_CODE_PAGE.format(lang=lg, **UNKNOWN_CODE_TEXTS[lg]), status=404)
         return RedirectResponse(f"../#a:{code.lower()}", status_code=302)
 
     from . import notes; app.include_router(notes.router)          # free-text answers of the Questions page: api/answer-notes* (dash/notes.py)

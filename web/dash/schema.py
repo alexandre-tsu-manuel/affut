@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS members (
     email        TEXT,
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL,
-    disabled_at  TEXT
+    disabled_at  TEXT,
+    language     TEXT
 );
 
 CREATE TABLE IF NOT EXISTS identities (
@@ -187,6 +188,12 @@ def ensure(conn: sqlite3.Connection) -> None:
     from appart import assistant              # the assistant's conversation (§14): its DDL lives with its queue
     conn.executescript(DDL)
     assistant.ensure_schema(conn)
+    # added later: the language a member chose for the page (NULL: the browser's, dash/lang.py)
+    if "language" not in _columns(conn, "members"):
+        try:
+            conn.execute("ALTER TABLE members ADD COLUMN language TEXT")
+        except sqlite3.OperationalError:              # added meanwhile by another process
+            pass
 
 
 def _tables(conn) -> set[str]:

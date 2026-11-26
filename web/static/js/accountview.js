@@ -8,6 +8,7 @@ import { h } from './util.js';
 import { S, api, send, scorers, peers, setLens, setPeer, initial, renameMember, reloadHousehold, memberClass } from './store.js';
 import { me, can, memberName } from './household.js';
 import { toast, openSheet, closeSheet } from './ui.js';
+import { langRow } from './langswitch.js';
 
 export const ROLE_LABEL = { owner: 'Propriétaire', member: 'Membre', viewer: 'Lecture seule' };
 const ROLE_HINT = {
@@ -49,7 +50,7 @@ export function drawMenu(hooks) {
   pop.replaceChildren(
     h('div', { class: 'acct-who' }, badge(id), h('div', {}, h('strong', { text: id ? memberName(id) : 'Compte' }),
       h('span', { class: 'dim', id: 'acct-role', text: m ? ROLE_LABEL[m.role] || m.role : '' }))),
-    lens, peer,
+    lens, peer, langRow(),
     !can('score') ? h('p', { class: 'dim acct-note', id: 'acct-readonly', text: 'Accès en lecture seule : statuts, favoris, notes et formules ne se modifient pas d\'ici.' }) : null,
     item('acct-account', 'Mon compte', hooks.account),
     can('settings') && setupPending() && hooks.setup ? item('acct-setup', 'Premiers réglages (à terminer)', hooks.setup) : null,

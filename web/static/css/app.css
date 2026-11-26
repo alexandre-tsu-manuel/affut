@@ -610,6 +610,7 @@ details.tableview summary { color: var(--link); font-size: var(--t-s); font-weig
 .seg { display: inline-flex; background: var(--surface-2); border-radius: var(--r-pill); padding: 3px; gap: 2px; max-width: 100%; overflow-x: auto; }
 .seg button { border: 0; background: none; min-height: calc(var(--tap) - 2px); padding: 0 var(--s4); border-radius: var(--r-pill); font: var(--fw-semibold) var(--t-s)/1 var(--font-body); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
 .seg button[aria-selected=true] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
+.seg button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
 .fav-bar { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); flex-wrap: wrap; margin-bottom: var(--s4); }
 .fcard.both { box-shadow: 0 0 0 2.5px var(--accent), var(--shadow-2); }
 

@@ -5,21 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<title>Connexion · Affût</title>
+<title data-i18n="auth.login.title">Affût</title>
 <link rel="icon" href="__ROOT__static/brand/icons/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="__ROOT__static/auth/auth.css">
 </head>
 <body data-root="__ROOT__">
 <main>
+<nav class="langs" id="langs" data-i18n-attr="aria-label=lang.choose"></nav>
 <a class="logo" href="__ROOT__"><img class="light" src="__ROOT__static/brand/logo/lockup.svg" alt="Affût"><img class="dark" src="__ROOT__static/brand/logo/lockup-on-dark.svg" alt="Affût"></a>
-<h1>Se connecter</h1>
-<p id="intro">Choisissez le compte avec lequel vous avez été invité.</p>
+<h1 data-i18n="auth.login.heading"></h1>
+<p id="intro" data-i18n="auth.login.intro"></p>
 <ul class="providers" id="providers"></ul>
 <p class="note error" id="problem" hidden></p>
-<p class="note" id="bootstrap" hidden>Aucun propriétaire n'est encore inscrit : ouvrez le lien d'amorçage écrit dans le journal du serveur
-(ou affiché par <code>python -m dash.auth bootstrap-token</code>).</p>
+<p class="note" id="bootstrap" hidden><span data-i18n="auth.login.bootstrap"></span> <code>python -m dash.auth bootstrap-token</code><span data-i18n="auth.login.bootstrapEnd"></span></p>
 </main>
-<script src="__ROOT__static/auth/common.js"></script>
-<script src="__ROOT__static/auth/login.js"></script>
+<script type="module" src="__ROOT__static/auth/login.js"></script>
 </body>
 </html>

@@ -65,7 +65,7 @@ MIN_SECRET_KEY_BYTES = 32
 DEFAULTS: dict = {
     "schema": 1,
     "server": {"public_url": "http://localhost:8767/", "host": "127.0.0.1", "port": 8767,
-               "trusted_proxies": ["127.0.0.1"]},                      # internal_url: http://<host>:<port>
+               "trusted_proxies": ["127.0.0.1"], "default_language": "fr"},   # internal_url: http://<host>:<port>
     "paths": {"var_dir": "./var", "data_dir": "./data", "routing_dir": "./routing/data"},
     "auth": {"session_days": 30, "session_idle_days": 14, "bootstrap_ttl_hours": 24, "invitation_ttl_hours": 72,
              "providers": {}, "legacy_basic": {"enabled": False, "logins": {}}},

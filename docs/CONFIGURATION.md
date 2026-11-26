@@ -49,6 +49,7 @@ The table below is generated from the schema and the defaults of the code
 | `server.port` | integer | `8767` | ≥ 1, ≤ 65535 | Listening port. |
 | `server.trusted_proxies` | list | `["127.0.0.1"]` |  | Addresses of the reverse proxies whose `X-Forwarded-*` headers are trusted. |
 | `server.internal_url` | URL | `"http://127.0.0.1:<port>"` | http(s) | URL through which the commands of `app/` call the server. |
+| `server.default_language` | text | `"fr"` | `"fr"` \| `"en"` | Language of the page (`fr` or `en`) for a visitor whose browser asks for neither and who has not chosen one; a member's own choice (account menu) and the browser's `Accept-Language` come first. |
 | **`[paths]`** | table |  |  | Paths. Relative ones: from the folder of `affut.toml`. |
 | `paths.var_dir` | path | `"./var"` |  | Databases, logs, cache, captures, photos, mail, backups, `secret.key`, `service.token`. |
 | `paths.data_dir` | path | `"./data"` |  | Reference data built for the region. |
