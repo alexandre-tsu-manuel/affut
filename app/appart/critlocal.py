@@ -273,6 +273,13 @@ def _coherence_errors(d: dict, has_module: bool) -> list[dict]:
         out.append(_err("unit", "unit goes with answer = \"number\""))
     if d.get("mode") == "like" and ans != "tri":
         out.append(_err("mode", "mode = \"like\" goes with answer = \"tri\""))
+    tk = d.get("takes_over") or {}               # read by migrate-formulas (migformulas.py) only
+    if "line" in tk and d.get("mode", "weight") != "weight":
+        out.append(_err("takes_over.line", "a criterion taking over a line of the formula has mode = \"weight\""))
+    if "like" in tk and d.get("mode") != "like":
+        out.append(_err("takes_over.like", "a criterion taking over a like has mode = \"like\""))
+    if "cut" in tk and d.get("cut") is not True:
+        out.append(_err("takes_over.cut", "a criterion taking over a cut has cut = true"))
     if len(json.dumps(d.get("params") or {}, ensure_ascii=False).encode()) > PARAMS_MAX:
         out.append(_err("params", f"[params] is {PARAMS_MAX} bytes at most"))
     if not has_module:
@@ -332,8 +339,8 @@ def read_folder(folder: Path, root: Path) -> dict:
     errs += [_err(where + e["path"], e["message"]) for e in _schema_errors(d)]
     if errs:
         return out
-    if "takes_over" in d:      # accepted so that an existing file stays valid; nothing ever read it
-        out["warnings"].append(_err(where + "takes_over", "deprecated and ignored: remove it"))
+    if "answers" in (d.get("takes_over") or {}):      # accepted so that an existing file stays valid; never read
+        out["warnings"].append(_err(where + "takes_over.answers", "deprecated and ignored: remove it"))
     errs += [_err(where + e["path"], e["message"]) for e in _ask_errors(d)]
     module = (d.get("value") or {}).get("module")
     errs += [_err(where + e["path"], e["message"]) for e in _coherence_errors(d, bool(module))]

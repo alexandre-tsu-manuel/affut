@@ -4,6 +4,9 @@
 # Assumes: code in /opt/affut (owned by root, readable), user "affut", affut.toml in /etc/affut/ with ABSOLUTE
 # [paths] under /var/lib/affut, secrets in /etc/affut/affut.env (mode 0640, group affut), uv venvs created with
 # `uv sync` in /opt/affut/app and /opt/affut/web. The server listens on 127.0.0.1 only: put nginx or Caddy in front.
+# Parameters of an installation: User/Group, WorkingDirectory and the venv path of ExecStart, AFFUT_CONFIG,
+# EnvironmentFile, --port (= [server] port), ReadWritePaths (every directory of [paths] written), ProtectHome
+# (data under /home, `cli` model backend). Change them with a drop-in, not here: override.conf.example.
 [Unit]
 Description=Affût - web server
 After=network-online.target

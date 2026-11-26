@@ -322,3 +322,46 @@ def test_region_says_when_the_timetable_is_ending(tmp_path, monkeypatch, days, w
         assert todo == [] and any(f"timetable valid until {end:%Y-%m-%d}" in r["text"] for r in rows)
     else:
         assert len(todo) == 1 and words in todo[0] and "region build --step gtfs" in todo[0], todo
+
+
+def test_region_files_named_in_advanced_paths_are_the_ones_checked(tmp_path, monkeypatch):
+    for k, v in SECRETS.items():
+        monkeypatch.setenv(k, v)
+    cfg = complete_install(tmp_path)
+    (tmp_path / "data" / "communes_scope.json").unlink()
+    elsewhere = tmp_path / "zone"
+    elsewhere.mkdir()
+    (elsewhere / "my_communes.json").write_text("{}", encoding="utf-8")
+    cfg.write_text(cfg.read_text(encoding="utf-8") + '\n[advanced.paths]\ncommunes = "zone/my_communes.json"\n',
+                   encoding="utf-8")
+    rows = _step(setupcli.status(str(cfg)), "region")["rows"]
+    assert not any(r["status"] == "missing" for r in rows), rows
+    (elsewhere / "my_communes.json").unlink()
+    missing = [r["text"] for r in _step(setupcli.status(str(cfg)), "region")["rows"] if r["status"] == "missing"]
+    assert len(missing) == 1 and "my_communes.json" in missing[0], missing
+
+
+def test_start_names_the_frozen_legacy_data_and_the_former_formulas(tmp_path, monkeypatch):
+    import sqlite3
+    for k, v in SECRETS.items():
+        monkeypatch.setenv(k, v)
+    cfg = complete_install(tmp_path)
+    c = connect(tmp_path / "var" / "appart.db")
+    from appart.store import upsert_listing
+    from conftest import record
+    run_id = c.execute("SELECT id FROM runs LIMIT 1").fetchone()[0]
+    lid = upsert_listing(c, run_id, NOW, "bienici", "a", record())[0]
+    c.execute("INSERT INTO legacy_fields VALUES (?, '{\"surface_eff\": 50.0}', ?)", (lid, NOW))
+    c.commit()
+    c.close()
+    d = sqlite3.connect(tmp_path / "var" / "dashboard.db")
+    d.execute("CREATE TABLE IF NOT EXISTS formulas (profile TEXT PRIMARY KEY, settings TEXT NOT NULL, base TEXT, "
+              "state TEXT NOT NULL, updated_at TEXT NOT NULL)")             # web/dash/userdb.py
+    d.execute("INSERT INTO formulas(profile, settings, state, updated_at) VALUES ('p1', ?, 'settled', ?)",
+              (json.dumps({"version": 5, "weights": {"cost": 50, "layout": 10}}), NOW))
+    d.commit()
+    d.close()
+    rows = [r["text"] for r in _step(setupcli.status(str(cfg)), "start")["rows"]]
+    assert any(t.startswith("1 listing(s) keep values of the former version") and "frozen legacy data" in t
+               for t in rows), rows
+    assert any("former member formulas bound to retired lines" in t and "migrate-formulas" in t for t in rows), rows

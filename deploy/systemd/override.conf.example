@@ -1,0 +1,50 @@
+# Example drop-in for the units affut-web.service and affut@.service, when the installation does not follow their
+# defaults (system user "affut", code in /opt/affut, configuration in /etc/affut, data in /var/lib/affut):
+#   - a migrated installation whose databases stay where they were, possibly under /home (docs/MIGRATING.md);
+#   - the `cli` model backend ([enrich] backend = "cli"), which runs the `claude` tool of a real user, logged in to
+#     that user's subscription.
+# Never edit the units themselves: a drop-in survives the next copy of deploy/systemd/. Install this file, adapted:
+#   sudo systemctl edit affut-web.service     # paste the [Service] section; keep the ExecStart of the web server
+#   sudo systemctl edit affut@.service        # the same, with the ExecStart of the commands (below)
+# (or write it to /etc/systemd/system/affut-web.service.d/override.conf and .../affut@.service.d/override.conf, then
+# `sudo systemctl daemon-reload`). Check the merged result with `systemctl cat affut-web.service`, then restart.
+# A list setting (ExecStart, ReadWritePaths, StateDirectory) is first emptied by an empty assignment, then set again;
+# a plain setting (User, WorkingDirectory) is simply replaced.
+
+[Service]
+# Who runs the service: the owner of the data (and, for the `cli` backend, the user logged in to the subscription).
+# systemd sets HOME from this user's entry in /etc/passwd.
+User=alice
+Group=alice
+
+# Where the code is (a checkout of the repository, with `uv sync` done in app/ and web/) and where affut.toml is.
+Environment=AFFUT_CONFIG=/srv/affut/affut.toml
+EnvironmentFile=
+EnvironmentFile=/srv/affut/affut.env
+# affut-web.service:
+WorkingDirectory=/srv/affut/web
+ExecStart=
+ExecStart=/srv/affut/web/.venv/bin/python -m uvicorn dash.app:app --host 127.0.0.1 --port 8767 --no-proxy-headers
+# affut@.service (instead of the two settings above; %i is the command):
+# WorkingDirectory=/srv/affut/app
+# ExecStart=
+# ExecStart=/srv/affut/app/.venv/bin/python -m appart %i
+# --port: the [server] port of affut.toml (a migrated file takes it from the former [dashboard] url).
+
+# Data under /home: ProtectHome=yes makes /home invisible to the service. read-only keeps it readable, and the
+# ReadWritePaths below make only the listed directories writable ("no" opens all of /home: avoid it).
+ProtectHome=read-only
+# Every directory the service writes: var_dir (databases, captures, logs, backups, secret.key, service.token),
+# data_dir and routing_dir (region build), and the folders of [paths] that live elsewhere. ProtectSystem=strict
+# keeps everything else read-only. The criteria folder needs no write access.
+ReadWritePaths=
+ReadWritePaths=/home/alice/affut/var /home/alice/affut/data /home/alice/affut/routing
+# StateDirectory=affut creates /var/lib/affut and gives it to the User above: empty it when the data are elsewhere.
+StateDirectory=
+
+# `cli` model backend only: the `claude` tool reads the subscription's login in the user's HOME and writes its
+# state there. Make those paths writable ("-": no failure when the file does not exist yet). The PATH of a service
+# does not include ~/.local/bin: give the absolute path of the tool in [enrich] claude_bin.
+ReadWritePaths=-/home/alice/.claude -/home/alice/.claude.json
+# HOME already comes from User= (systemd sets it); set it only when the tool's login lives in another home:
+# Environment=HOME=/home/alice

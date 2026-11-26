@@ -364,3 +364,49 @@ def test_migrated_file_gives_the_same_raw(tmp_path):
                 diffs.append((section, k, v, b.get(k, "<absent>")))
     walk(before.raw, after.raw, "")
     assert diffs == []
+
+
+def test_internal_url_follows_server_host_and_port():
+    assert deploy.from_doc({"server": {"port": 8800}}, env={}).internal_url == "http://127.0.0.1:8800"
+    assert deploy.from_doc({"server": {"host": "10.0.0.5", "port": 9000}}, env={}).internal_url == "http://10.0.0.5:9000"
+    assert deploy.from_doc({"server": {"host": "0.0.0.0"}}, env={}).internal_url == "http://127.0.0.1:8767"
+    assert deploy.from_doc({"server": {"host": "::", "port": 81}}, env={}).internal_url == "http://[::1]:81"
+    assert deploy.from_doc({"server": {"port": 81, "internal_url": "http://web:81/"}}, env={}).internal_url \
+        == "http://web:81"
+
+
+def test_migrated_server_takes_host_and_port_of_the_former_dashboard(tmp_path):
+    src = former_installation(tmp_path)
+    src.write_text(src.read_text(encoding="utf-8").replace("127.0.0.1:8767", "127.0.0.1:8790"), encoding="utf-8")
+    doc, notes = config.migrate_legacy(src)
+    assert doc["server"] == {"host": "127.0.0.1", "port": 8790}         # no hard-coded internal_url
+    assert deploy.from_doc(doc, tmp_path, env={}).internal_url == "http://127.0.0.1:8790"
+    assert any("[server] host / port taken from" in n for n in notes)
+    assert any("migrate-formulas" in n for n in notes)
+    notes = []
+    assert deploy.legacy_server("https://example.org/affut/", notes) == {"internal_url": "https://example.org/affut/"}
+
+
+def test_migrate_config_resolves_paths_from_the_file_never_the_current_directory(tmp_path, monkeypatch):
+    src = former_installation(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    doc, _ = config.migrate_legacy(Path("..") / "app" / "config.toml")
+    assert doc["paths"]["db"] == str((tmp_path / "var" / "appart.db").resolve())
+    assert all(not str(v).startswith(str(elsewhere)) for v in doc["paths"].values())
+    copy = tmp_path / "rehearsal" / "copy" / "config.toml"           # a copy elsewhere: --base names the former app/
+    copy.parent.mkdir(parents=True)
+    copy.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+    assert config.migrate_legacy(copy)[0]["paths"]["db"] == str((tmp_path / "rehearsal" / "var" / "appart.db").resolve())
+    out = tmp_path / "affut.toml"
+    assert main(["migrate-config", "--from", str(copy), "--base", str(tmp_path / "app"), "--out", str(out)]) == 0
+    assert tomllib.loads(out.read_text(encoding="utf-8"))["paths"]["db"] == str((tmp_path / "var" / "appart.db").resolve())
+
+
+def test_retired_section_is_explained(tmp_path):
+    src = former_installation(tmp_path)
+    src.write_text(src.read_text(encoding="utf-8") + "\n[surface_eff]\nextra_wc_m2 = 1.5\n", encoding="utf-8")
+    _, notes = config.migrate_legacy(src)
+    n = next(n for n in notes if "[surface_eff]" in n)
+    assert "frozen legacy data" in n and "examples/criteria/surface_ponderee" in n
