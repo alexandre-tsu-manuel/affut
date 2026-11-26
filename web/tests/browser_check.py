@@ -2495,7 +2495,7 @@ def journeys(browser, base):
         page = ctx.new_page(); errors = []; watch(page, errors)
         hit = lambda loc: (loc.tap() if phone else loc.click())
         page.goto(base); wait_cards(page)
-        page.evaluate("(() => { const s = window.__appart.S.settings.paris; s.period = 'offpeak'; s.hubs = { 'Châtelet-les-Halles': 1, 'La Défense': 0, 'Charles de Gaulle-Étoile': 0, 'Auber/Saint-Lazare': 0, 'Gare du Nord': 0 }; })()")
+        page.evaluate("(() => { window.__appart.S.settings.paris.period = 'offpeak'; })()")   # the hubs stay the region's (none in the demo)
         lines = page.evaluate("[...document.querySelectorAll('#cards .door-line')].slice(0, 30).map(e => e.textContent)")
         good = [t for t in lines if re.match(r"^Châtelet en (≈ )?\d+ min porte à porte : \d+ min à pied", t)]
         check(len(lines) >= 5 and len(good) == len(lines) and not any("<" in t or ">" in t for t in lines),
