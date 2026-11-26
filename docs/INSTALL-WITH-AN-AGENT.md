@@ -31,7 +31,7 @@ Affût: installation status (/etc/affut/affut.toml)
 ```
 
 Details of the commands: [INSTALL.md](INSTALL.md); every key: [CONFIGURATION.md](CONFIGURATION.md); SSO providers:
-[SSO.md](SSO.md); the household's settings and criteria: [PERSONNALISER.md](PERSONNALISER.md).
+[SSO.md](SSO.md); the household's settings and criteria: [CUSTOMIZE.md](CUSTOMIZE.md).
 
 ## Security rules (for the whole procedure)
 
@@ -149,13 +149,13 @@ row. After the start: `appart mail`, then `appart status`.
 
 ## Step 4. Rent or buy, zone, budget, destinations
 
-Before the first start, write the `[household]` seed of `affut.toml` (format: [PERSONNALISER.md](PERSONNALISER.md));
+Before the first start, write the `[household]` seed of `affut.toml` (format: [CUSTOMIZE.md](CUSTOMIZE.md));
 after it, the seed is ignored and you use the commands `appart household show`, `appart household set <path> <JSON
 value>`, `appart household destination add …`, or guide the owner in the Réglages page.
 
 1. **Rent or buy?** One kind per installation (not "both"). Seed `[household.search] kind = "rent"` or `"buy"`;
    after: `appart household set search.kind '"buy"'`. In buy mode, say at once what does not work yet (the
-   "rent only" list of [PERSONNALISER.md](PERSONNALISER.md#location-ou-achat)): a single source, Bien'ici, whose
+   "rent only" list of [CUSTOMIZE.md](CUSTOMIZE.md#renting-or-buying)): a single source, Bien'ici, whose
    reading of sales is not validated; no e-mail alerts, no Jinka, no pages captured by the extension.
 2. **Budget**:
    - rent: maximum rent, minimum surface and rooms (`[household.budget] rent_max`, `surface_min`, `rooms_min`; after:
@@ -227,7 +227,7 @@ Ask the question in plain words and let the user list what matters ("no ground f
 4. **A specific development**, when a sentence needs several questions, a number or a category, a curve, or a
    combination: `appart criteria new <slug> --from examples/criteria/<closest example>`, then write in
    `<criteria_dir>/<slug>/` the `criterion.toml`, the `evaluate.py` and three cases in `cases.toml`
-   ([PERSONNALISER.md](PERSONNALISER.md) and `docs/ARCHITECTURE-K.md` §12.2 describe the format); run
+   ([CUSTOMIZE.md](CUSTOMIZE.md) and `docs/ARCHITECTURE-K.md` §12.2 describe the format); run
    `appart criteria check <slug>` (validates, calls nothing) and `appart criteria bench <slug>` (20 listings, nothing
    written, no call without `--calls N`: rule 10); show the user the files and the results (rule 11), correct, and only
    then write `state = "active"` in `criterion.toml`. `appart criteria sync` (also run by the scheduled tasks) makes it

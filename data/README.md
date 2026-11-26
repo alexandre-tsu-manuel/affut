@@ -1,6 +1,6 @@
 # data/ : transport data (sources, licences, refresh)
 
-Other files of this directory have their own notes: `poi_sources.md` (shops, parks, context), `securite_sources.md`.
+Other files of this directory have their own notes: `poi_sources.md` (shops, parks, context), `safety_sources.md`.
 The rent caps live in the pack "fr" (`packs/fr/rent_caps.json`). This file covers public transport.
 
 Nothing here is computed from a listing or from the workplace by an online service: the files below are public bulk

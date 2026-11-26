@@ -18,7 +18,7 @@ ratios is the INSEE region of those departments.
 Inputs: <data-dir>/raw/securite, raw/bpe, raw/filosofi, raw/qpv, raw/communes (contours), the OSM extract under
 --osm-dir (default <routing_dir>/osm), and <data-dir>/communes_scope.json (read-only).
 Nothing here reads the workplace or any listing. No online API is queried for points of interest.
-Documentation: ../securite_sources.md and ../poi_sources.md.
+Documentation: ../safety_sources.md and ../poi_sources.md.
 """
 import warnings; warnings.simplefilter('ignore', DeprecationWarning)
 import sys, os, json, math, pickle, glob, re, datetime, tempfile, unicodedata, zipfile, urllib.request
@@ -470,7 +470,7 @@ def cmd_securite():
                                             "hétérogènes, donnée pour la traçabilité seulement)",
             "zone_competence": "ZPN police nationale, ZGN gendarmerie (fichier complémentaire SSMSI)",
             "population / logements": "insee_pop / insee_log de la base pour la dernière année (millésimes indiqués)"},
-        "limites": "voir securite_sources.md",
+        "limites": "voir safety_sources.md",
     }
     out = {"meta": meta,
            "reference": {"ile_de_france": ref_idf, "departements": ref_dep, "perimetre": ref_scope},

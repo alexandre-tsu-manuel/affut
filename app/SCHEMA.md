@@ -1460,7 +1460,7 @@ Real example (listing 320, Bezons, position blurred by 300 m):
 ```
 
 Safety, shops, neighbourhood and town (added keys of `features`; inputs only, the dashboard builds the sub-scores).
-Sources and limits: `data/securite_sources.md` and `poi_sources.md`.
+Sources and limits: `data/safety_sources.md` and `poi_sources.md`.
 
 ```
 safety        commune-level, from securite_communes.json (police / gendarmerie records, average 2023-2025):
@@ -1495,7 +1495,7 @@ town          commune indicators of villes_cadre_de_vie.json (densities per 1000
   la zone", 2 "plutôt calme pour la zone", 3 "dans la moyenne de la zone", 4 "plutôt exposée pour la zone",
   5 "parmi les plus exposées de la zone". An unreliable commune still gets the band of its index, with `reliable: false`.
   The index describes recorded offences in the whole commune: nothing below the commune, and no measure of
-  street violence against women exists at this scale (see securite_sources.md, section 2 and 3).
+  street violence against women exists at this scale (see safety_sources.md, section 2 and 3).
 - Supermarkets: OpenStreetMap first; BPE hyper/supermarkets with no OSM food shop within 200 m are added as a
   second source (`source: "bpe"`, `confidence: "low"`: company names, a few are not shops). `shops.supermarket`
   is the nearest of both and carries `to_verify: true` when it is known from BPE only (show "à vérifier");

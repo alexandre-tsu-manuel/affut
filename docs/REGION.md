@@ -111,4 +111,4 @@ Vous téléchargez ces données vous-même et vous êtes tenu par leurs licences
 En pratique : gardez les fichiers construits sur votre serveur, ne les commitez pas (le `.gitignore` les exclut) et ne
 les publiez pas sans respecter ces conditions. Les fonds de carte affichés dans la page viennent d'OpenFreeMap, avec
 l'attribution OpenStreetMap requise. Détails : [`NOTICE`](../NOTICE), `data/README.md`, `data/poi_sources.md`,
-`data/securite_sources.md`.
+`data/safety_sources.md`.

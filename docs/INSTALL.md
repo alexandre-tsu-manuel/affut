@@ -95,7 +95,7 @@ mailbox. When buying, the `mail` source is not used (renting only).
 
 Optional: the section `[household]` (seed of the household: rent or buy, zone, budget, destinations), copied into the
 database on the first start. Without it, the owner enters these settings in the Réglages page. See
-[PERSONNALISER.md](PERSONNALISER.md).
+[CUSTOMIZE.md](CUSTOMIZE.md).
 
 ### 2.4 The model (optional)
 
@@ -108,14 +108,14 @@ reads facts (`field`, `keyword`, `poi`) work. With `enabled = true`, choose one 
 | `api` | The Anthropic API. | `model` (full id, required); `ANTHROPIC_API_KEY` in the environment. |
 | `openai` | Any OpenAI-compatible chat-completions endpoint (a hosted service or a local server). | `base_url`, `model`; the key in the variable named by `api_key_env` (default `OPENAI_API_KEY`). |
 
-The cost of model calls is yours; the calls are capped per run and per day ([PERSONNALISER.md](PERSONNALISER.md),
+The cost of model calls is yours; the calls are capped per run and per day ([CUSTOMIZE.md](CUSTOMIZE.md),
 "Cost, cache and budget").
 
 ### 2.5 Your criteria
 
 Ask yourself which criteria matter to you. Most are a setting of each member in the page (weights, cuts, likes); a
 sentence becomes a criterion created in the page; anything else is a criterion written on the server, as a folder
-`<criteria_dir>/<slug>/criterion.toml` ([PERSONNALISER.md](PERSONNALISER.md)). `criteria_dir` is
+`<criteria_dir>/<slug>/criterion.toml` ([CUSTOMIZE.md](CUSTOMIZE.md)). `criteria_dir` is
 `[paths] criteria_dir` (variable `AFFUT_CRITERIA_DIR`), by default `criteria/` next to `affut.toml`. It is ignored by
 git and never committed; it must not be under `var_dir`. Check it with:
 
@@ -300,7 +300,7 @@ sudo -u affut env AFFUT_CONFIG=/etc/affut/affut.toml sh -c 'cd /opt/affut/web &&
 | `collect` | 3 h | Collection from the sources of `[sources] enabled`, history, removals, features, duplicates. |
 | `enrich` | 1 h | Completion of the listing sheets by a model; does nothing while `[enrich] enabled = false`. |
 | `duel-reasons`, `answer-notes` | 6 h | The model reads the free texts typed in the page; same. When buying: clean stop, « location seulement ». |
-| `criteria` | 1 h | Household criteria ([PERSONNALISER.md](PERSONNALISER.md)): reads `criteria_dir`, runs the analyzers without a model, then the model calls within the budget of `[advanced.criteria]` (`per_run_cap`, `photo_per_run_cap`, `calls_per_day`); the model part does nothing while `[enrich] enabled = false`. |
+| `criteria` | 1 h | Household criteria ([CUSTOMIZE.md](CUSTOMIZE.md)): reads `criteria_dir`, runs the analyzers without a model, then the model calls within the budget of `[advanced.criteria]` (`per_run_cap`, `photo_per_run_cap`, `calls_per_day`); the model part does nothing while `[enrich] enabled = false`. |
 
 Docker: the `scheduler` service (variable `AFFUT_SCHEDULE`). systemd: the timers `affut-*.timer`. A tighter collection
 pace multiplies requests to the sites: stay sober ([SOURCES.md](SOURCES.md)).

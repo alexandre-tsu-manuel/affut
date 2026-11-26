@@ -45,7 +45,7 @@ counters) are in [ARCHITECTURE.md](ARCHITECTURE.md) §9; the essentials:
 
 ## Criteria written on the server (local criterion modules)
 
-A household criterion written on the server (`<criteria_dir>/<slug>/`, see [PERSONNALISER.md](PERSONNALISER.md)) may
+A household criterion written on the server (`<criteria_dir>/<slug>/`, see [CUSTOMIZE.md](CUSTOMIZE.md)) may
 hold a Python module, `evaluate.py`. **A local module is the installer's own code**, run by their server with the
 rights of the user of the scheduled tasks. It is **not a sandbox**: Python confines nothing. The trust level is that
 of `affut.toml`, which already names a program to run (`[enrich] claude_bin`). Whoever can write to `criteria_dir`

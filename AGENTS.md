@@ -74,4 +74,4 @@ turn a fact into a score, and the framework with which an installer declares the
   first; `python -m appart setup status` tells at any time where the installation stands.
 - Manual installation: [docs/INSTALL.md](docs/INSTALL.md).
 - Adapting the search to a household (zone, destinations, budget, rent or buy, criteria):
-  [docs/PERSONNALISER.md](docs/PERSONNALISER.md).
+  [docs/CUSTOMIZE.md](docs/CUSTOMIZE.md).
