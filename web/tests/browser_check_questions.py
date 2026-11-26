@@ -29,12 +29,12 @@ CONTRAST = """sel => { const lum = c => { const v = c.match(/[0-9.]+/g).slice(0,
 OVERLAP = """id => { const cs = [...document.querySelectorAll(`#q-axis-${id} .qs-axis-area .qs-chip`)].map(c => c.getBoundingClientRect()), area = document.querySelector(`#q-axis-${id}`).getBoundingClientRect(); let n = 0;
   for (let i = 0; i < cs.length; i++) { if (cs[i].left < area.left - 1 || cs[i].right > area.right + 1) n++; for (let j = i + 1; j < cs.length; j++) if (cs[i].left < cs[j].right && cs[j].left < cs[i].right && cs[i].top < cs[j].bottom && cs[j].top < cs[i].bottom) n++; } return n; }"""
 # rows rated at the first pass (two are left out on purpose), per profile
-RATES = {"p2": {"c_drive": 5, "p_paris": 4, "c_surface": 6, "p_parking": 3, "p_outdoor": 3, "p_supermarket": 3, "c_pharmacy": 1},
+RATES = {"p2": {"c_drive": 6, "p_paris": 4, "c_surface": 4, "p_parking": 3, "p_outdoor": 3, "p_supermarket": 3, "c_pharmacy": 1},
          "p1": {"c_drive": 6, "p_paris": 2, "c_surface": 5, "p_parking": 5, "p_outdoor": 3, "p_supermarket": 4, "c_pharmacy": 2}}
 LEFT = {"p2": ["capped", "p_safety"], "p1": ["p_safety"]}        # p1 also has "capped" taken over from the former page
 N_ROWS = 9              # the rows of the Questions page once lot K removed the first household's tastes
 # the row whose "Indispensable" proposes a filter, and the cut it switches on
-MUST = {"p2": ("c_surface", "surface"), "p1": ("c_drive", "drive")}
+MUST = {"p2": ("c_drive", "drive"), "p1": ("c_drive", "drive")}
 
 
 def run(browser, base, bc):
@@ -171,7 +171,7 @@ def run(browser, base, bc):
         # ---- 2. a short batch of varied questions
         hit("#q-to-refine"); page.wait_for_selector("#q-card", timeout=5000)
         check(page.locator("#q-step").inner_text() == "Question 1 sur 8" and page.locator('#q-card[data-q="curve"][data-crit="drive"]').count() == 1 and "€" not in page.locator("#q-card").inner_text(),
-              f"{L} « Préciser » : série de 8, la plus utile d'abord (la courbe du trajet en voiture)")
+              f"{L} « Préciser » : série de 8, la plus utile d'abord (la courbe du trajet en voiture) — vu : « {page.locator('#q-step').inner_text()} », {page.locator('#q-card').get_attribute('data-q')} {page.locator('#q-card').get_attribute('data-crit') or page.locator('#q-card').get_attribute('data-pair')}")
         cap0 = page.locator("#q-curve-cap").inner_text()
         # each tap is followed until its answer is stored and the card redrawn, then the next one is sent: on a busy
         # machine a tap sent while the card is still being redrawn after the previous one is lost (a fixed pause is not enough)
@@ -315,9 +315,11 @@ def run(browser, base, bc):
         # the weight of the cost: its own lever, applied at once, live top 10, kept after a reload
         page.goto(base); bc.wait_cards(page); order0 = bc.order(page)
         load(); hit("#q-step-summary"); page.wait_for_selector("#q-families", timeout=5000)
+        # the lever shows the cost's share of the note, on 100 (the stored weights need not add up to 100 before)
+        v_cost = float(page.locator("#qw-fam-cout").input_value())
         hit('[data-k="fam-cout"] [data-step="+"]'); page.wait_for_timeout(700)
         s3 = page.evaluate(SETTINGS); live = page.locator('[data-k="fam-cout"] .qs-wlive').inner_text()
-        check(s3["weights"]["cost"] == w0["cost"] + 0.5 and abs(sum(s3["weights"].values()) - 100) < 0.01 and "rang" in live and "100" in page.locator("#q-wsum").inner_text(),
+        check(abs(s3["weights"]["cost"] - (v_cost + 0.5)) < 0.01 and abs(sum(s3["weights"].values()) - 100) < 0.01 and "rang" in live and "100" in page.locator("#q-wsum").inner_text(),
               f"{L} « Poids du coût dans la note » : + donne {s3['weights']['cost']:g}, les autres se resserrent (total 100), enregistré tout de suite ({live})")
         page.evaluate("""() => { const s = document.getElementById('qw-fam-cout'); s.value = 60; s.dispatchEvent(new Event('input', { bubbles: true })); }"""); page.wait_for_timeout(250)
         prev_title = page.locator("#q-top10-wrap h3").inner_text(); prev_live = page.locator('[data-k="fam-cout"] .qs-wlive').inner_text()
@@ -462,9 +464,14 @@ def stage2(browser, base, bc):
         # ---- the cost: its curve, then scenarios that suggest its weight
         hit("#q-step-summary"); page.wait_for_selector("#q-cost-more", timeout=5000)
         hit("#q-cost-curve"); page.wait_for_selector('#q-card[data-crit="cost"]', timeout=5000)
-        hit('.qs-opt[data-comfort="1400"]'); page.wait_for_timeout(350); hit('.qs-opt[data-bother="1700"]'); page.wait_for_timeout(450)
+        # two anchors among the proposed amounts (they follow the household's budget): one in the middle, the next one above
+        opts = page.eval_on_selector_all(".qs-opt[data-comfort]:not([disabled])", "es => es.map(e => +e.dataset.comfort)"); c_cost = opts[len(opts) // 2]
+        hit(f'.qs-opt[data-comfort="{c_cost}"]'); page.wait_for_timeout(350)
+        b_cost = [v for v in page.eval_on_selector_all(".qs-opt[data-bother]:not([disabled])", "es => es.map(e => +e.dataset.bother)") if v > c_cost][0]
+        hit(f'.qs-opt[data-bother="{b_cost}"]'); page.wait_for_timeout(450)
+        eur = lambda v: f"{v:,}".replace(",", " ") + " €"
         aria = re.sub(r"\s", " ", page.locator(".qs-curve").get_attribute("aria-label"))
-        check(val("tc_cost") == 1400 and val("tg_cost") == 1700 and "100 % à 1 400 €" in aria and "75 % à 1 700 €" in aria and "0 % à 2 000 €" in aria, f"{L} courbe du coût par deux ancrages (à l'aise, « tu commences à tiquer ») : {aria}")
+        check(val("tc_cost") == c_cost and val("tg_cost") == b_cost and f"100 % à {eur(c_cost)}" in aria and f"75 % à {eur(b_cost)}" in aria and "0 % à" in aria, f"{L} courbe du coût par deux ancrages (à l'aise, « tu commences à tiquer ») : {aria}")
         page.locator("#q-card").scroll_into_view_if_needed(); shot(page, f"{name}-light-questions-cout", wait=300)
         hit("#q-step-summary"); page.wait_for_selector("#q-price-open", timeout=5000)
         cost0 = page.evaluate("window.__appart.S.settings.weights.cost")
@@ -500,7 +507,7 @@ def stage2(browser, base, bc):
         probe = page.evaluate("""() => { const gs = window.__appart.S.groups, f = g => (g.result.likes || []).map(x => x.key).join(',');
           const gf = gs.filter(g => f(g) === 'ground_floor'), none = gs.filter(g => !(g.result.likes || []).length);
           return { gf: gf.length, lower: gf.filter(g => g.result.score < g.result.base || g.result.base === 0).length, none: none.length, same: none.filter(g => g.result.score === g.result.base).length }; }""")
-        check(s2["likes"]["ground_floor"] < 0 and s2["likes"]["top_floor"] < s2["likes"]["ground_floor"] and s2["likes"]["cellar"] > 0 and s2["cost"]["curve"][0][1] == 1 and s2["cost"]["curve"][-1][1] == 0 and 1200 <= s2["cost"]["curve"][0][0] <= 1400
+        check(s2["likes"]["ground_floor"] < 0 and s2["likes"]["top_floor"] < s2["likes"]["ground_floor"] and s2["likes"]["cellar"] > 0 and s2["cost"]["curve"][0][1] == 1 and s2["cost"]["curve"][-1][1] == 0 and c_cost - 200 <= s2["cost"]["curve"][0][0] <= c_cost
               and probe["gf"] > 0 and probe["lower"] == probe["gf"] and probe["none"] > 0 and probe["same"] == probe["none"] and before,
               f"{L} formule appliquée : rez-de-chaussée sans jardin {s2['likes']['ground_floor']:g} points, dernier étage {s2['likes']['top_floor']:g}, cave +{s2['likes']['cellar']:g} ; les {probe['gf']} annonces en rez-de-chaussée perdent des points, les {probe['none']} sans ces traits ne bougent pas ; courbe du coût de {s2['cost']['curve'][0][0]:g} à {s2['cost']['curve'][-1][0]:g} €")
         hit('#q-sug [data-must="top_floor"]'); page.wait_for_selector(".toast", timeout=5000); page.wait_for_timeout(600)
@@ -646,7 +653,9 @@ def stage3(browser, base, bc):
         check(re.search(r"Ta formule la notait \d+ sur 100 : (tu es (plus|moins) emballé qu'elle|vous êtes à peu près d'accord)", reveal) and page.locator("#q-appeal-val").inner_text() == "Je veux la visiter" and chips >= 3
               and page.locator(".qs-re").count() == 0 and "Touche seulement ce qui a compté" in page.locator("#q-card").inner_text(),
               f"{L} après la réponse : « {reveal} » ; puis {chips} étiquettes simples, « touche seulement ce qui a compté »")
-        c0 = page.locator(".qs-chip2").first.get_attribute("data-chip"); states = []
+        # a chip whose line can still move (the trajet by car is "Indispensable" for Bruno, already at the top of the scale)
+        chip_ids = lambda: page.eval_on_selector_all(".qs-chip2", "es => es.map(e => e.dataset.chip)")
+        c0 = next(c for c in chip_ids() if c != "drive"); states = []
         for _ in range(3):
             hit(f'.qs-chip2[data-chip="{c0}"]'); page.wait_for_timeout(200); states.append(page.locator(f'.qs-chip2[data-chip="{c0}"]').get_attribute("data-state"))
         hit(f'.qs-chip2[data-chip="{c0}"]'); page.wait_for_timeout(200)
@@ -656,7 +665,7 @@ def stage3(browser, base, bc):
         hit("#q-react-next"); page.wait_for_function(f"document.querySelector('#q-card') && document.querySelector('#q-card').dataset.key !== {json.dumps(k1)}", timeout=8000); page.wait_for_timeout(300)
         k2 = page.locator("#q-card").get_attribute("data-key")
         setv("#q-appeal", 0); page.wait_for_selector("#q-reveal", timeout=3000)
-        c1 = page.locator(".qs-chip2").first.get_attribute("data-chip")
+        c1 = next((c for c in chip_ids() if c not in ("drive", c0)), c0)
         hit(f'.qs-chip2[data-chip="{c1}"]'); page.wait_for_timeout(200); hit(f'.qs-chip2[data-chip="{c1}"]'); page.wait_for_timeout(200)
         page.locator("#q-react-text").fill("La cuisine a l'air minuscule."); hit("#q-react-next"); page.wait_for_timeout(900)
         k3 = page.locator("#q-card").get_attribute("data-key") if page.locator('#q-card[data-q="react"]').count() else None

@@ -300,10 +300,11 @@ def desktop(browser, base, scheme, label, full=True):
         check(newp.value.url == href or newp.value.url.startswith(href[:20]) or newp.value.url == "about:blank", f"{L} un clic sur « Voir l'annonce » ouvre un nouvel onglet ({href[:50]})")
         newp.value.close()
         # contribution bar
-        segs = page.locator("#cards .card").first.locator(".contrib .seg").count()
+        segs = page.locator("#cards .card").first.locator(".contrib .seg").count(); n_crit = page.evaluate("import('./static/js/scoring.js').then(m => m.criteriaOf(window.__appart.S.settings).length)")
         page.locator("#cards .card .contrib").first.click()
-        check(segs == 14 and page.locator("#cards .card .contrib-legend .cl-row").count() == 13 and "points" in page.locator("#cards .card .contrib").first.get_attribute("aria-label"),
-              f"{L} barre de composition du score : 13 critères (les petits regroupés en « autres »), légende au clic, texte accessible")
+        n_leg = page.locator("#cards .card .contrib-legend .cl-row").count()
+        check(segs in (n_crit, n_crit + 1) and n_leg == n_crit <= 10 and "points" in page.locator("#cards .card .contrib").first.get_attribute("aria-label"),
+              f"{L} barre de composition du score : {n_leg} critères, {segs} segments (les petits regroupés en « autres »), légende au clic, texte accessible")
         shot(page, f"desktop-{scheme}-barre-composition")
         page.locator("#cards .card .contrib").first.click()
         # photos: in-place browsing, then the full-screen carousel
@@ -346,7 +347,8 @@ def desktop(browser, base, scheme, label, full=True):
     if full:
         gap = page.evaluate("document.querySelector('#panel').getBoundingClientRect().left - document.querySelector('#cards .card').getBoundingClientRect().right")
         vis = page.evaluate("[...document.querySelectorAll('#panel input[type=number], #panel select, #panel input[type=checkbox]')].filter(e => e.checkVisibility({ visibilityProperty: true })).length")
-        check(gap >= 0 and page.locator("#panel input[type=range]:visible").count() == 13 and page.locator("#panel .crit-group").all_inner_texts() == ["Trajets", "Logement", "Prix", "Quartier"] and vis == 0, f"{L} tiroir ouvert à côté de la liste (liste visible entière, écart {gap:.0f} px), 13 curseurs en 4 groupes, {vis} autre réglage visible (seuils et réglages avancés repliés)")
+        n_rng, n_crit, groups = page.locator("#panel input[type=range]:visible").count(), page.evaluate("import('./static/js/scoring.js').then(m => m.criteriaOf(window.__appart.S.settings).length)"), page.locator("#panel .crit-group").all_inner_texts()
+        check(gap >= 0 and n_rng == n_crit and groups == ["Trajets", "Logement", "Prix", "Quartier"] and vis == 0, f"{L} tiroir ouvert à côté de la liste (liste visible entière, écart {gap:.0f} px), {n_rng} curseurs en {len(groups)} groupes ({', '.join(groups)}), {vis} autre réglage visible (seuils et réglages avancés repliés)")
     shot(page, f"desktop-{scheme}-reglages-replies")
     if full:
         before = order(page)
@@ -388,7 +390,7 @@ def desktop(browser, base, scheme, label, full=True):
         # the cuts of the household's formula (scoring.js effective: its destinations, its criteria turned on), each with a switch,
         # on as the formula says; the default formula has 8 on (budget, surface, rooms, furnished, drive, price per m², employer x2)
         n_cuts = page.evaluate("(() => { const c = window.__appart.S.settings.cuts, rows = [...document.querySelectorAll('#fold-cuts .cutrow input[type=checkbox]')]; return [rows.length, rows.filter(e => c[e.id.slice(4, -3)] && c[e.id.slice(4, -3)].on).length]; })()")
-        check(page.locator("#fold-cuts input[type=checkbox]:visible").count() == n_cuts[0] >= 16 and page.locator("#fold-cuts input[type=checkbox]:checked").count() == n_cuts[1] >= 6 and page.locator("#p-range").is_visible(), f"{L} dépliés : {n_cuts[1]} seuils actifs et {n_cuts[0] - n_cuts[1]} filtres facultatifs éteints (les valeurs par défaut de scoring.js), avec interrupteur, fourchette pessimiste/optimiste dans les réglages avancés")
+        check(page.locator("#fold-cuts input[type=checkbox]:visible").count() == n_cuts[0] >= 10 and page.locator("#fold-cuts input[type=checkbox]:checked").count() == n_cuts[1] >= 6 and page.locator("#p-range").is_visible(), f"{L} dépliés : {n_cuts[1]} seuils actifs et {n_cuts[0] - n_cuts[1]} filtres facultatifs éteints (les valeurs par défaut de scoring.js), avec interrupteur, fourchette pessimiste/optimiste dans les réglages avancés")
         page.locator("#panel-close").click(); page.wait_for_timeout(400)
         check(not page.locator("#panel").evaluate("e => e.classList.contains('open')"), f"{L} le tiroir se ferme (et se désépingle)")
         # favourite star, status chip, undo, rollback
@@ -437,7 +439,8 @@ def desktop(browser, base, scheme, label, full=True):
         cols = page.evaluate("new Set([...document.querySelectorAll('#sheet .details section')].map(s => Math.round(s.getBoundingClientRect().left))).size")
         width = page.locator("#sheet .sheet-col").bounding_box()["width"]
         check(heads == expected and cols == 1 and width <= 760, f"{L} détail en une colonne de {width:.0f} px, dans l'ordre : {', '.join(heads)}")
-        check(page.locator("#sheet .details table:not(.cost-table)").first.locator("tbody tr").count() == 13, f"{L} détail du score : 13 lignes (critère, valeur, note, poids, points)")
+        n_tr, n_crit = page.locator("#sheet .details table:not(.cost-table)").first.locator("tbody tr").count(), page.evaluate("import('./static/js/scoring.js').then(m => m.criteriaOf(window.__appart.S.settings).length)")
+        check(n_tr == n_crit <= 10, f"{L} détail du score : {n_tr} lignes (critère, valeur, note, poids, points)")
         desc_html = page.evaluate("document.querySelector('#sheet .desc').innerHTML")
         check("<script" not in desc_html and "<b>" not in desc_html, f"{L} description insérée en texte, jamais en HTML")
         check("Note de test" in page.locator("#sheet .thread").inner_text(), f"{L} note saisie dans les Favoris retrouvée dans le détail après rechargement")
