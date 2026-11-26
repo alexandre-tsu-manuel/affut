@@ -23,7 +23,6 @@ log = logging.getLogger(__name__)
 
 APP_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = APP_DIR / "config.toml"            # former local configuration (transition only, never committed)
-EXAMPLE_CONFIG = APP_DIR / "config.example.toml"    # former example, input of `migrate-config` tests
 CONFIG_ENV = deploy_mod.CONFIG_ENV
 
 from .communes import CommuneResolver, norm_name  # noqa: E402,F401

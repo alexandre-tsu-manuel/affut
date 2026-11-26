@@ -26,6 +26,9 @@ cd extension && node --test
 ```
 
 The tests make **no network request** to a listing site: they read sample pages in `app/tests/fixtures/`.
+Their configuration and geography are a fictional demo installation built by `scripts/make_demo_data.py` from
+`scripts/demo/legacy_config.toml` (a former single-file config.toml) and `scripts/demo/reference.json`; neither is a
+configuration to copy.
 Continuous integration (`.github/workflows/tests.yml`) runs these four suites.
 
 Demo data set (fictional listings, no real data) to see the page without installing anything else: see the

@@ -1,7 +1,7 @@
-# Configuration of the apartment-search backend. Paths are absolute or relative to this file.
-# Copy this file to config.toml (ignored by git) and adapt it; AFFUT_CONFIG=/path/to/config.toml selects another file.
-# Former single-file configuration, kept as the input of `migrate-config` and of scripts/make_demo_data.py. Its
-# values are one Île-de-France example (a 45-minute driving zone, a transit target in central Paris): adapt them.
+# DEMO AND TEST FIXTURE, not a configuration to copy. A former single-file config.toml (the format before affut.toml),
+# read by scripts/make_demo_data.py (the demo and every test configuration) and by the `migrate-config` tests.
+# Paths are relative to the file's place in a former installation (app/config.toml). Its values are a fictional
+# Île-de-France search; a new installation starts from affut.example.toml and docs/INSTALL.md instead.
 
 [paths]
 db = "../var/appart.db"

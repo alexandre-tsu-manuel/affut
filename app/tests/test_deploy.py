@@ -301,7 +301,7 @@ def test_app_runs_without_any_config_file(tmp_path, monkeypatch):
 def test_former_config_is_read_as_it_is(tmp_path):
     src = tmp_path / "app" / "config.toml"
     src.parent.mkdir()
-    src.write_text((APP / "config.example.toml").read_text(encoding="utf-8"), encoding="utf-8")
+    src.write_text((REPO / "scripts" / "demo" / "legacy_config.toml").read_text(encoding="utf-8"), encoding="utf-8")
     c = config.load_config(src)
     assert c.deploy.legacy and c.household is None
     assert c.raw == tomllib.loads(src.read_text(encoding="utf-8"))
@@ -311,10 +311,10 @@ def test_former_config_is_read_as_it_is(tmp_path):
 
 # ------------------------------------------------------------------------------------------------ migrate-config
 def former_installation(tmp_path: Path) -> Path:
-    """The repository's config.example.toml in <tmp>/app/config.toml, with a work place and a small GTFS."""
+    """The demo's former config.toml (scripts/demo/legacy_config.toml) in <tmp>/app/config.toml, with a work place and a small GTFS."""
     src = tmp_path / "app" / "config.toml"
     src.parent.mkdir()
-    src.write_text((APP / "config.example.toml").read_text(encoding="utf-8"), encoding="utf-8")
+    src.write_text((REPO / "scripts" / "demo" / "legacy_config.toml").read_text(encoding="utf-8"), encoding="utf-8")
     data = tmp_path / "data"
     (data / "raw" / "gtfs" / "x").mkdir(parents=True)
     (data / "workplace.json").write_text(json.dumps({"lat": 48.9, "lon": 2.1, "commune": "Ville-Exemple"}))

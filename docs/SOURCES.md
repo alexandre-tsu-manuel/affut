@@ -219,7 +219,7 @@ and every sale field, is an assumption kept in **one table per site** in `app/ap
 
 The labels shared by all sites (lots, condo fees per year or per month, property tax, price without fees, fees %,
 who pays the fees, procedure, VEFA / programme neuf) are `COMMON_LABELS`. The nature (viager, nue-propriété,
-enchères, vendu loué, parts) is read from the text by `app/appart/buyrules.py`, as for Bien'ici.
+enchères, vendu loué, parts) is read from the text by `app/appart/features/buyrules.py`, as for Bien'ici.
 
 What the code guarantees whatever the tables say:
 

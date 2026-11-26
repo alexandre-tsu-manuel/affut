@@ -311,7 +311,7 @@ configuration as JSON, with secrets reduced to set or absent.
 | `finance` | For a purchase: `down_payment`, `rate_pct`, `years`, `insurance_pct`, `notary_pct`, `notary_pct_new` (section 10.2). |
 | `criteria` | `enabled`: the optional registry criteria switched on. |
 | `default_weights` | Weight per weight key, used for a new formula. |
-| `map` | `center`, `zoom`, `emphasis_lines`; null keys fall back to the region. |
+| `map` | `center`, `zoom`, `emphasis_lines`; null keys fall back to the region. `emphasis_lines` also names the station slots of the features (§7.5). |
 | `prompt_context` | Free text given to the model about the household's search. |
 | `capture` | `autopilot_sites`: the sites where the owner allows the autopilot. |
 | `setup` | `done`, `done_at`. |
@@ -443,7 +443,7 @@ uncertain band. Thresholds: `[dedup]` of `defaults.toml`.
 
 `features/compute.py` computes for each touched listing: home facts and energy cost (`home.py`), text rules
 (`textrules.py`), the kind of ad (`adkind.py`: offer, wanted, suspect), employer housing (`employer.py`), the programme
-(`programme.py`), neighbourhood context (`context.py`), fixed rail-line slots (`stations.py`), the sale kind
+(`programme.py`), neighbourhood context (`context.py`), the nearest station of each emphasised line (`stations.py`: one slot per `map.emphasis_lines` entry, plus the best other heavy rail line), the sale kind
 (`buyrules.py`), and the travel times (section 6). Each module carries a version, and a change of version recomputes.
 
 ### 7.6 Enrichment by a model

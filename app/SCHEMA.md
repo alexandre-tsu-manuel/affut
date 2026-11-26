@@ -1,7 +1,7 @@
 # Apartment-search backend: database and read layer
 
 Database: `var/appart.db` (SQLite, WAL). Code: `app/appart/`.
-Config: `app/config.toml`. Scope communes: `app/data/communes_scope.json`
+Config: `affut.toml` (docs/CONFIGURATION.md; a former `app/config.toml` is still read). Scope communes: `app/data/communes_scope.json`
 (the communes of the region that intersect the driving zone of the household's anchor destination, minus the excluded
 departments; rebuilt by `python -m appart region build --step scope`, which runs `scripts/build_scope.py`). A new
 listing whose routed drive exceeds `scope.drive_max_store_min` minutes is not stored (`scope_skips.reason` =
@@ -1011,7 +1011,9 @@ Three views (sizes measured on the real database, 667 listings, 2026-11-12):
 
 ```
 location   {lat, lon, precision_m, basis}        basis: exact | blurred | city_level | commune_centroid | none
-stations   {rer_a, transilien_j, other_heavy_rail}   (null without any location); each slot:
+stations   {<slot of each emphasised line>, other_heavy_rail}   (null without any location; one slot per line of the
+           household's map.emphasis_lines, else the region's, key = the line name in snake case: "RER A" -> rer_a;
+           a former config.toml: RER A and Transilien J); each slot:
              station_id, station, line, station_lines[]
              distance_km, distance_km_min, distance_km_max        straight line
              walk_min, walk_min_min, walk_min_max                 distance x 1.3 at 4.8 km/h
@@ -1671,8 +1673,9 @@ Rules to know:
 - `*_min` / `*_max`: the range due to a blurred position (`precision_m` = r): distance - r (floored at 0)
   and distance + r. Exact position: min = max = value. City-level position (`basis` `city_level` or
   `commune_centroid`): min and max are null, the single value is computed from the city point and is only indicative.
-- `stations.other_heavy_rail`: nearest station with an RER / Transilien / TER line other than RER A and
-  Transilien J (it may be the same station as another slot); `line` is its most frequent such line.
+- `stations.other_heavy_rail`: nearest station with a heavy rail line (RER / Transilien / TER) other than the
+  emphasised lines (it may be the same station as another slot); `line` is its most frequent such line. The example
+  above is an installation that emphasises RER A and Transilien J.
 - `workplace.drive_min` is a rush-hour estimate. `drive_method`: `valhalla+road_class` or `valhalla+flat`
   when the local routing engine (`routing`) answered; `estimate` = fallback formula
   (straight line x 1.35 at 22 km/h) when it is disabled, fails or cannot route the point. The hook is

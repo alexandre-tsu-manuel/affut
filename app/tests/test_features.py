@@ -83,6 +83,24 @@ def test_three_station_slots(fc):
     assert s["other_heavy_rail"]["line"].startswith(("RER", "Transilien", "TER"))
 
 
+def test_station_slots_follow_the_emphasised_lines(cfg):
+    """No line is built in: the slots are the household's emphasised lines plus the best other heavy rail line."""
+    from types import SimpleNamespace
+    from appart.features.stations import StationFinder, emphasis_lines, slot_key
+    assert slot_key("RER A") == "rer_a" and slot_key("Transilien J") == "transilien_j" and slot_key("Métro 3bis") == "metro_3bis"
+    only_j = StationFinder(cfg.stations, cfg.features, ["Transilien J"]).nearest(48.9460, 2.2300, 0)
+    assert set(only_j) == {"transilien_j", "other_heavy_rail"}
+    assert only_j["other_heavy_rail"]["line"] != "Transilien J"
+    none = StationFinder(cfg.stations, cfg.features, []).nearest(48.9230, 2.1880, 0)
+    assert set(none) == {"other_heavy_rail"}
+    # the household decides; a new installation's region preset names no line; a former config.toml keeps its two
+    household = SimpleNamespace(settings={"map": {"emphasis_lines": ["RER B"]}})
+    region = SimpleNamespace(legacy=False, region=lambda: {"map": {"emphasis_lines": []}})
+    assert emphasis_lines(SimpleNamespace(household=household, deploy=region)) == ["RER B"]
+    assert emphasis_lines(SimpleNamespace(household=None, deploy=region)) == []
+    assert emphasis_lines(SimpleNamespace(household=None, deploy=None)) == ["RER A", "Transilien J"]
+
+
 def test_workplace_estimate(fc, cfg):
     f = fc.compute(listing(lat=48.9230, lon=2.1880))
     km = haversine_km(48.9230, 2.1880, cfg.workplace["lat"], cfg.workplace["lon"])
