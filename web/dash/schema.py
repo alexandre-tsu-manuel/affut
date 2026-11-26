@@ -10,6 +10,7 @@ nothing. Standalone module (no relative import): app/tests load it by path.
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import sys
 from datetime import datetime, timezone
@@ -169,7 +170,8 @@ MEMBER_COLORS = {"p1": 0, "p2": 1}
 # tables whose rows are the household's own data: a database without any row in them is new, nothing to back up
 USER_TABLES = ("profiles", "listing_state", "favourites", "notes", "formulas", "answers", "duels", "status_history",
                "captures", "settings")
-CAPTURE_TABLES = ("capture_walks", "capture_gone", "capture_walk_start")
+CAPTURE_TABLES = ("capture_walks", "capture_gone", "capture_walk_start")      # those with a basic `login` column
+log = logging.getLogger("affut.migrate")
 
 
 class MigrationError(RuntimeError):
@@ -227,11 +229,11 @@ def backup(conn: sqlite3.Connection, backup_dir: Path, now: str) -> Path:
 
 
 def _backup_dir(deploy, db_path: Path | None) -> Path:
-    if deploy is not None and deploy.raw["paths"].get("backup_dir"):
+    """[paths] backup_dir of affut.toml (default <var_dir>/backup, whatever directory dashboard.db is in: a migrated
+    installation keeps its database where it was). Without a deploy only (tests), next to the database."""
+    if deploy is not None:
         return deploy.path("backup_dir")
-    if db_path is not None:
-        return Path(db_path).resolve().parent / "backup"           # <var>/backup when the database is <var>/dashboard.db
-    return deploy.path("backup_dir")
+    return Path(db_path).resolve().parent / "backup"
 
 
 def _members_v1(conn, now: str) -> None:
@@ -280,18 +282,74 @@ def _capture_members_ready(conn) -> bool:
     return all("member_id" in _columns(conn, t) for t in ("captures",) + CAPTURE_TABLES if t in have)
 
 
+def _login_map(conn, deploy) -> tuple[dict[str, str], dict[str, str]]:
+    """`[auth.legacy_basic.logins]` (basic login -> member id), read whatever `enabled` says: it is data that tells who
+    sent the rows recorded under a login, never an access (legacy_ok checks `enabled`). Split into the logins whose
+    member exists and those naming no member (their rows are left without member, never guessed)."""
+    raw = ((deploy.raw.get("auth") or {}).get("legacy_basic") or {}) if deploy is not None else {}
+    logins = {str(k): str(v) for k, v in (raw.get("logins") or {}).items()}
+    members = {r[0] for r in conn.execute("SELECT id FROM members")}
+    return ({k: v for k, v in logins.items() if v in members}, {k: v for k, v in logins.items() if v not in members})
+
+
+def _login_tables(conn) -> list[str]:
+    have = _tables(conn)
+    return [t for t in CAPTURE_TABLES if t in have and {"login", "member_id"} <= _columns(conn, t)]
+
+
+def _attribute_logins(conn, mapped: dict[str, str]) -> dict[str, int]:
+    """member_id of the capture rows still without one, from their basic login. Returns the rows filled per login."""
+    filled: dict[str, int] = {}
+    for t in _login_tables(conn):
+        for login, member in mapped.items():
+            n = conn.execute(f"UPDATE {t} SET member_id = ? WHERE member_id IS NULL AND login = ?", (member, login)).rowcount
+            if n:
+                filled[login] = filled.get(login, 0) + n
+    return filled
+
+
 def _capture_members_v1(conn, deploy) -> None:
+    """captures.member_id <- captures.profile when it is a member; capture_walks, capture_gone, capture_walk_start:
+    member_id <- the member of their `login` in [auth.legacy_basic.logins]. Rows left without member are logged."""
     have = _tables(conn)
     if "captures" in have and "profile" in _columns(conn, "captures"):
         conn.execute("UPDATE captures SET member_id = profile WHERE member_id IS NULL "
                      "AND profile IN (SELECT id FROM members)")
-    logins = deploy.raw["auth"]["legacy_basic"].get("logins", {}) if deploy is not None else {}
-    for t in CAPTURE_TABLES:
-        if t not in have or "login" not in _columns(conn, t):
-            continue
-        for login, member in logins.items():
-            conn.execute(f"UPDATE {t} SET member_id = ? WHERE member_id IS NULL AND login = ? "
-                         "AND ? IN (SELECT id FROM members)", (member, login, member))
+        for profile, n in conn.execute("SELECT profile, COUNT(*) FROM captures WHERE member_id IS NULL "
+                                       "AND profile IS NOT NULL GROUP BY profile ORDER BY profile").fetchall():
+            log.warning("capture_members_v1: profile %r is not a member; %d capture(s) left without member", profile, n)
+    mapped, unknown = _login_map(conn, deploy)
+    _attribute_logins(conn, mapped)
+    left: dict[str, int] = {}
+    for t in _login_tables(conn):
+        for login, n in conn.execute(f"SELECT login, COUNT(*) FROM {t} WHERE member_id IS NULL AND login IS NOT NULL "
+                                     "GROUP BY login").fetchall():
+            left[login] = left.get(login, 0) + n
+    for login, n in sorted(left.items()):
+        why = (f"maps to {unknown[login]!r}, which is not a member" if login in unknown
+               else "is not in [auth.legacy_basic.logins]")
+        log.warning("capture_members_v1: basic login %r %s; %d capture row(s) left without member "
+                    "(map it to a member and restart: such rows are filled at each start)", login, why, n)
+
+
+def _capture_logins_catch_up(conn, deploy) -> None:
+    """At each start once capture_members_v1 has run: rows still without member whose basic login has since been
+    mapped to an existing member get it (a mapping added after the first start). Fills NULLs only; nothing when the
+    map is empty. A few UPDATEs on small tables (walks, gone pages, pinned searches)."""
+    mapped, _ = _login_map(conn, deploy)
+    if not mapped or not _login_tables(conn):
+        return
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        filled = _attribute_logins(conn, mapped)
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    for login, n in sorted(filled.items()):
+        log.info("capture_members_v1: %d capture row(s) of basic login %r attributed to member %r", n, login, mapped[login])
 
 
 def migrate(conn: sqlite3.Connection, db_path: Path | None = None, deploy=None, backup_dir: Path | None = None,
@@ -299,7 +357,8 @@ def migrate(conn: sqlite3.Connection, db_path: Path | None = None, deploy=None, 
     """The dashboard migrations of §2.4, each once (flag in meta). Returns the flags set by this call.
 
     backup_v1 first: when the copy fails, MigrationError and nothing else runs. A database without any household row
-    is not copied (the flag is still set). capture_members_v1 waits (no flag) until the member_id columns exist."""
+    is not copied (the flag is still set). capture_members_v1 waits (no flag) until the member_id columns exist
+    (capture.startup adds them at server start); once flagged, a login mapped since is caught up at each call."""
     if deploy is None:
         from appart import deploy as deploy_mod
         deploy = deploy_mod.get()
@@ -336,4 +395,6 @@ def migrate(conn: sqlite3.Connection, db_path: Path | None = None, deploy=None, 
         except BaseException:
             conn.execute("ROLLBACK")
             raise
+    if "capture_members_v1" not in done and _flag(conn, "capture_members_v1"):
+        _capture_logins_catch_up(conn, deploy)
     return done

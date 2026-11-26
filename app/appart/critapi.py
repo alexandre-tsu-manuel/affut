@@ -7,6 +7,11 @@ standard library, and defines
     def consolidate(results: Mapping[int, Result], listings: Mapping[int, Listing],
                     params: Mapping[str, Any]) -> Mapping[int, Result]          # optional
 
+`consolidate` gets the results of the listings just evaluated, and in `listings` those listings plus every other
+publication and lot of their duplicate groups and programmes, whatever their status (those have no result); it
+returns new results for some ids of `results` (other ids are ignored). `params` is one table for the whole
+household, never per member.
+
 A module never talks to a model: it declares its questions in `criterion.toml` ([[ask]]), the core asks them, caps
 and caches them, then `evaluate` combines the answers. It receives read-only copies: no database, no configuration,
 no secret, no file path. This API is versioned: API_VERSION enters the fingerprint of every criterion value.
@@ -62,8 +67,19 @@ class Listing:
     sheet: Mapping[str, Any] | None = None                # enrichment sheet as stored, former fields included
     photos: tuple[Photo, ...] = ()                        # never a file path
     plan: Mapping[str, Any] | None = None                 # what the floor plan prints: surface, rooms, lot, floor
-    flat: str | None = None                               # same flat published several times
-    programme: Mapping[str, Any] | None = None            # {"id", "lots"} of a new-build programme
+    flat: str | None = None                               # "flat-<n>": the home this publication shows, shared by
+    #                                     its other publications (n: smallest listing id of the home); None when
+    #                                     the listing is in no duplicate group (published once)
+    group: Mapping[str, Any] | None = None                # duplicate group {"id": "dup-<n>", "kind": "same" | "lots"}:
+    #                                     same = one home published several times; lots = twin lots of one
+    #                                     programme, each lot its own `flat`; None when published once
+    programme: Mapping[str, Any] | None = None            # {"id": "prg-<n>", "lots", "listings"} of a new-build
+    #                                     programme (lots: its flats, listings: its publications); None outside any
+    legacy: Mapping[str, Any] | None = None               # frozen legacy data: what the former version computed
+    #                                     and the current one no longer does, {"surface_eff": m², "office_room": bool,
+    #                                     "cat_safe": bool} (keys holding a value only): a one-time copy at migration
+    #                                     time, never refreshed, possibly stale; None for a listing collected since.
+    #                                     Prefer the current facts; use it only as a fallback (ARCHITECTURE §2.4)
 
 
 @dataclass(frozen=True)

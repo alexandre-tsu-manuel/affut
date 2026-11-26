@@ -130,8 +130,7 @@ def _absolute(raw: dict, base_for) -> None:
             continue
         for k, v in node.items():
             if (keys == "*" or k in keys) and isinstance(v, str) and v:
-                p = Path(v).expanduser()
-                node[k] = str(p if p.is_absolute() else (base_for(section, k) / p).resolve())
+                node[k] = deploy_mod.absolute(base_for(section, k), v)
 
 
 def region_sections(region: Mapping) -> dict:
@@ -253,8 +252,7 @@ def load_config(path: str | Path | None = None) -> Config:
 # ------------------------------------------------------------------------------------------------ migration
 def _norm(section: str, key: str, value, base: Path):
     if is_path_key(section, key) and isinstance(value, str) and value:
-        p = Path(value).expanduser()
-        return str(p if p.is_absolute() else (base / p).resolve())
+        return deploy_mod.absolute(base, value)
     return value
 
 
@@ -273,14 +271,24 @@ def _overrides(legacy: Mapping, layered: Mapping, base: Path, section: str) -> d
     return out
 
 
-def migrate_legacy(src: str | Path) -> tuple[dict, list[str]]:
+# Sections of a former config.toml whose feature was removed: what the migration says about each.
+RETIRED_SECTIONS = {
+    "surface_eff": "the effective surface is retired; the surface line now reads the stated surface. Effective "
+                   "surfaces computed before stay readable as frozen legacy data (never refreshed). To score an "
+                   "adjusted surface, write a local criterion (examples/criteria/surface_ponderee) and run "
+                   "`python -m appart migrate-formulas`",
+}
+
+
+def migrate_legacy(src: str | Path, base: str | Path | None = None) -> tuple[dict, list[str]]:
     """An affut.toml document equivalent to the former config.toml `src`: deployment, [household] seed, and
-    [advanced.*] for each algorithm value that the layers would give otherwise. Returns (document, notes)."""
+    [advanced.*] for each algorithm value that the layers would give otherwise. Relative paths of `src` are relative
+    to `base` (default: the directory of `src`, never the current directory). Returns (document, notes)."""
     src = Path(src).expanduser().resolve()
     legacy = deploy_mod.read_toml(src)
     if not deploy_mod.is_legacy(legacy):
         raise deploy_mod.ConfigError([{"path": "", "message": f"{src} is not a former config.toml"}])
-    base = src.parent
+    base = Path(base).expanduser().resolve() if base else src.parent
     doc, notes = deploy_mod.legacy_to_affut(legacy, base)
     d = deploy_mod.from_doc(doc, base, env={})
     settings, dests = household_mod.seed(d)
@@ -293,8 +301,14 @@ def migrate_legacy(src: str | Path) -> tuple[dict, list[str]]:
             sub = _overrides(v, layered.get(section, {}), base, section)
             if sub:
                 advanced[section] = sub
+        elif section in RETIRED_SECTIONS:
+            notes.append(f"section [{section}] not carried over: {RETIRED_SECTIONS[section]}")
         elif section not in allowed and section not in ("scope",):
             notes.append(f"section [{section}] not carried over (no layer reads it)")
+    notes.append("the member formulas in dashboard.db may still weigh lines of retired criteria (layout, summer "
+                 "comfort, looks, office, floor tiles, the cat-safe outdoor value, the effective surface): run "
+                 "`python -m appart migrate-formulas` to see what each member loses and to carry it over to local "
+                 "criteria (docs/MIGRATING.md)")
     if advanced:
         doc["advanced"] = advanced
     return doc, notes
@@ -306,6 +320,6 @@ first start, ignored afterwards (the Réglages page edits the household). [advan
 file that differ from the defaults, the region and the packs: delete a line to take the shared value."""
 
 
-def migrate_text(src: str | Path) -> tuple[str, list[str]]:
-    doc, notes = migrate_legacy(src)
+def migrate_text(src: str | Path, base: str | Path | None = None) -> tuple[str, list[str]]:
+    doc, notes = migrate_legacy(src, base)
     return deploy_mod.dump_toml(doc, MIGRATE_HEADER.format(src=Path(src).name)), notes

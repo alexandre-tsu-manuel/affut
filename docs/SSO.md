@@ -31,7 +31,8 @@ file.
 4. In the environment file: `AFFUT_AUTH_GOOGLE_CLIENT_SECRET=…` (the key in capitals).
 5. Restart the server. The sign-in page shows one button per provider.
 
-You can declare several providers; each member uses the one they want. An account joins the household only through an
+Which one to choose: by default, the provider every member of the household already has an account with; when there
+is none in common, Google. You can declare several providers; each member uses the one they want. An account joins the household only through an
 invitation (or the owner's bootstrap link): declaring a provider gives nobody access.
 
 What Affût reads from the provider: the account's stable identifier (`sub`; the numeric identifier on GitHub), the

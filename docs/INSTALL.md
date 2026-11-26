@@ -8,6 +8,9 @@ An installation serves **one household** (one to a few people searching together
 commands run at regular intervals (collection, tasks, enrichment, criteria), two SQLite databases and the reference
 data of your region.
 
+Replacing a former installation (a `config.toml` under `app/`, an extension 0.5.x behind a proxy password): follow
+[MIGRATING.md](MIGRATING.md), which refers back to the sections below.
+
 Contents: requirements · configuration first · installation with Docker · installation without Docker · reverse
 proxy · first sign-in · scheduled tasks · update and backup · troubleshooting.
 
@@ -238,7 +241,23 @@ sudo systemctl enable --now affut-criteria.timer
 there: uvicorn is started with `--no-proxy-headers` and the server itself reads `X-Forwarded-For`, only when the
 connection comes from an address of that list.
 
-Routing engine (optional): see [REGION.md](REGION.md) and `routing/README.md`.
+Routing engine (optional, for driving and cycling times): its own venv in `routing/.venv`, which the commands look
+for at `[advanced.routing] python` (default `../routing/.venv/bin/python`, relative to `app/`). Without it, travel
+times fall back to the straight-line estimate (a warning in the log of each run). Create it as in
+`routing/README.md`, then build the graph ([REGION.md](REGION.md)):
+
+```sh
+cd /opt/affut/routing
+sudo uv venv --python 3.14 .venv
+sudo uv pip install --python .venv/bin/python pyvalhalla
+```
+
+Another user, other paths, data under `/home`, or the `cli` model backend: keep the units and add a drop-in, as shown
+in [`deploy/systemd/override.conf.example`](../deploy/systemd/override.conf.example) (`sudo systemctl edit
+affut-web.service`, and the same for `affut@.service`). The `cli` backend runs the `claude` tool as the user of the
+units, with that user's `HOME`: either log the tool in as `affut` (its home is `/var/lib/affut`, writable by the
+units), or run the units as the user who holds the subscription (`User=`, `ProtectHome=read-only` and
+`ReadWritePaths=` for its `~/.claude`), with an absolute `[enrich] claude_bin`.
 
 ## 5. Reverse proxy
 
@@ -312,11 +331,16 @@ secrets file, `criteria_dir` and `criteria-wishlist.md` (your criteria and the l
 else), `var/captures/`. `var/appart.db` and the region data can be rebuilt (the cache of model answers it holds only
 costs calls again).
 
-Consistent copy of a SQLite database in service:
+Consistent copy of a SQLite database in service, with the SQLite backup API of Python (no `sqlite3` command needed),
+as the user that owns the database; the copy is created with mode 0600:
 
 ```sh
-sqlite3 /var/lib/affut/var/dashboard.db ".backup '/backups/dashboard-$(date +%F).db'"
+umask 077
+python3 -c 'import sqlite3, sys, os; src, dst = sys.argv[1:]; assert os.path.isfile(src), src; s = sqlite3.connect(src); d = sqlite3.connect(dst); s.backup(d); d.close(); s.close()' \
+  /var/lib/affut/var/dashboard.db /backups/dashboard-$(date +%F).db
 ```
+
+With the `sqlite3` command-line tool installed, `sqlite3 <database> ".backup '<copy>'"` does the same.
 
 Update: `git pull`, then `docker compose -f deploy/compose.yaml up -d --build`, or without Docker `uv sync` of both
 projects and `systemctl restart affut-web.service`. Database migrations are additive and run at start-up. Your

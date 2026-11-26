@@ -6,6 +6,7 @@ member of the session; a `profile` field still sent by a page may only repeat it
 """
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from datetime import datetime, timezone
@@ -166,6 +167,17 @@ class NoCacheStatic(StaticFiles):
         r = await super().get_response(path, scope)
         r.headers["Cache-Control"] = "no-cache"
         return r
+
+
+def migrate_main_db() -> None:
+    """At start-up: the additive migrations of an existing appart.db (appart.db.migrate_existing), so that the
+    one-time copies of §2.4 (legacy_fields_v1) run with the server's own, not at the first command that writes. The
+    server otherwise reads appart.db read-only. A failure is logged and the server still starts."""
+    try:
+        from appart.db import migrate_existing
+        migrate_existing(adapter.main_db_path())
+    except Exception:  # noqa: BLE001
+        logging.getLogger("affut.migrate").exception("Affût: migration of appart.db failed at start-up")
 
 
 def create_app() -> FastAPI:
@@ -529,6 +541,8 @@ def create_app() -> FastAPI:
 
     from . import notes; app.include_router(notes.router)          # free-text answers of the Questions page: api/answer-notes* (dash/notes.py)
     from . import capture; app.include_router(capture.router)      # extension captures: api/capture*, ext/ (dash/capture.py)
+    app.router.on_startup.append(capture.startup)                 # capture tables, then capture_members_v1 (§2.4)
+    app.router.on_startup.append(migrate_main_db)                 # appart.db migrations, legacy_fields_v1 (§2.4)
     from . import dups; app.include_router(dups.make_router(lambda: cache.update(data=None)))    # duplicates to review: api/dups/* (dash/dups.py)
     from . import members_api; app.include_router(members_api.router)    # api/me, api/household*, tokens, invitations
     from . import settings_api; app.include_router(settings_api.router)  # household settings, destinations, jobs

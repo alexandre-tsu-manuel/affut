@@ -164,6 +164,7 @@ def to_listing(l: dict, pics: list[dict] | None = None, dest: dict | None = None
     fields = {k: v for k, v in l.items() if not k.startswith("_") and k not in _NOT_FIELDS
               and isinstance(v, (str, int, float, bool, type(None)))}
     pics = pics or []
+    dup = l.get("_dup")                                         # customcrit.group_rows
     plan = None
     plans = an.plan_items(pics, l) if pics else []
     if plans and isinstance(plans[0].get("info"), dict):
@@ -174,7 +175,10 @@ def to_listing(l: dict, pics: list[dict] | None = None, dest: dict | None = None
         facts=critapi.frozen(facts), features=critapi.frozen(l.get("_features") or {}),
         dest=critapi.frozen(dest or {}), sheet=critapi.frozen(l["_sheet"]) if l.get("_sheet") is not None else None,
         photos=tuple(critapi.Photo(p["n"], p.get("kind"), p.get("file") is not None) for p in pics),
-        plan=critapi.frozen(plan) if plan else None, flat=l.get("dup_group"), programme=None)
+        plan=critapi.frozen(plan) if plan else None, flat=dup.get("flat") if dup else None,
+        group=critapi.frozen({"id": dup["group"], "kind": dup["kind"]}) if dup else None,
+        programme=critapi.frozen(dict(l["_programme"])) if l.get("_programme") else None,
+        legacy=critapi.frozen(dict(l["_legacy"])) if l.get("_legacy") else None)
 
 
 def check_result(answer: str, values: dict, res) -> dict:
@@ -201,7 +205,7 @@ def check_result(answer: str, values: dict, res) -> dict:
     if answer == "scale":
         if not an._finite(v) or not 0 <= v <= 1:
             return bad
-        return dict(out, value="yes" if v >= 0.5 else "no", score=round(float(v), 4))
+        return dict(out, value="yes" if v >= 0.5 else "no", score=float(v))
     if answer == "number":
         if not an._finite(v):
             return bad
@@ -455,6 +459,7 @@ def _evaluate(conn, cfg, c, plans, listings, answers, model_on, out) -> None:
     dest = None
     pics_of: dict = {}
     views: dict = {}
+    by_id = {l["id"]: l for l in listings}
     now = _now()
     for p in plans:
         if p["needs_model"] and not model_on:
@@ -514,13 +519,22 @@ def _evaluate(conn, cfg, c, plans, listings, answers, model_on, out) -> None:
                 break
         if mod is not None and hasattr(mod, "consolidate") and results and p["id"] not in out["errors"]:
             try:
+                seen = {i: views[i] for i in results}
+                more = cc.relatives(conn, results)                 # the other publications and lots, any status
+                todo = [i for i in more if i not in views]
+                found = {i: by_id[i] for i in todo if i in by_id}
+                found.update({x["id"]: x for x in cc.load_listings(conn, ids=[i for i in todo if i not in by_id])})
+                if found and dest is None:
+                    dest = _dest_of(conn)
+                for i, x in found.items():
+                    views[i] = to_listing(x, an.gallery(cfg, conn, x), dest.get(i))
+                seen.update({i: views[i] for i in more if i in views})
                 t0 = time.monotonic()
-                new = mod.consolidate(MappingProxyType(dict(results)),
-                                      MappingProxyType({i: views[i] for i in results}),
+                new = mod.consolidate(MappingProxyType(dict(results)), MappingProxyType(seen),
                                       critapi.frozen(p["params"]))
                 spent += time.monotonic() - t0
                 for lid, res in dict(new or {}).items():
-                    if lid in rows:
+                    if lid in results and lid in rows:
                         rows[lid] = dict(check_result(p["answer"], p["values"], res),
                                          input_hash=rows[lid]["input_hash"])
             except Exception as e:  # noqa: BLE001

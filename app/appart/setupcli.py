@@ -406,13 +406,45 @@ def _timetable_end(region: dict, data_dir: Path) -> str | None:
     return f"{e[:4]}-{e[4:6]}-{e[6:8]}"
 
 
+REGION_PATH_KEYS = {"stations.json": "stations", "communes_scope.json": "communes"}   # [advanced.paths] keys
+
+
+def _region_file(d, name: str) -> Path:
+    """Where the installation reads a region file: [advanced.paths] (relative to affut.toml) when it names one, else
+    data_dir (config.layered_raw resolves it the same way)."""
+    key = REGION_PATH_KEYS.get(name)
+    value = (((d.raw.get("advanced") or {}).get("paths") or {}).get(key)) if key else None
+    if isinstance(value, str) and value:
+        p = Path(value).expanduser()
+        return p if p.is_absolute() else (d.base_dir / p).resolve()
+    return d.path("data_dir") / name
+
+
+def _routing(s: Step, ctx) -> None:
+    """The local routing engine: a line whenever travel times would silently become straight-line estimates."""
+    from .config import load_config
+    from .features.commute import FALLBACK, engine_problem
+    try:
+        cfg = load_config(ctx.get("config_arg"))
+    except Exception:  # noqa: BLE001  the configuration step reports it
+        return
+    conf = cfg.raw.get("routing") or {}
+    if not conf.get("enabled"):
+        s.add(DONE, f"routing engine disabled: {FALLBACK}")
+        return
+    why = engine_problem(conf, cfg.base)
+    if why:
+        s.add(TODO, f"{why}; {FALLBACK}")
+
+
 def step_region(s: Step, d, ctx) -> None:
     from . import region as region_mod
     reg = region_mod.load(d)
     for e in region_mod.validate(reg)[:3]:
         s.add(MISSING, f"region: {e.get('path')}: {e.get('message')} (`region check`)")
     data_dir = d.path("data_dir")
-    absent = [n for n in REGION_FILES if not (data_dir / n).is_file()]
+    absent = [str(_region_file(d, n)) if _region_file(d, n).parent != data_dir else n
+              for n in REGION_FILES if not _region_file(d, n).is_file()]
     if absent:
         s.add(MISSING, f"not built yet in {data_dir}: {', '.join(absent)} (`region build`)")
     end = _timetable_end(reg, data_dir)
@@ -420,6 +452,7 @@ def step_region(s: Step, d, ctx) -> None:
         s.add(TODO, f"timetable expired on {end}: {TIMETABLE_REFRESH}")
     elif end and end <= (date.today() + timedelta(days=TIMETABLE_WARN_DAYS)).isoformat():
         s.add(TODO, f"timetable valid until {end} only: {TIMETABLE_REFRESH}")
+    _routing(s, ctx)
     if not any(r["status"] == MISSING for r in s.rows):
         s.add(DONE, f"{reg.get('id') or d.raw['region']['preset']}"
                     + (f" · timetable valid until {end}" if end else ""))
@@ -469,8 +502,25 @@ def step_start(s: Step, d, ctx) -> None:
                 extra.append(f"{n} API token(s)")
             if extra:
                 s.add(DONE, " · ".join(extra))
+            _former_formulas(s, d, dconn)
         finally:
             dconn.close()
+    conn = _ro(d.path("db"))
+    if conn is not None:
+        try:
+            from .db import legacy_pending
+            if legacy_pending(conn):
+                s.add(TODO, "values of the former version (effective surface, office room, cat-safe outdoor space) "
+                            "not copied yet: start the server, or run any command that opens appart.db, before "
+                            "anything recomputes the features (legacy_fields_v1)")
+            elif "legacy_fields" in _tables(conn):
+                n = conn.execute("SELECT COUNT(*) FROM legacy_fields").fetchone()[0]
+                if n:
+                    s.add(DONE, f"{n} listing(s) keep values of the former version (effective surface, office room, "
+                                "cat-safe outdoor space): frozen legacy data, never refreshed; a local criterion "
+                                "reads them as listing.legacy")
+        finally:
+            conn.close()
     if ctx.get("online"):
         url = d.internal_url + "/healthz"
         try:
@@ -479,6 +529,25 @@ def step_start(s: Step, d, ctx) -> None:
         except Exception:  # noqa: BLE001
             ok = False
         s.add(DONE if ok else MISSING, f"online: {url} " + ("answers" if ok else "does not answer"))
+
+
+def _former_formulas(s: Step, d, dconn) -> None:
+    """Member formulas that still weigh retired lines (migformulas.py): a move declared but not written is to do."""
+    from . import migformulas
+    try:
+        decl, _ = migformulas.takeovers(d.path("criteria_dir"))
+        items = [i for r in migformulas.rows(dconn) if r["settings"] is not None
+                 for i in migformulas.plan(r["settings"], decl)[1]]
+    except (sqlite3.Error, OSError):
+        return
+    moves = sum(1 for i in items if i["action"] == "moved")
+    dropped = sum(1 for i in items if i["action"] in ("dropped", "changed"))
+    if moves:
+        s.add(TODO, f"{moves} value(s) of former member formulas to carry over to local criteria: "
+                    "`python -m appart migrate-formulas`, then `--apply`")
+    if dropped:
+        s.add(DONE, f"{dropped} item(s) of former member formulas bound to retired lines and not carried over "
+                    "(`python -m appart migrate-formulas` lists them)")
 
 
 RUN = (step_public_url, step_sign_in, step_mailbox, step_search, step_criteria, step_region, step_start)

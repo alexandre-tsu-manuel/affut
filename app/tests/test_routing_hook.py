@@ -45,3 +45,17 @@ def test_disabled_or_missing_engine(cfg, tmp_path):
     assert [r["method"] for r in drive_times(PTS, cfg)] == ["estimate", "estimate"]
     cfg.raw["routing"] = {"enabled": True, "python": sys.executable, "script": str(tmp_path / "nope.py")}
     assert [r["method"] for r in drive_times(PTS, cfg)] == ["estimate", "estimate"]
+
+
+def test_the_fallback_is_never_silent(cfg, tmp_path, caplog):
+    """A missing or failing engine logs a warning naming the cause and the straight-line fallback."""
+    import logging
+    caplog.set_level(logging.WARNING, logger="appart.commute")
+    drive_times(PTS, routing(cfg, tmp_path, "import sys; sys.stderr.write('No module named valhalla'); sys.exit(1)"))
+    assert any("No module named valhalla" in r.message and "straight-line estimate" in r.message for r in caplog.records)
+    caplog.clear()
+    cfg.raw["routing"] = {"enabled": True, "python": str(tmp_path / "venv" / "bin" / "python"),
+                          "script": str(tmp_path / "drive.py")}
+    drive_times(PTS, cfg)
+    assert any("routing interpreter not found" in r.message and "straight-line estimate" in r.message
+               for r in caplog.records)
