@@ -6,6 +6,10 @@ listings, a NEW dashboard database, [enrich] enabled = false (no model). A blank
 customview.mountSettings with settingsview.makeCtx, then the whole Réglages page (its section « Critères »).
 Requests that leave 127.0.0.1 are recorded and checked; the listing sites are never requested. The rate is filled by
 `python -m appart criteria eval` run on the temporary installation, as the scheduler would.
+Sub-lot KP (docs/ARCHITECTURE-K.md §12.2.7): two criteria written on the server (rows of local_criteria, as
+`critlocal.sync` writes them; no folder is read by the web) listed read-only with their folder, refused in writing, and
+the detail and chips of a listing for the answers number, enum and the modes like and info, with hostile data.
+Sections run one after the other, in this order (each one needs the state the previous one left).
 
     cd app && uv run python ../scripts/make_demo_data.py --out ../demo      # once
     cd web && uv run python tests/browser_check_custom.py
@@ -17,6 +21,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -230,6 +235,107 @@ def phone_dark(browser, base, outside):
     ctx.close()
 
 
+HOSTILE = '<img src=x onerror="window.__pwn=4">'
+DISK = [
+    ("x_piece_bureau", "piece_bureau", {"schema": 1, "label": f"Une pièce bureau {HOSTILE}", "group": "Logement",
+     "description": f"Une pièce fermée où travailler {HOSTILE}", "answer": "tri", "polarity": "good", "mode": "like",
+     "state": "active", "ask": [{"id": "bureau_cite", "analyzer": "text", "answer": "tri",
+                                 "question": f"L'annonce décrit une pièce bureau {HOSTILE}"}],
+     "value": {"module": "evaluate.py"}}),
+    ("x_sejour", "sejour", {"schema": 1, "label": "Grand séjour", "group": "Logement", "answer": "number", "unit": "m²",
+     "curve": {"zero": 18, "full": 30, "unknown": 0.4}, "polarity": "good", "mode": "weight", "weight": 4,
+     "state": "active", "ask": [{"id": "surface_sejour", "analyzer": "plan", "answer": "number",
+                                 "question": "Quelle est la surface du séjour ?"}],
+     "value": {"module": "evaluate.py"}}),          # a module: available without the model (enrich is off here)
+]
+
+
+def add_disk(tmp: Path):
+    """The rows `critlocal.sync` would write for two folders of <criteria_dir> (the web never reads the folders)."""
+    conn = sqlite3.connect(tmp / "dashboard.db")
+    with conn:
+        for i, (cid, slug, d) in enumerate(DISK):
+            conn.execute("INSERT INTO local_criteria(id, slug, version, state, position, def, source_hash, error, "
+                         "synced_at) VALUES (?, ?, ?, 'active', ?, ?, 'h', NULL, '2026-11-26T10:00:00Z')",
+                         (cid, slug, f"v-{slug}", 10 + i, json.dumps(d)))
+    conn.close()
+
+
+def disk(browser, base, outside, tmp):
+    S = f"{L}[serveur]"
+    errors: list = []
+    add_disk(tmp)
+    ctx = context(browser, base, outside, viewport={"width": 1200, "height": 900}, color_scheme="light")
+    page = open_page(ctx, base, errors)
+    page.evaluate("window.__h1.block()")
+    page.wait_for_selector("li[data-id=x_piece_bureau]")
+    li = "li[data-id=x_piece_bureau]"
+    text = page.inner_text(li)
+    check("défini sur le serveur" in text, f"{S} « défini sur le serveur » sur le critère du disque")
+    folder = page.inner_text(f"{li} .cc-path code")
+    want = (tmp / "criteria" / "piece_bureau").as_posix()
+    check(folder == want, f"{S} son dossier affiché ({folder})")
+    check(page.locator(f"{li} button").count() == 0 and page.locator("li[data-id=x_sejour] button").count() == 0,
+          f"{S} lecture seule : aucun bouton sur les critères du serveur")
+    check(page.locator("li[data-id=x_rez_de_chaussee] button:text-is('Modifier')").count() == 1,
+          f"{S} les critères de la page gardent leurs boutons")
+    check("Une pièce bureau <img" in text and page.locator(f"{li} .cc-asks").count() == 1
+          and "pièce bureau <img" in page.inner_text(f"{li} .cc-asks"),
+          f"{S} libellé et question hostiles affichés en texte")
+    check(page.evaluate("document.querySelectorAll('.set-crit img').length") == 0, f"{S} aucune balise venue des données")
+    check("m²" in page.inner_text("li[data-id=x_sejour]"), f"{S} réponse nombre : son unité dite")
+    got = page.evaluate("""async () => { const h = { 'Content-Type': 'application/json', 'If-Match': '"999"' };
+      const u = 'api/household/criteria/custom/x_piece_bureau';
+      const put = await fetch(u, { method: 'PUT', headers: h, body: '{"label": "x"}', credentials: 'same-origin' });
+      const del = await fetch(u, { method: 'DELETE', headers: h, credentials: 'same-origin' });
+      const tr = await fetch('api/household/criteria/custom/test', { method: 'POST', headers: h, credentials: 'same-origin',
+        body: JSON.stringify({ id: 'x_piece_bureau', label: 'x', phrase: 'x', answer: 'tri', polarity: 'good', method: 'model', spec: {} }) });
+      return [put.status, await put.json(), del.status, tr.status]; }""")
+    check(got[0] == 409 and got[1] == {"detail": "disk_criterion", "path": str(tmp / "criteria" / "piece_bureau")}
+          and got[2] == 409 and got[3] == 409, f"{S} PUT, DELETE et essai refusés : 409 disk_criterion ({got[:3]})")
+
+    # detail and chips of a listing: number, like, an info enum (the real scoring of the page, hostile evidence)
+    res = page.evaluate("""async () => { const { C, get } = window.__h1;
+      const sc = await import('./static/js/scoring.js');
+      const hh = await get('api/household');
+      // the registry fields of a disk criterion (mode, unit, curve, asks) as the Réglages list serves them, for a
+      // registry that does not carry them yet
+      const listed = Object.fromEntries((await get('api/household/criteria/custom')).criteria.map(e => [e.id, e.custom]));
+      for (const c of hh.criteria) if (listed[c.id]) c.custom = { ...listed[c.id], ...(c.custom || {}) };
+      hh.criteria.push({ id: 'x_sol', label: 'Sol <b>x</b>', group: 'Logement', kind: 'custom', enabled: true, available: true,
+        weight: null, custom: { answer: 'enum', mode: 'info', origin: 'disk', values: { parquet: 1, carrelage: 0.4 } } });
+      const saved = sc.clone(sc.DEFAULTS); saved.likes = { ...(saved.likes || {}), x_piece_bureau: 9 };
+      const s = sc.effective(saved, hh);
+      const l = { key: 'fake:k', rent_cc: 900, surface: 70, rooms: 3, custom: { x_sejour: { n: 31 }, x_piece_bureau: 1, x_sol: { c: 'parquet' } },
+        custom_detail: { x_sejour: { evidence: 'séjour de 31 m² <script>window.__pwn=5</script>', origin: 'disk',
+          answers: [{ id: 'surface_sejour', analyzer: 'plan', known: true, value: 31, evidence: 'séjour de 31 m² <script>window.__pwn=5</script>' }] },
+          x_piece_bureau: { evidence: '', origin: 'disk', answers: [{ id: 'bureau_cite', analyzer: 'text', known: true, value: 'yes', evidence: '<img src=x onerror="window.__pwn=6">un bureau' }] } } };
+      const r = sc.score(l, s);
+      const d = C.detail(l, r, hh), c = C.chips(l, r);
+      const root = document.getElementById('root'); root.append(d, c);
+      return { ps: [...d.querySelectorAll(':scope > p')].map(p => p.textContent), answers: [...d.querySelectorAll('.cc-answers li')].map(x => x.textContent),
+        chips: [...c.children].map(x => x.textContent), tags: d.querySelectorAll('img, script, b').length + c.querySelectorAll('img, script, b').length,
+        title: d.querySelector('p').title, likes: r.likes.filter(x => x.key === 'x_piece_bureau').map(x => x.points),
+        inSum: r.lines.some(x => x.key === 'x_sol') }; }""")
+    check(any(p.startswith("Grand séjour : 31 m²") for p in res["ps"]) and any("(+9 points)" in p for p in res["ps"])
+          and any(p.startswith("Sol <b>x</b> : parquet (pour information)") for p in res["ps"]),
+          f"{S} détail : une ligne par critère, nombre, points, information ({res['ps']})")
+    check(any(a.startswith("Quelle est la surface du séjour ? : 31") for a in res["answers"])
+          and any("<img" in a for a in res["answers"]), f"{S} détail : la réponse de chaque question ({res['answers']})")
+    check(res["likes"] == [9] and not res["inSum"], f"{S} like : +9 points ; info hors de la note")
+    check(res["tags"] == 0 and "<script>" not in res["title"], f"{S} détail et pastilles : aucune balise ({res['tags']}, {res['title']})")
+    check(page.evaluate("window.__pwn") is None, f"{S} aucun script des données exécuté")
+    bad = page.evaluate(MARKUP_ATTR)
+    check(not bad, f"{S} aucun attribut ne contient de balise ({bad})")
+    worst = page.evaluate(CONTRAST)
+    check(worst[0] >= 4.5, f"{S} lisible (contraste le plus faible {worst[0]} : {worst[1]})")
+    no_junk(page, S)
+    shot(page, "custom-disk")
+    unexpected = [e for e in errors if "409" not in e]
+    check(not unexpected, f"{S} aucune erreur de console hors les 409 attendus ({unexpected[:3]})")
+    ctx.close()
+
+
 def main():
     if not (DEMO / "var" / "appart.db").is_file() or not (DEMO / "data" / "communes_all.json").is_file():
         sys.exit("demo data missing: cd app && uv run python ../scripts/make_demo_data.py --out ../demo")
@@ -245,6 +351,7 @@ def main():
             try:
                 block(browser, base, outside, tmp)
                 phone_dark(browser, base, outside)
+                disk(browser, base, outside, tmp)
             finally:
                 browser.close()
     finally:

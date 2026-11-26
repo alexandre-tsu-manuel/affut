@@ -138,17 +138,29 @@ def _disk_refusal(criterion_id) -> JSONResponse | None:
                         status_code=409)
 
 
+def _asks(d: dict) -> list[dict]:
+    return [{"id": a.get("id"), "analyzer": a.get("analyzer"), "question": a.get("question")}
+            for a in (d.get("ask") or []) if isinstance(a, dict)]
+
+
 def _with_origin(entries: list[dict], household) -> list[dict]:
-    """Every entry says its origin; a disk one its folder and its error (when customcrit.entries has not set them)."""
+    """Every entry says its origin; a disk one its folder, its error and what its criterion.toml declares (mode, unit,
+    curve, values, questions), each only when customcrit.entries has not set it already."""
     rows = {c.get("id"): c for c in (getattr(household, "custom", None) or [])}
     for e in entries:
         row = rows.get(e.get("id")) or {}
         cust = e.setdefault("custom", {})
         origin = row.get("origin") or cust.get("origin") or "page"
         cust.setdefault("origin", origin)
-        if origin == "disk":
-            cust.setdefault("path", _folder(row.get("slug") or str(e.get("id", ""))[2:]))
-            cust.setdefault("error", row.get("error"))
+        if origin != "disk":
+            continue
+        d = row.get("def") if isinstance(row.get("def"), dict) else {}
+        cust.setdefault("path", _folder(row.get("slug") or str(e.get("id", ""))[2:]))
+        cust.setdefault("error", row.get("error"))
+        for k in ("mode", "unit", "curve", "values"):
+            if d.get(k) is not None:
+                cust.setdefault(k, d[k])
+        cust.setdefault("asks", _asks(d))
     return entries
 
 

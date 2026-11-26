@@ -14,4 +14,5 @@
 /* Réglages, « Vos critères »: a criterion defined on the server, read-only */
 .set-crit li.cc-disk .cc-origin { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); }
 .set-crit li.cc-disk .cc-path code { overflow-wrap: anywhere; word-break: break-all; }
-.set-crit .cc-asks { flex-basis: 100%; margin: 0; padding: 0 0 0 var(--s4); font-size: var(--t-s); color: var(--ink-2); overflow-wrap: anywhere; }
+.set-crit .cc-asks { flex-basis: 100%; min-width: 0; margin: 0; padding: 0 0 0 var(--s4); list-style: disc; font-size: var(--t-xs); line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
+.set-list li .cc-asks li { display: list-item; padding: 0; border: 0; font-size: inherit; }

@@ -263,6 +263,8 @@ def test_get_lists_both_origins_the_disk_one_with_its_folder(house, criteria_dir
     assert got["x_calme"]["custom"]["origin"] == "page" and "path" not in got["x_calme"]["custom"]
     disk = got[cid]["custom"]
     assert disk["origin"] == "disk" and disk["path"] == str(criteria_dir / "piece_bureau")
+    assert disk["mode"] == "weight" and disk["error"] is None and disk["answer"] == "tri"
+    assert disk["asks"] == [{"id": "bureau_cite", "analyzer": "text", "question": "L'annonce décrit une pièce bureau."}]
     assert got[cid]["label"] == "Une pièce bureau" and got[cid]["kind"] == "custom"
     hh = p1.get("/api/household").json()
     assert {"x_calme", cid} <= {c["id"] for c in hh["criteria"]}
