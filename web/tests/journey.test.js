@@ -31,7 +31,7 @@ test('setting paris.wait: the average-wait time by default, the planned one on r
   assert.deepEqual([p.min, p.scored, p.bike, p.avg, p.plan, p.wait], [35, 38, 30, 42, 35, 'planned']);      // the bike time of the list is the average one
   assert.equal(doorOf(l, S({ wait: 'planned', period: 'average' })).min, 35.5);
   const s = S({ full: 20, zero: 60 });
-  assert.deepEqual(parisOptions(l, s).map(o => [o.minutes, o.label]), [[42, '42 min à pied avec bus']]);
+  assert.deepEqual(parisOptions(l, s).map(o => [o.minutes, o.label]), [[42, '42 min porte à porte avec bus']]);
   assert.deepEqual(parisOptions(l, S({ full: 20, zero: 60, wait: 'planned' })).map(o => [o.minutes, o.sub]), [[35, 1 - 18 / 40]]);
   assert.equal(chateletMinutes(l, S()), 42); assert.equal(chateletMinutes(l, S({ wait: 'planned' })), 35);
   assert.equal(doorHeadline(l, S({ wait: 'planned' })).minutes, 35);
@@ -52,9 +52,9 @@ test('via text: walk, bus, rail lines with their station', () => {
 test('scoring: the walk + bus + transit time is the note; the bus penalty lowers it; the bike time is never scored', () => {
   const s = S({ full: 20, zero: 60 });
   const plain = parisOptions(L({ offpeak: P(40, { bike: 28 }), peak: null }), s);
-  assert.deepEqual(plain.map(o => [o.mode, o.minutes, o.sub, o.label]), [['walk', 40, 0.5, '40 min à pied']]);
+  assert.deepEqual(plain.map(o => [o.mode, o.minutes, o.sub, o.label]), [['walk', 40, 0.5, '40 min porte à porte']]);
   const bus = parisOptions(L({ offpeak: P(40, { scored: 46, bus: 1 }), peak: null }), s);
-  assert.equal(bus[0].minutes, 40); assert.ok(Math.abs(bus[0].sub - 0.35) < 1e-9); assert.equal(bus[0].label, '40 min à pied avec bus');
+  assert.equal(bus[0].minutes, 40); assert.ok(Math.abs(bus[0].sub - 0.35) < 1e-9); assert.equal(bus[0].label, '40 min porte à porte avec bus');
   assert.equal(parisOptions(L({ offpeak: P(40, { scored: 46, bus: 1 }), peak: null }), S({ full: 20, zero: 60, bus_penalty: false }))[0].sub, 0.5);
   // whatever the bike time, the bike factor or an old 'walk_bike' formula: one option, the same note, the same score
   const ref = subScores({ ...L({ offpeak: P(40), peak: null }), drive: null }, s).paris.sub;
@@ -69,7 +69,7 @@ test('scoring: the walk + bus + transit time is the note; the bus penalty lowers
   assert.equal(plain[0].option.line, 'RER A'); assert.deepEqual(plain[0].option.legs, [{ line: 'RER A', mode: 'rail' }]);
   assert.equal(doorHeadline(L({ offpeak: P(40, { bike: 28 }), peak: null }), s).bike, 28);      // ... but still shown
   const r = subScores({ ...L({ offpeak: P(40, { bike: 28 }), peak: null }), drive: null }, s).paris;
-  assert.equal(r.best.mode, 'walk'); assert.equal(r.best.minutes, 40); assert.match(r.raw, /Châtelet en 40 min à pied/);
+  assert.equal(r.best.mode, 'walk'); assert.equal(r.best.minutes, 40); assert.match(r.raw, /Châtelet en 40 min porte à porte/);
   // outside the station dataset but with a computed journey: known, not "inconnu"
   const out = subScores({ paris: { complete: false, hubs: {}, stations: [], door: { offpeak: P(50), peak: null } }, drive: null }, s).paris;
   assert.equal(out.unknown, undefined); assert.equal(out.best.minutes, 50);

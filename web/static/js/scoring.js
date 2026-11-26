@@ -478,7 +478,7 @@ export function parisOptions(l, s) {
   const d = doorOf(l, s);              // computed door-to-door journey to the destination: replaces the station model below
   if (d) {
     const note = m => curveAt(p.curve, m) ?? falling(m, p.full, p.zero);
-    out.push({ mode: 'walk', minutes: d.min, sub: note(p.bus_penalty === false ? d.min : d.scored), option: doorOption(d, 'walk'), label: `${fmtMin(Math.round(d.min))} min à pied${d.bus ? ' avec bus' : ''}` });
+    out.push({ mode: 'walk', minutes: d.min, sub: note(p.bus_penalty === false ? d.min : d.scored), option: doorOption(d, 'walk'), label: `${fmtMin(Math.round(d.min))} min porte à porte${d.bus ? ' avec bus' : ''}` });
     return out;
   }
   for (const [mode, factor, word] of [['walk', 1, 'à pied'], ['bike', p.bike_factor, 'à vélo']]) {
@@ -529,7 +529,7 @@ function destSub(l, s, d) {
     if (!dd) return { sub: unknownNote, raw: 'inconnu', unknown: true, options: [] };
     const m = p.bus_penalty === false ? dd.min : dd.scored;
     const opt = { mode: 'walk', minutes: dd.min, sub: curveAt(p.curve, m) ?? falling(m, p.full, p.zero),
-      option: doorOption(dd, 'walk', d.label), label: `${fmtMin(Math.round(dd.min))} min à pied${dd.bus ? ' avec bus' : ''}` };
+      option: doorOption(dd, 'walk', d.label), label: `${fmtMin(Math.round(dd.min))} min porte à porte${dd.bus ? ' avec bus' : ''}` };
     return { sub: opt.sub, raw: `${d.label || 'destination'} en ${opt.label}`, options: [opt], best: opt };
   }
   const t = v && !v.missing && isNum(v.mid) ? v.mid : null;

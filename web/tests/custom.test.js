@@ -521,7 +521,7 @@ test('Réglages: a criterion written on the server is listed read-only, with its
   assert.ok(li('x_bureau').querySelector('code').textContent === `/srv/criteria/bureau${PWN}`);
   assert.ok(li('x_bureau').textContent.includes('des points en plus ou en moins'));
   assert.ok(li('x_sol').querySelector('.set-warn').textContent.includes('clé inconnue'));
-  assert.ok(root.textContent.includes('8 critères actifs au plus (1 actuellement)'));
+  assert.ok(root.textContent.includes('8 critères actifs au plus ajoutés depuis cette page (1 actuellement)'));
   assert.equal(root.querySelectorAll('button').filter(b => b.textContent === 'Ajouter un critère').length, 1);
   noMarkup(root, PWN);
 });

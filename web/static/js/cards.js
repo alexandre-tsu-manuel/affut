@@ -16,6 +16,7 @@ import { compareToggle } from './compareview.js';                      // compar
 import { ratingControl } from './ratingview.js';                       // contact rating out of 5, common to both profiles
 import * as deal from './deal.js';                                     // rent or buy (lot H): price block, words
 import * as customview from './customview.js';                         // custom criteria (lot H): chips and detail lines
+import { members } from './household.js';                               // every member of the household (notes are read by all)
 
 const MODE = { walk: 'à pied', bike: 'à vélo' };
 const approx = l => l.loc_basis === 'commune_centroid' || l.loc_basis === 'city_level';
@@ -40,7 +41,7 @@ const hasLegacyTransit = () => destsOf(S.settings).some(d => d.id === 'paris' &&
 // "Châtelet en 33 min : 11 min à pied, (A) Gare Ouest, puis (14) à Saint-Lazare"
 export function transitLine(g, short = false) {
   const l = g.l, p = g.result.subs.paris;
-  const door = doorLine(g, lineBadge, short);            // "Châtelet en 34 min à pied : 6 min à pied, bus 272, RER A"
+  const door = doorLine(g, lineBadge, short);            // "Châtelet en 34 min porte à porte : 6 min à pied, bus 272, RER A"
   if (door) return door;
   if (!l.paris || !l.paris.complete) return h('div', { class: 'dim', text: 'Accès Paris : inconnu, hors des gares recensées' });
   if (!p.best) return h('div', {}, 'Accès Paris : ', h('strong', { text: 'aucune gare à portée' }), ' à pied ou à vélo');
@@ -313,7 +314,8 @@ export function stateControls(g, { temporary = false, thread = false } = {}) {
   const by = h('span', { class: 'status-by', hidden: true });
   const log = h('p', { class: 'status-log', hidden: true });
   const list = h('div', { class: 'thread' });
-  const n = scorers().length, seenBy = n > 2 ? ' (visible par tout le foyer)' : n === 2 ? ' (visible par vous deux)' : '';
+  // every member reads the notes, read-only members included: count them all, not only those who score
+  const n = Math.max(members().length, scorers().length), seenBy = n > 2 ? ' (visible par tout le foyer)' : n === 2 ? ' (visible par vous deux)' : '';
   const input = h('textarea', { class: 'notes', rows: 2, placeholder: `Ajouter une note${seenBy}`, 'aria-label': 'Nouvelle note', maxlength: 2000, hidden: ro });
   const addBtn = h('button', { class: 'btn', type: 'button', text: 'Ajouter la note', hidden: ro });
   const notes = h('div', { class: 'notes-box' }, list, input, addBtn);
@@ -475,7 +477,7 @@ export function buildMini(g, ctx) {
     ring.el, photo(l, 'ph'),
     h('div', { style: 'min-width:0' }, h('div', { class: 't1', text: costText(l) }),
       h('div', { class: 't2', text: [...factsText(l).slice(0, 2), l.city].filter(Boolean).join(', ') }),
-      h('div', { class: 't2' }, transitLine(g, true))));
+      h('div', { class: 't2 trip' }, transitLine(g, true))));
   el.addEventListener('mouseenter', () => ctx.hover(g.key, true));
   el.addEventListener('mouseleave', () => ctx.hover(g.key, false));
   el.addEventListener('focus', () => ctx.hover(g.key, true));

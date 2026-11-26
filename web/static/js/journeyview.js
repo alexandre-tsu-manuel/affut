@@ -19,11 +19,12 @@ export function destLabelFor(mode, settings) {
 export const transitLabel = settings => destLabelFor('transit', settings);
 const cap1 = t => t.charAt(0).toUpperCase() + t.slice(1);
 
-// "Le centre en 34 min à pied : 6 min à pied, bus 12, (A) Exemple-Gare · à vélo : 27 min". null: no computed journey.
+// "Centre en 34 min porte à porte : 6 min à pied, bus 12, (A) Exemple-Gare · à vélo jusqu'à la gare : 27 min" (the total is
+// the whole trip, walk and transit together; the bike time, shown when shorter, rides to the station). null: no journey.
 export function doorLine(g, lineBadge, short = false) {
   const d = doorHeadline(g.l, S.settings);
   if (!d) return null;
-  const total = h('strong', { class: 'door-total', text: `${cap1(transitLabel(S.settings) || 'destination')} en ${d.approx ? '≈ ' : ''}${mins(d.minutes)} à pied`, title: d.approx ? `Position approximative : temps calculé ${CENTRE}` : null });
+  const total = h('strong', { class: 'door-total', text: `${cap1(transitLabel(S.settings) || 'destination')} en ${d.approx ? '≈ ' : ''}${mins(d.minutes)} porte à porte`, title: d.approx ? `Position approximative : temps calculé ${CENTRE}` : null });
   const parts = [];
   d.parts.forEach((p, i) => {
     if (i) parts.push(', ');
@@ -31,7 +32,7 @@ export function doorLine(g, lineBadge, short = false) {
     else parts.push(p.text);
   });
   const el = h('div', { class: 'door-line' }, total, parts.length ? [' : ', parts] : null);
-  if (d.bike != null) el.append(h('span', { class: 'door-bike', text: ` · à vélo : ${mins(d.bike)}` }));
+  if (d.bike != null && !short) el.append(h('span', { class: 'door-bike', text: ` · à vélo jusqu'à la gare : ${mins(d.bike)}` }));
   if (d.approx && !short) el.append(h('span', { class: 'dim', text: ` (${CENTRE})` }));
   return el;
 }
