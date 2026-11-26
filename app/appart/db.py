@@ -478,6 +478,20 @@ CREATE TABLE IF NOT EXISTS sale_kinds (
 );
 """
 
+# Values the former version computed and the current one no longer produces (docs/ARCHITECTURE.md §2.4,
+# legacy_fields_v1): copied once from features.data.home, never refreshed, readable by a local criterion as
+# `listing.legacy` (appart.critapi). data: {"surface_eff": m², "office_room": bool, "cat_safe": bool}, known keys only.
+LEGACY_DDL = """
+CREATE TABLE IF NOT EXISTS legacy_fields (
+    listing_id  INTEGER PRIMARY KEY REFERENCES listings(id),
+    data        TEXT NOT NULL,
+    computed_at TEXT NOT NULL              -- when the former version computed them (features.computed_at)
+);
+"""
+# key of legacy_fields.data: its path in the former features.data.home
+LEGACY_FIELDS = {"surface_eff": ("surface_eff",), "office_room": ("layout", "office_room"),
+                 "cat_safe": ("outdoor", "cat_safe")}
+
 
 # Housing reserved through an employer-funded scheme (Action Logement, "1 % logement"): features/employer.py;
 # SCHEMA.md "Employer scheme". One row per listing that is flagged, or decided by hand; no row = not flagged.
@@ -659,6 +673,38 @@ def migrate_analyzer_answers(conn: sqlite3.Connection) -> None:
     conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('analyzer_answers_v1', ?)", (utcnow(),))
 
 
+def legacy_of(home) -> dict:
+    """The LEGACY_FIELDS of a former features.data.home that hold a value."""
+    out = {}
+    for key, path in LEGACY_FIELDS.items():
+        v = home
+        for p in path:
+            v = v.get(p) if isinstance(v, dict) else None
+        if isinstance(v, (bool, int, float)):
+            out[key] = v
+    return out
+
+
+def migrate_legacy_fields(conn: sqlite3.Connection) -> int:
+    """legacy_fields_v1 (docs/ARCHITECTURE.md §2.4): before the current features code rewrites `home` without them,
+    the effective surface, the office room and the cat-safe outdoor space computed by the former version are copied
+    once into legacy_fields (frozen: never refreshed). Guarded by a flag in `meta`. Returns the rows copied."""
+    if _flag(conn, "legacy_fields_v1"):
+        return 0
+    out = []
+    for lid, at, data in conn.execute("SELECT listing_id, computed_at, data FROM features"):
+        try:
+            home = (json.loads(data) or {}).get("home")
+        except (TypeError, ValueError, AttributeError):
+            continue
+        found = legacy_of(home)
+        if found:
+            out.append((lid, json.dumps(found, ensure_ascii=False), at or utcnow()))
+    conn.executemany("INSERT OR IGNORE INTO legacy_fields(listing_id, data, computed_at) VALUES (?,?,?)", out)
+    conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('legacy_fields_v1', ?)", (utcnow(),))
+    return len(out)
+
+
 def utcnow() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -687,9 +733,11 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.executescript(CRITERIA_DDL)
     conn.executescript(ANALYZER_DDL)
     conn.executescript(SALE_KINDS_DDL)
+    conn.executescript(LEGACY_DDL)
     migrate(conn)
     migrate_destinations(conn)
     migrate_analyzer_answers(conn)
+    migrate_legacy_fields(conn)
     conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
     conn.commit()
     return conn

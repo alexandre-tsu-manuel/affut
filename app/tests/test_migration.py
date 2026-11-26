@@ -122,3 +122,31 @@ def test_a_rental_database_without_the_columns_of_lot_h_reads_identically_once_m
     assert all(r[k] is None for r in after["listings"] for k in LOT_H_COLUMNS)
     assert c.execute("SELECT count(*) FROM sale_kinds").fetchone()[0] == 0
     c.close()
+
+
+def test_values_the_former_version_computed_are_kept_frozen(tmp_path):
+    """legacy_fields_v1: surface_eff, layout.office_room and outdoor.cat_safe of the former features.data.home are
+    copied once, before the current code rewrites `home` without them; a later rewrite leaves the copy as it was."""
+    path = tmp_path / "old.db"
+    c = connect(path)
+    run_id = c.execute("INSERT INTO runs(source, started_at) VALUES ('bienici', ?)", (NOW,)).lastrowid
+    ids = [upsert_listing(c, run_id, NOW, "bienici", s, record())[0] for s in "abc"]
+    homes = [{"surface_eff": 61.5, "layout": {"office_room": True, "bedrooms": 2}, "outdoor": {"cat_safe": False}},
+             {"layout": {"bedrooms": 1}}, None]
+    for i, h in zip(ids, homes):
+        c.execute("INSERT INTO features(listing_id, computed_at, rules_version, data) VALUES (?, ?, 1, ?)",
+                  (i, NOW, json.dumps({"home": h} if h is not None else {})))
+    c.executescript("DROP TABLE legacy_fields; DELETE FROM meta WHERE key = 'legacy_fields_v1';")
+    c.commit()
+    c.close()
+    c = connect(path)                                     # the migration runs here
+    rows = {r["listing_id"]: (json.loads(r["data"]), r["computed_at"]) for r in c.execute("SELECT * FROM legacy_fields")}
+    assert rows == {ids[0]: ({"surface_eff": 61.5, "office_room": True, "cat_safe": False}, NOW)}
+    c.execute("UPDATE features SET data = ? WHERE listing_id = ?", (json.dumps({"home": {"layout": {}}}), ids[0]))
+    c.execute("DELETE FROM meta WHERE key = 'legacy_fields_v1'")         # even if the flag were lost
+    c.commit()
+    c.close()
+    c = connect(path)
+    assert {r["listing_id"]: json.loads(r["data"]) for r in c.execute("SELECT * FROM legacy_fields")} \
+        == {ids[0]: {"surface_eff": 61.5, "office_room": True, "cat_safe": False}}
+    c.close()
