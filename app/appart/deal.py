@@ -7,8 +7,11 @@ row written before lot H). Neutral code (dedup, main publication, search) reads 
 from __future__ import annotations
 
 KINDS = ("rent", "buy")
-# The sources that can collect each kind. The others are skipped in buy (and reported as "rent_only").
-SOURCES = {"rent": ("bienici", "inli", "cdchabitat", "jinka", "mail", "captures"), "buy": ("bienici",)}
+# The sources that can collect each kind. The others are skipped in buy (and reported as "rent_only"): in'li and CDC
+# Habitat are landlords, they only let. In buy, every source except Bien'ici reads sales through tables whose sale
+# entries are not validated yet (sources/bienici.SALE_VALIDATED, sale_rules.SALE_VALIDATED; docs/SOURCES.md).
+SOURCES = {"rent": ("bienici", "inli", "cdchabitat", "jinka", "mail", "captures"),
+           "buy": ("bienici", "jinka", "mail", "captures")}
 
 # What household.thresholds returns per usage (§5.3 in rent, §11.2.1 in buy). `budget`: keys read from
 # settings.budget (plus margins.<usage> for collect); `flags`: keys of settings.search returned as they are;

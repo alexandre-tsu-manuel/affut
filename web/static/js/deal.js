@@ -65,8 +65,10 @@ export const isSale = l => !!l && l.deal === 'buy';
 // Sale kinds cut by s.cuts.sale_kind (scoring.js hardCuts); 'standard' and null are a plain sale and always pass.
 export const SALE_KIND_LABEL = { viager: 'viager', occupied: 'vendu loué', bare_ownership: 'nue-propriété', auction: 'vente aux enchères', share: 'vente de parts' };
 // Sources whose sales are collected but not checked yet: the mirror of SALE_VALIDATED in app/appart/sources/bienici.py
-// (a source listed there once its sales are validated leaves this list). Shown as "vente : non validée" in Réglages.
-export const SALE_UNVALIDATED = ['bienici'];
+// and app/appart/sale_rules.py (a source listed there once its sales are validated leaves this list). Shown as
+// "vente : non validée" in Réglages; for mail and captures, api/household names the sites (`sale_unvalidated`).
+export const SALE_UNVALIDATED = ['bienici', 'jinka', 'mail', 'captures'];
+export const SALE_SITE_TEXT = { leboncoin: 'Leboncoin', seloger: 'SeLoger', pap: 'PAP' };
 // The assumptions shown when the household has not entered its own (Réglages, Financement). No default RATE: a rate
 // guessed by the tool would make every monthly cost look exact while it is not.
 export const FINANCE_HINTS = Object.freeze({ years: 25, insurance_pct: 0.3, notary_pct: 7.5, notary_pct_new: 2.5, down_payment: 0 });

@@ -4,7 +4,7 @@
 // collection margin and the financing (no default rate). Every text goes through textContent / setAttribute.
 // The pure parts (switchText, dealPatch) are tested under node (web/tests/dealview.test.js).
 import { registerSection, el, add, field, numInput, parseNum, SOURCE_TEXT } from './settingsview.js';
-import { FINANCE_HINTS, SALE_UNVALIDATED } from './deal.js';
+import { FINANCE_HINTS, SALE_UNVALIDATED, SALE_SITE_TEXT } from './deal.js';
 
 export const KIND_TEXT = { rent: 'Louer', buy: 'Acheter' };
 // What a switch does (§11.2.6), said before it is saved: nothing is deleted, the listings of the other kind are no
@@ -106,5 +106,11 @@ function sourcesBlock(ctx, saved) {
     el('span', { text: SOURCE_TEXT[x.id] || x.id }),
     x.supported === false ? el('span', { class: 'set-badge', text: 'location seulement dans cette version' })
       : el('span', { class: 'set-badge ' + (x.enabled ? 'good' : ''), text: x.enabled ? 'active' : 'inactive' }),
-    x.supported !== false && SALE_UNVALIDATED.includes(x.id) ? el('span', { class: 'set-badge warn', text: 'vente : non validée' }) : null)))];
+    x.supported !== false && SALE_UNVALIDATED.includes(x.id) ? el('span', { class: 'set-badge warn', text: saleBadge(x) }) : null)))];
+}
+
+// "vente : non validée", with the sites of mail / captures whose sale rules are still hypotheses (api/household).
+export function saleBadge(x) {
+  const sites = Array.isArray(x && x.sale_unvalidated) ? x.sale_unvalidated.map(s => SALE_SITE_TEXT[s] || String(s)) : [];
+  return 'vente : non validée' + (sites.length ? ' (' + sites.join(', ') + ')' : '');
 }

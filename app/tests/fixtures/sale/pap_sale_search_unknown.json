@@ -1,0 +1,21 @@
+{
+ "id": "20261121T130000Z-5a1e0005",
+ "received_at": "2026-11-21T13:00:00Z",
+ "site": "pap",
+ "page_type": "search",
+ "url": "https://www.pap.fr/annonce/vente-appartement-trappes-78-g111",
+ "external_id": null,
+ "capture": {
+  "v": 1,
+  "url": "https://www.pap.fr/annonce/vente-appartement-trappes-78-g111",
+  "title": "Vente appartement Trappes",
+  "site": "pap",
+  "page_type": "search",
+  "meta": {},
+  "json": [],
+  "html": "<div class='search-results'>Nouvelle mise en page inconnue</div>",
+  "text": "Vente appartement Trappes",
+  "images": [],
+  "cards": []
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "id": "20261121T090000Z-5a1e0003",
+ "received_at": "2026-11-21T09:00:00Z",
+ "site": "seloger",
+ "page_type": "search",
+ "url": "https://www.seloger.com/classified-search?distributionTypes=Buy&locations=AD08FR0001",
+ "external_id": null,
+ "capture": {
+  "v": 1,
+  "url": "https://www.seloger.com/classified-search?distributionTypes=Buy&locations=AD08FR0001",
+  "site": "seloger",
+  "page_type": "search",
+  "meta": {},
+  "json": [
+   {
+    "kind": "state",
+    "id": "__UFRN_FETCHER__",
+    "text": "window[\"__UFRN_FETCHER__\"]=JSON.parse(\"{\\\"data\\\": {\\\"classified-serp-data\\\": {\\\"classifieds\\\": [\\\"26SALEAAAA01\\\"], \\\"classifiedsData\\\": {\\\"26SALEAAAA01\\\": {\\\"id\\\": \\\"26SALEAAAA01\\\", \\\"brand\\\": \\\"seloger\\\", \\\"metadata\\\": {\\\"isNewBuildProject\\\": true}, \\\"location\\\": {\\\"address\\\": {\\\"city\\\": \\\"Trappes\\\", \\\"zipCode\\\": \\\"78190\\\"}}, \\\"hardFacts\\\": {\\\"title\\\": \\\"Appartement \\u00e0 vendre\\\", \\\"facts\\\": [{\\\"type\\\": \\\"numberOfRooms\\\", \\\"splitValue\\\": \\\"3\\\"}, {\\\"type\\\": \\\"livingSpace\\\", \\\"splitValue\\\": \\\"66\\\"}], \\\"price\\\": {\\\"value\\\": \\\"312 000 \\u20ac\\\", \\\"formatted\\\": \\\"312 000 \\u20ac\\\"}}, \\\"mainDescription\\\": {\\\"headline\\\": \\\"Appartement 3 pi\\u00e8ces - Trappes\\\", \\\"description\\\": \\\"Programme neuf, livraison 2027. Frais de notaire r\\u00e9duits.\\\"}, \\\"url\\\": \\\"https://www.seloger.com/annonces/achat/appartement/trappes-78/26SALEAAAA01\\\", \\\"rawData\\\": {\\\"distributionType\\\": \\\"BUY\\\", \\\"price\\\": 312000, \\\"surface\\\": {\\\"main\\\": 66}, \\\"nbroom\\\": 3}}}}}}\");"
+   }
+  ],
+  "html": "<div><div data-testid=\"serp-core-classified-card-testid\"><a data-testid=\"card-mfe-covering-link-testid\" href=\"https://www.seloger.com/annonces/achat/maison/trappes-78/26SALEAAAA02\"></a><div data-testid=\"cardmfe-price-testid\" aria-label=\"1250000 €\">1 250 000&nbsp;€</div><div><div>Maison à vendre</div><div data-testid=\"cardmfe-keyfacts-testid\"><div>6 pièces</div><div>·</div><div>160 m²</div></div></div><div data-testid=\"cardmfe-description-box-address\">Trappes (78190)</div></div></div>",
+  "text": "",
+  "images": []
+ }
+}

@@ -154,11 +154,11 @@ def test_collect_of_a_purchase_skips_the_rent_only_sources(cfg, monkeypatch, cap
     b.raw.setdefault("recheck", {})["enabled"] = False
     with caplog.at_level("INFO", logger="appart.collect"):
         assert collect.collect(b, only="inli") == 0                  # nothing to collect for a purchase: no failure
-        b.raw.setdefault("collect", {})["sources"] = ["bienici", "inli", "jinka", "mail", "captures"]
+        b.raw.setdefault("collect", {})["sources"] = ["bienici", "inli", "cdchabitat", "jinka"]
         assert collect.collect(b) == 0
-    assert ran == ["bienici"]
+    assert ran == ["bienici", "jinka"]            # jinka, mail and captures read sales (sale_rules, not validated)
     said = [r.getMessage() for r in caplog.records if "location seulement" in r.getMessage()]
-    assert {m.split(":")[0] for m in said} == {"inli", "jinka", "mail", "captures"}
+    assert {m.split(":")[0] for m in said} == {"inli", "cdchabitat"}
 
 
 def test_status_and_config_check_of_a_purchase(cfg, tmp_path, monkeypatch, capsys):
@@ -205,12 +205,12 @@ def test_someone_who_wants_to_buy_is_a_wanted_ad_on_a_sale_only():
                            "deal": "buy"})["kind"] == "offer"
 
 
-def test_duel_reasons_answer_notes_and_captures_stop_in_buy(cfg, conn):
+def test_duel_reasons_and_answer_notes_stop_in_buy_captures_run(cfg, conn):
     from appart import answernotes, captures, duelreasons
     b = buy_cfg(cfg)
     b.raw.setdefault("enrich", {})["enabled"] = True
     never = lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not be called"))
     assert duelreasons.run(conn, b, dashboard=never, call=never)["stopped"] == "location seulement"
     assert answernotes.run(b, dashboard=never, call=never)["stopped"] == "location seulement"
-    out = captures.run(conn, b)
-    assert out["stopped"] == "location seulement" and out["captures"] == 0 and out["runs"] == []
+    out = captures.run(conn, b)                  # the captures read sales now (sale_rules), flagged as not validated
+    assert "stopped" not in out and out["captures"] == 0 and out["sale_unvalidated"] == ["leboncoin", "seloger", "pap"]

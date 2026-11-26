@@ -1,0 +1,25 @@
+{
+ "id": "20261121T110000Z-5a1e0001",
+ "received_at": "2026-11-21T11:00:00Z",
+ "site": "leboncoin",
+ "page_type": "ad",
+ "url": "https://www.leboncoin.fr/ad/ventes_immobilieres/9900000101",
+ "external_id": "9900000101",
+ "capture": {
+  "v": 1,
+  "url": "https://www.leboncoin.fr/ad/ventes_immobilieres/9900000101",
+  "site": "leboncoin",
+  "page_type": "ad",
+  "meta": {},
+  "json": [
+   {
+    "kind": "next_data",
+    "id": "__NEXT_DATA__",
+    "text": "{\"props\": {\"pageProps\": {\"ad\": {\"list_id\": 9900000101, \"first_publication_date\": \"2026-11-20 09:00:00\", \"index_date\": \"2026-11-21 10:00:00\", \"status\": \"active\", \"category_id\": \"9\", \"category_name\": \"Ventes immobilières\", \"subject\": \"Appartement 3 pièces 70 m²\", \"body\": \"Appartement traversant, séjour, deux chambres. Copropriété de 42 lots. Charges annuelles : 1 800 €. Taxe foncière : 950 €. Honoraires à la charge du vendeur. Aucune procédure en cours.\", \"ad_type\": \"offer\", \"url\": \"https://www.leboncoin.fr/ad/ventes_immobilieres/9900000101\", \"price\": [249000], \"price_cents\": 24900000, \"attributes\": [{\"key\": \"real_estate_type\", \"value\": \"2\", \"values\": [\"2\"], \"value_label\": \"Appartement\"}, {\"key\": \"square\", \"value\": \"70\", \"values\": [\"70\"], \"value_label\": \"70 m²\"}, {\"key\": \"rooms\", \"value\": \"3\", \"values\": [\"3\"], \"value_label\": \"3\"}, {\"key\": \"lease_type\", \"value\": \"sell\", \"values\": [\"sell\"], \"value_label\": \"Vente\"}, {\"key\": \"immo_sell_type\", \"value\": \"old\", \"values\": [\"old\"], \"value_label\": \"Ancien\"}, {\"key\": \"energy_rate\", \"value\": \"c\", \"values\": [\"c\"], \"value_label\": \"C\"}], \"location\": {\"city\": \"Trappes\", \"zipcode\": \"78190\", \"lat\": 48.7751, \"lng\": 1.9992, \"source\": \"city\", \"type\": \"city\", \"is_shape\": true}, \"owner\": {\"type\": \"pro\", \"name\": \"AGENCE TEST\"}}}}, \"page\": \"/ad/[category]/[id]\"}"
+   }
+  ],
+  "html": "<main></main>",
+  "text": "",
+  "images": []
+ }
+}

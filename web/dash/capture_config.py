@@ -204,6 +204,9 @@ class Autopilot(_M):
     outOfCriteria: bool | None = None       # extension 0.5.3+: also open the ads out of the owners' criteria (default: no)
     start_search: str | None = Field(None, pattern=r"^https://[^\s]{4,1000}$")     # the owner's own search: where "Activer" starts
                                                                                   # when the browser has not seen one yet
+    # the same for a household that BUYS (search.kind = "buy"): served as `start_search` by `served()`, never as
+    # itself (the extension does not know the key). HYPOTHESIS: the sale searches of the site are not validated.
+    start_search_buy: str | None = Field(None, pattern=r"^https://[^\s]{4,1000}$")
 
 
 class Walk(_M):
@@ -382,19 +385,38 @@ def autopilot_sites() -> frozenset[str]:
     return frozenset(s for s in sites if isinstance(s, str)) if isinstance(sites, list) else frozenset()
 
 
-def served(allowed: frozenset[str] | set[str] | None = None) -> dict:
+def served(allowed: frozenset[str] | set[str] | None = None, kind: str | None = None) -> dict:
     """The document GET api/capture/config serves: the file in force, plus, for EVERY site, `autopilot.allowed`
     (true only when the site is in `allowed`, by default `autopilot_sites()`). Extension 0.6.0 switches a site's
     autopilot on only when this is true AND the member ticked, in the extension's options, his own declaration for
     that site; 0.5.3 ignores the key. The file itself cannot say `allowed` (the model refuses the key): only the
-    household's owner can, from the Réglages page."""
+    household's owner can, from the Réglages page.
+    `kind` (default: the household's search.kind): a household that buys gets each site's `start_search_buy` as its
+    `start_search` (none when the site declares no sale search); the key `start_search_buy` itself is never served."""
     allowed = autopilot_sites() if allowed is None else frozenset(allowed)
+    buying = household_kind() == "buy" if kind is None else kind == "buy"
     doc = copy.deepcopy(get().raw)
     for site in doc.get("sites", []):
         ap = site.get("autopilot")
         site["autopilot"] = dict(ap) if isinstance(ap, dict) else {}
+        # the start search of the kind the household searches (rent / buy); the buy one is never served as itself
+        buy_start = site["autopilot"].pop("start_search_buy", None)
+        if buying:
+            if buy_start:
+                site["autopilot"]["start_search"] = buy_start
+            else:
+                site["autopilot"].pop("start_search", None)        # a rental search is no start for a purchase
         site["autopilot"]["allowed"] = site.get("id") in allowed
     return doc
+
+
+def household_kind() -> str:
+    """search.kind of the household ("rent" when it cannot be read: the file is then served as it always was)."""
+    try:
+        from appart import household
+        return household.load().kind
+    except Exception:                                    # no deploy, no database, invalid row
+        return "rent"
 
 
 def error() -> str | None:

@@ -20,6 +20,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlsplit
 
+from .. import sale_rules
 from ..http import FetchError
 from ..store import signature
 from .base import Check, Item, SearchResult, Source, scope_check
@@ -85,8 +86,32 @@ def _flag(v):
     return None if v is None else bool(v)
 
 
+def ad_deal(ad: dict) -> str:
+    """"buy" for an ad that `search_type` says is a sale (sale_rules.JINKA: sale values NOT VALIDATED), else "rent"
+    (every ad read so far says "for_rent")."""
+    t = sale_rules.JINKA["search_type"]
+    return t["values"].get(str(ad.get(t["key"]) or "").strip().lower(), "rent")
+
+
+def sale_record(ad: dict, rec: dict) -> dict:
+    """The record of a sale ad: no rent column; `deal`, `price` (sale_rules.JINKA price keys, bounded, else unknown)
+    and the sale fields its description states."""
+    for k in sale_rules.RENT_RECORD_KEYS:
+        rec.pop(k, None)
+    price = next((ad.get(k) for k in sale_rules.JINKA["price_keys"] if ad.get(k) is not None), None)
+    rec.update(deal="buy", price=sale_rules.bounded("price", price), price_kind="sale")
+    for k, v in sale_rules.text_fields("jinka", ad.get("description")).items():
+        rec.setdefault(k, v)
+    return rec
+
+
 def normalize(ad: dict, commune_index=None, assumed_precision_m=None) -> dict:
-    """Jinka ad object -> normalized listing fields (full record)."""
+    """Jinka ad object -> normalized listing fields (full record). A sale ad (`ad_deal`): `sale_record`."""
+    rec = _normalize(ad, commune_index, assumed_precision_m)
+    return sale_record(ad, rec) if ad_deal(ad) == "buy" else rec
+
+
+def _normalize(ad: dict, commune_index=None, assumed_precision_m=None) -> dict:
     f = ad.get("features") or {}
     if f.get("parking") or f.get("box"):
         parking = "yes"
@@ -180,6 +205,8 @@ class Jinka(Source):
 
     def search(self, client) -> SearchResult:
         result = SearchResult()
+        if getattr(self.cfg, "deal", "rent") == "buy" and sale_rules.warn_once("jinka"):
+            result.notes["sale_validated"] = False
         retries = int(self.cfg.http.get("search_retries", 1))
         precision = self.conf.get("assumed_geo_precision_m")
         try:

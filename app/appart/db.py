@@ -340,8 +340,11 @@ CREATE TABLE IF NOT EXISTS capture_log (
     n_out_of_scope INTEGER,                 -- of which outside the collection scope (scope_skips)
     error          TEXT,                    -- why nothing could be read (the capture then stays unprocessed for the dashboard)
     signature      TEXT,                    -- search captures: the search's signature (captures.search_signature)
-    search_role    TEXT                     -- search captures of a site that declares the owner's search(es): owner | foreign
+    search_role    TEXT,                    -- search captures of a site that declares the owner's search(es): owner | foreign
                                             -- (foreign: gave no `listing_searches` membership); NULL otherwise
+    deal_kind      TEXT,                    -- the page is a sale ('buy') or rental ('rent') page (sale_rules); NULL: unknown
+    household_kind TEXT,                    -- the kind the household searched when the capture was processed
+    sale_rules     TEXT                     -- sale_rules.fingerprint(site) then: a sale page is read again when it changes
 );
 -- One row per (listing, search) in which a search-page capture DISPLAYED the listing. A search is named by its
 -- signature (captures.search_signature: site, path, sorted parameters without the page and the volatile ones).
@@ -654,7 +657,7 @@ def migrate(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE listing_dups ADD COLUMN flat_id INTEGER")
     if conn.execute("SELECT 1 FROM sqlite_master WHERE name='capture_log'").fetchone():
         have = {r[1] for r in conn.execute("PRAGMA table_info(capture_log)")}
-        for name in ("signature", "search_role"):
+        for name in ("signature", "search_role", "deal_kind", "household_kind", "sale_rules"):
             if name not in have:
                 conn.execute(f"ALTER TABLE capture_log ADD COLUMN {name} TEXT")
     if conn.execute("SELECT 1 FROM sqlite_master WHERE name='walk_log'").fetchone():

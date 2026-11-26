@@ -19,10 +19,13 @@ import html as _html
 import json
 import math
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
+
+from . import sale_rules
 
 PARSER_VERSION = 3          # raise when a parser improves: every capture is then processed again by the next run
 #                             (NOT raised when the pap parser was added, 2026-11-16: no pap capture existed, and a
@@ -46,6 +49,19 @@ class Draft:
     shown: bool = True                  # the page displayed this ad (False: only present in a stale blob)
     facts: dict = field(default_factory=dict)       # for features.home (energy cost range, outdoor, counts...)
     extra: dict = field(default_factory=dict)       # price_basis, advertiser_type, legacy_id, image_keys...
+
+
+# ---- sale pages (docs/SOURCES.md, "Sale mode of the captures"): the price ceiling of the page being read ---------
+# A rental page is read exactly as before (ceiling 100000). `parse` raises the ceiling, and lets the price patterns
+# accept a sale price, only while it reads a page that `sale_rules.page_deal` recognises as a sale page; the drafts
+# of that page are then turned into sale drafts (`sale_rules.to_sale`): a sale price never lands in a rent column.
+_SALE_PAGE: ContextVar[bool] = ContextVar("sale_page", default=False)
+RENT_CEILING = 100000
+
+
+def _hi(rent_ceiling: float = RENT_CEILING) -> float:
+    """The upper bound of an amount: `rent_ceiling` on a rental page, sale_rules.SALE_MAX on a sale page."""
+    return max(rent_ceiling, sale_rules.SALE_MAX) if _SALE_PAGE.get() else rent_ceiling
 
 
 # ---- small helpers -------------------------------------------------------------------------------------------
@@ -242,9 +258,9 @@ def lbc_ad_draft(ad: dict, kind: str, basis: str = "blob") -> Draft | None:
     url = url or f"https://{LBC_HOST}/ad/locations/{sid}"
     price = None
     if isinstance(ad.get("price"), list) and ad["price"]:
-        price = _num(ad["price"][0], 1, 100000)
+        price = _num(ad["price"][0], 1, _hi())
     if price is None and ad.get("price_cents") is not None:
-        cents = _num(ad.get("price_cents"), 100, 10000000)
+        cents = _num(ad.get("price_cents"), 100, _hi() * 100)
         price = None if cents is None else cents / 100
     charges = _num(val("monthly_charges"), 0, 5000)
     hc = _num(val("rent_excluding_charges"), 1, 100000)
@@ -397,7 +413,7 @@ def lbc_cards(html: str) -> list[dict]:
         tags = []
         for t in texts:
             if t.startswith("Prix:"):
-                card["price"] = _num(t, 1, 100000)
+                card["price"] = _num(t, 1, _hi())
                 if "baisse de prix" in t.lower():
                     card["price_drop"] = True
             elif "·" in t and "summary" not in card:
@@ -502,7 +518,7 @@ def lbc_card_from_lines(sid: str, url: str, lines: list[str], images: list[str])
     tags = []
     for t in lines:
         if t.startswith("Prix:"):
-            card.setdefault("price", _num(t, 1, 100000))
+            card.setdefault("price", _num(t, 1, _hi()))
             if "baisse de prix" in t.lower():
                 card["price_drop"] = True
         elif "·" in t and "summary" not in card and re.search(r"\d ?m²", t):
@@ -554,9 +570,9 @@ def sl_card_from_lines(sid: str, url: str, lines: list[str], images: list[str]) 
     card: dict = {"id": sid, "url": url}
     for t in lines:
         for f in [x.strip() for x in t.split("·")] if "·" in t else [t]:
-            if re.fullmatch(r"[\d ]{3,7} ?€", f):
-                card.setdefault("price", _num(f, 1, 100000))
-            elif re.fullmatch(r"[A-ZÉ][\w' -]{2,40} à louer", f):
+            if re.fullmatch(r"[\d ]{3,11} ?€" if _SALE_PAGE.get() else r"[\d ]{3,7} ?€", f):
+                card.setdefault("price", _num(f, 1, _hi()))
+            elif re.fullmatch(r"[A-ZÉ][\w' -]{2,40} à (?:louer|vendre)" if _SALE_PAGE.get() else r"[A-ZÉ][\w' -]{2,40} à louer", f):
                 card.setdefault("kind_label", f)
             elif re.fullmatch(r"\d{1,2} pièces?", f):
                 card.setdefault("rooms", int(f.split()[0]))
@@ -766,9 +782,9 @@ def sl_entry_draft(e: dict, kind: str, basis: str = "blob") -> Draft | None:
     rec: dict = {"url": url, "title": _text(desc.get("headline")) or _text(hf.get("title"))}
     extra: dict = {"legacy_id": _text(str(md["legacyId"])) if md.get("legacyId") else None}
     price_o = hf.get("price") if isinstance(hf.get("price"), dict) else {}
-    price = _num(rd.get("price"), 1, 100000)
+    price = _num(rd.get("price"), 1, _hi())
     if price is None:
-        price = _num(price_o.get("value"), 1, 100000)
+        price = _num(price_o.get("value"), 1, _hi())
     lab = f"{price_o.get('chargesLabel') or ''} {price_o.get('additionalInformation') or ''}".lower()
     if re.search(r"\bcc\b|charges comprises", lab):
         rec["rent_cc"], extra["price_basis"] = price, "cc"
@@ -861,7 +877,7 @@ def sl_cards(html: str) -> list[dict]:
         card: dict = {"id": sid, "url": url}
         price = node.find(attrs={"data-testid": "cardmfe-price-testid"})
         if price is not None:
-            card["price"] = _num(price.get("aria-label") or price.get_text(" "), 1, 100000)
+            card["price"] = _num(price.get("aria-label") or price.get_text(" "), 1, _hi())
         kf = node.find(attrs={"data-testid": "cardmfe-keyfacts-testid"})
         if kf is not None:
             facts = [re.sub(r"\s+", " ", d.get_text(" ")).strip() for d in kf.find_all("div", recursive=False)]
@@ -976,7 +992,7 @@ def _sl_amount(value, aria=None) -> float | None:
         if isinstance(s, str):
             m = SL_AMOUNT.match(s.strip())
             if m:
-                x = _num(m.group(1), 0, 1000000)
+                x = _num(m.group(1), 0, _hi(1000000))
                 if x is not None:
                     return x
     return None
@@ -1311,7 +1327,7 @@ def _sl_src_from_blob(cl: dict) -> dict:
         for a in _dicts(sp.get("additional")):
             if re.search(r"d[ée]p[ôo]t de garantie", str(a.get("label") or ""), re.I) and isinstance(a.get("text"), str):
                 items.append({"label": "Dépôt de garantie", "main": False, "monthly": False, "text": a["text"],
-                              "amount": _num(a["text"], 0, 1000000)})
+                              "amount": _num(a["text"], 0, _hi(1000000))})
     src["price_items"] = items
     # features: the full list when the page has it, else the preview; the ones the site detected itself in the text
     # ("enrichment": "ai", shown as "Caractéristiques détectées par IA — Bêta") are kept apart, never as facts
@@ -1573,6 +1589,12 @@ def sl_ad_draft(src: dict, url: str | None, basis: str, item: dict) -> Draft | N
     facts: dict = {}
     p_rec, p_facts, p_extra = sl_price_facts(src.get("price_items") or [], src.get("price_label"), src.get("headline_price"))
     rec.update(p_rec), facts.update(p_facts), extra.update(p_extra)
+    if _SALE_PAGE.get():
+        # a sale page: the cost lines as written ("Taxe foncière", "Honoraires à la charge de…"), for sale_rules
+        lines = [" ".join(x for x in (it.get("label"), it.get("text")) if isinstance(x, str) and x.strip())
+                 for it in src.get("price_items") or [] if isinstance(it, dict)]
+        if any(lines):
+            extra["sale_lines"] = [x[:300] for x in lines if x][:40]
     f_rec, f_facts = sl_feature_facts(src.get("features") or [], positives=bool(src.get("features_complete")))
     hard = src.get("facts") or {}
 
@@ -1803,6 +1825,12 @@ PAP_MONTHS = {"janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4, 
 PAP_PUBLISHED = re.compile(r"Publi[ée]e?\s+le\s+(\d{1,2})(?:er)?\s+([a-zéûô]+)\s+(\d{4})", re.I)
 PAP_GALLERY = 'a[data-fancybox="galerie"]'                        # the ad's OWN pictures (carousel or `.no-carousel`)
 PAP_PRICE = re.compile(r"(?<![\d.,])(\d{1,3}(?:[ .  ]?\d{3})?)(?:,\d{1,2})?\s?(?:€|euros?\b|EUR\b)", re.I)
+# a sale page only (`_SALE_PAGE`): up to two groups of thousands ("1 250 000 €")
+PAP_PRICE_SALE = re.compile(PAP_PRICE.pattern.replace(r"\d{3})?)", r"\d{3}){0,2})", 1), re.I)
+
+
+def _pap_price() -> re.Pattern:
+    return PAP_PRICE_SALE if _SALE_PAGE.get() else PAP_PRICE
 PAP_CC = re.compile(r"charges\s+comprises|\bC\.?C\b\.?|\bTCC\b", re.I)
 PAP_HC = re.compile(r"hors\s+charges|\bH\.?C\b\.?|(?:\+|plus)\s*(?:les\s+)?charges|charges\s+en\s+(?:sus|plus)", re.I)
 PAP_CHARGES = re.compile(r"(?:dont|\+|plus|provisions?\s+(?:pour|sur)|et)\s+(?:les\s+)?charges[^\d\n€]{0,40}?(\d{1,4})\s?(?:€|euros?\b)"
@@ -1840,8 +1868,8 @@ def _pap_lines(text) -> list[str]:
 
 def _pap_amount(text) -> float | None:
     """The first amount in euros of a text: '1.018 €' / '1 018 €' / '1018 euros' -> 1018.0."""
-    m = PAP_PRICE.search(str(text or "").replace("&euro;", "€"))
-    return _num(re.sub(r"[ .  ]", "", m.group(1)), 1, 100000) if m else None
+    m = _pap_price().search(str(text or "").replace("&euro;", "€"))
+    return _num(re.sub(r"[ .  ]", "", m.group(1)), 1, _hi()) if m else None
 
 
 def _pap_basis(text) -> str | None:
@@ -1927,7 +1955,7 @@ def _pap_ld(cap: dict) -> tuple[dict, list[str]]:
             for o in ([offers] if isinstance(offers, dict) else offers or []) + ([d] if "offer" in low else []):
                 if isinstance(o, dict):
                     spec = o.get("priceSpecification") if isinstance(o.get("priceSpecification"), dict) else {}
-                    put("price", _num(o.get("price") if o.get("price") is not None else spec.get("price"), 1, 100000))
+                    put("price", _num(o.get("price") if o.get("price") is not None else spec.get("price"), 1, _hi()))
             fs = d.get("floorSize")
             put("surface", _num(fs.get("value") if isinstance(fs, dict) else fs, 5, 2000))
             nr = d.get("numberOfRooms")
@@ -2147,7 +2175,7 @@ def pap_ad_page(doc: dict) -> Draft:
     facts: dict = {}
     fin = page.get("finance") or {}
     # ---- price basis: only what the page SAYS next to its price; otherwise ASSUMED with charges (flagged) ------
-    near = [x for x in lines[:200] if PAP_PRICE.search(x) and len(x) <= 160]
+    near = [x for x in lines[:200] if _pap_price().search(x) and len(x) <= 160]
     said = _pap_basis(" ".join(x for x in (h1, og_title) if x)) or _pap_basis(" \n ".join(near))
     charges = None
     for x in near + ([ld.get("description")] if ld.get("description") else []):
@@ -2322,7 +2350,7 @@ def pap_card_from_lines(sid: str, url: str, lines: list[str], images: list[str])
     lines = [t for t in lines if re.search(r"[0-9A-Za-zÀ-ÿ]", t)]            # without "‹›", the arrows of the carousel
     # the price line, among the first lines; what stands before it is a badge ("À la une", "Visite virtuelle", or a
     # label this parser does not know yet: kept as written, never read as the commune)
-    at = next((i for i, t in enumerate(lines[:5]) if PAP_PRICE.search(t) and len(t) <= 60 and not re.search(r"/\s?m(?:²|2)", t)
+    at = next((i for i, t in enumerate(lines[:5]) if _pap_price().search(t) and len(t) <= 60 and not re.search(r"/\s?m(?:²|2)", t)
                and all(len(x) <= 30 and not re.search(r"\d", x) for x in lines[:i])), None)
     rest, badges = [], []
     for i, t in enumerate(lines):
@@ -2568,7 +2596,10 @@ PARSERS = {"leboncoin": parse_leboncoin, "seloger": parse_seloger, "pap": parse_
 
 
 def parse(doc: dict) -> list[Draft]:
-    """Drafts of one stored capture. Raises ParseProblem when nothing can be read."""
+    """Drafts of one stored capture. Raises ParseProblem when nothing can be read.
+    Rent or sale (sale_rules): a page recognised as a sale page is read with the sale ceiling; every draft is then
+    sorted by its own kind (`sale_rules.draft_deal`): a sale draft holds `deal`/`price`, never a rent column; a
+    rental draft read on a sale page loses any amount above the rent ceiling. A rental page reads as before."""
     site = doc.get("site")
     if site not in PARSERS:
         raise ParseProblem(f"unknown site {site!r}")
@@ -2576,4 +2607,17 @@ def parse(doc: dict) -> list[Draft]:
         raise ParseProblem(f"unknown page type {doc.get('page_type')!r}")
     if not isinstance(doc.get("capture"), dict):
         raise ParseProblem("capture payload missing")
-    return PARSERS[site](doc)
+    page = sale_rules.page_deal(site, doc)
+    token = _SALE_PAGE.set(page == "buy")
+    try:
+        drafts = PARSERS[site](doc)
+    finally:
+        _SALE_PAGE.reset(token)
+    for d in drafts:
+        if sale_rules.draft_deal(site, d, page) == "buy":
+            sale_rules.to_sale(site, d)
+        elif page == "buy":
+            for k in ("rent_cc", "rent_hc", "charges"):
+                if isinstance(d.record.get(k), (int, float)) and d.record[k] > RENT_CEILING:
+                    d.record.pop(k)
+    return drafts

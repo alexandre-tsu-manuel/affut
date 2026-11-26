@@ -32,9 +32,11 @@ Affût ne lit alors que ce que le site vous a envoyé ou que vous avez affiché 
 
 ## Location ou achat
 
-Un foyer qui achète (`household set search.kind '"buy"'`) ne collecte qu'avec les sources qui savent lire des ventes.
-En v1, seule `bienici` en est capable. Les autres (`inli`, `cdchabitat`, `jinka`, `mail`, `captures`) restent
-« location seulement » :
+A household that buys (`household set search.kind '"buy"'`) collects only with the sources that can read sales:
+`bienici`, `jinka`, `mail` (Leboncoin, SeLoger and PAP alerts) and `captures` (Leboncoin, SeLoger and PAP pages
+opened in Chrome). Every one of them reads sales from **assumed** rules, not yet checked against real pages: see
+"Bien'ici en vente : non validée" below and "Sale mode of the mail alerts, captures and Jinka". `inli` and
+`cdchabitat` are social landlords: they only let, and stay « location seulement » :
 
 - la collecte les saute et l'écrit dans son journal (une ligne par source, jamais une erreur) ;
 - `status` les liste sous « location seulement » ;
@@ -70,6 +72,67 @@ Pour valider (à faire à la main, par le propriétaire de l'installation, jamai
    (`app/tests/test_parsers.py`).
 5. Passer `SALE_VALIDATED` à `True`, retirer la mention « non validée » de la page Réglages (`dealview.js`), lancer
    `cd app && uv run pytest`.
+
+### Sale mode of the mail alerts, captures and Jinka: NOT VALIDATED
+
+No real sale page, sale alert e-mail or Jinka sale ad has been read yet. Everything that tells a sale from a rental,
+and every sale field, is an assumption kept in **one table per site** in `app/appart/sale_rules.py` (`LEBONCOIN`,
+`SELOGER`, `PAP`, `JINKA`), flagged by `SALE_VALIDATED[site] = False`:
+
+| Site | Sale page or ad recognised by (assumed) | Sale fields read when the page states them |
+|---|---|---|
+| Leboncoin | ad address `/ad/ventes_immobilieres/…`, search `category=9` or `/c/ventes_immobilieres`, `category_id` 9 or the `lease_type` attribute `sell` in the page data, a « Vente » title | price; attributes `annual_charges`, `property_tax`, `nb_lots`, `agency_fees_percentage`, `immo_sell_type` (new/old, viager); labels of the description |
+| SeLoger | ad address `/annonces/achat/…` or `/annonce/vente/…`, search `distributionTypes=Buy`, `rawData.distributionType` BUY/SALE, « … à vendre » | `rawData.price`, `metadata.isNewBuildProject`, `rawData.distributionSubType`, the cost lines of the ad page, labels |
+| PAP | the ad address does not say its kind: the `sku` `vente-…` of its page data, a title starting with « Vente »; search `/annonce/vente-…` | price (up to 999 999 999 €), labels (« quote-part de charges », « taxe foncière », lots…) |
+| Jinka | `search_type` `for_sale` / `sale` / `buy` (every ad seen so far says `for_rent`) | `price` (else `rent`), labels of the description |
+
+The labels shared by all sites (lots, condo fees per year or per month, property tax, price without fees, fees %,
+who pays the fees, procedure, VEFA / programme neuf) are `COMMON_LABELS`. The nature (viager, nue-propriété,
+enchères, vendu loué, parts) is read from the text by `app/appart/buyrules.py`, as for Bien'ici.
+
+What the code guarantees whatever the tables say:
+
+- a sale never fills a rent column (`rent_cc`, `rent_hc`, `charges`…) and a rental never fills `price`;
+- a field not found, or outside plausible bounds (`_BOUNDS`), stays unknown and the ad is kept: no exception, no
+  invented value; `extra.sale.missing` lists what was not found;
+- an ad of the other kind than the household's search is set aside (`scope_skips`, reason `deal:buy` or `deal:rent`),
+  and a stored listing of the other kind is never overwritten;
+- a page the parser does not understand is logged as an error and kept intact; it is read again by itself when the
+  site's table changes (`capture_log.sale_rules`, a fingerprint of the table) or the household switches kind;
+- rental pages are read exactly as before (same records, same search signatures).
+
+While a site is not validated: each collect of a buying household logs a warning per site, `status` prints
+"NOT VALIDATED" under `jinka` and in its "sale pages and alert e-mails" section, and the Réglages page shows the badge
+« vente : non validée » next to `jinka`, `mail` and `captures` (with the sites concerned).
+
+The extension needs no new code: `web/dash/capture_config.json` already matches the Leboncoin and SeLoger sale
+addresses, now accepts PAP's `/annonce/vente-…` searches, and gives PAP an `autopilot.start_search_buy`. The server
+serves it as `start_search` to a household that buys (`dash/capture_config.py`, `served`); the Leboncoin and SeLoger
+autopilot start searches stay those of a rental, and the household's own declared searches come first anyway.
+
+Jinka: its API does not document the kind of an ad. The `search_type` field seen in every ad says `for_rent`; a sale
+is assumed to say `for_sale` (or `sale`, `buy`). If Jinka sales come out as rentals, or the reverse, correct
+`JINKA["search_type"]`. An alert of the wrong kind on the Jinka account is set aside, never mixed.
+
+#### Validating the sale mode of a site
+
+To be done by hand by the owner of the installation, never by a test (no test or tool ever opens these sites):
+
+1. In Chrome with the extension, open three sale pages of the site yourself: one search page, one ad with condo
+   fees and property tax, and if possible a viager or a new-build programme. For the mail channel, let one sale alert
+   arrive in the mailbox.
+2. Run `cd app && uv run python -m appart captures --diagnose --site leboncoin` (or `seloger`, `pap`; add
+   `--all-pages` to see the rental pages too, `--limit N` for more). It reads the stored captures only, writes
+   nothing, and prints per page the kind found and the rule that decided it, then per ad its kind, price, the sale
+   fields found, those missing, and any rent key (there must be none on a sale).
+3. Where a kind, a price or a field is wrong or missing, correct that site's table in `app/appart/sale_rules.py`.
+   Copy the anonymised shape of the page into a fixture under `app/tests/fixtures/sale/` (fictitious addresses,
+   references, names, phones and photo addresses; keep the field names and value types) and assert it in
+   `app/tests/test_sale_captures.py`.
+4. Run `captures --diagnose` again: the pages are re-read with the corrected table. The next `captures` run re-reads
+   the sale pages stored before by itself (their table fingerprint changed).
+5. Set `SALE_VALIDATED[site] = True`, remove the site from `SALE_UNVALIDATED` in `web/static/js/deal.js` once mail,
+   captures and Jinka are all validated, and run `cd app && uv run pytest`.
 
 ## Sobriété des requêtes
 
