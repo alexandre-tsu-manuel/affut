@@ -253,8 +253,8 @@ def make_client(cfg: Config, save_dir: Path | None = None) -> PoliteClient:
 
 def run_jobs(cfg: Config) -> None:
     """The pending jobs of the household's changes (docs/ARCHITECTURE.md §6.3), before the sources: a moved
-    destination is recomputed before the new listings are scored against it. The data pipeline (region-build) is
-    left to cron. Never fails."""
+    destination is recomputed before the new listings are scored against it. The criteria jobs are left to the
+    scheduled `jobs` command. Never fails."""
     try:
         from . import jobs
         res = jobs.run(cfg, kinds=("transit-profile", "dest-features", "scope-build"))

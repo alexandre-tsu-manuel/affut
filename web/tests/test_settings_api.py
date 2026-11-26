@@ -229,6 +229,7 @@ def test_jobs_status_places(house):
     assert st["jobs"]["pending"] == 1 and st["sources"]["key"] == "sources.enabled"
     assert "bienici" in st["sources"]["known"] and set(st["services"]) == {"enrich", "routing", "journeys"}
     assert st["region"]["id"] == "idf" and "timetable" in st["region"]
+    assert {"days_left", "advice"} <= set(st["region"]["timetable"])
     assert st["legacy_basic"]["enabled"] is True
 
 
@@ -266,3 +267,16 @@ def test_new_installation_without_row(house, authkit):
     r = put(p1, s["settings"], 0)
     assert r.status_code == 200 and r.json()["revision"] == 1
     assert p1.get("/api/household").json()["setup"]["done"] is True
+
+
+def test_timetable_advice_when_the_calendar_ends():
+    from datetime import date
+
+    from dash.settings_api import timetable_advice
+    today = date(2026, 11, 26)
+    assert timetable_advice(None, today) == {"days_left": None, "advice": None}
+    assert timetable_advice({"from": "2026-11-01", "to": "2027-01-31"}, today) == {"days_left": 66, "advice": None}
+    soon = timetable_advice({"from": "2026-11-01", "to": "2026-12-01"}, today)
+    assert soon["days_left"] == 5 and "jusqu'au 2026-12-01" in soon["advice"] and "region build" in soon["advice"]
+    over = timetable_advice({"from": "2026-11-01", "to": "2026-11-20"}, today)
+    assert over["days_left"] == -6 and "expiré le 2026-11-20" in over["advice"]

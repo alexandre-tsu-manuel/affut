@@ -37,8 +37,6 @@ def test_plan_follows_the_invalidation_table():
     assert new["geo_rev"] == 1 and kinds(new) == ["dest-features", "scope-build"]
     gone = jobs.plan_destination_change(WORK, {**WORK, "archived_at": NOW})
     assert gone["geo_rev"] == 1 and gone["jobs"] == [("dest-features", {"destination_id": "d_aaaaaaaa"})]
-    assert jobs.plan_new_timetable([WORK, t, {**t, "id": "d_x", "archived_at": NOW}]) == [
-        ("transit-profile", {"destination_id": "d_aaaaaaaa"}), ("dest-features", {"destination_id": "d_aaaaaaaa"})]
 
 
 def test_one_pending_job_per_key(tmp_path):

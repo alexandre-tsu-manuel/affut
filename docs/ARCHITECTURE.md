@@ -363,9 +363,13 @@ written for the primary destination of each mode and read as a fallback under th
 | `transit-profile` | A new or moved transit destination | `journeys.build(cfg, destination=id)`: the transit profile of that destination. |
 | `dest-features` | A new or moved destination, a mode change | Purges its cache rows, then `compute_dest`, active listings first, in batches of 200. |
 | `scope-build` | A change of zone or excluded departments | `region.build(cfg, ["scope"])`. |
-| `region-build` | Not enqueued by any route today | `region.build(cfg, steps)`. |
 | `criteria-eval` | A new or changed household criterion | `customcrit.handle_job`: evaluates that criterion. |
 | `criteria-test` | A trial asked in the page | Answers a sample of listings for a criterion version. |
+
+The region pipeline is not a job (it downloads data): a new timetable is fetched by hand with `region build --step
+gtfs --step stations --step transit`, then `journeys` (§6.4, [REGION.md](REGION.md) §4). `setup status` and the
+status API of the Réglages page (`region.timetable.days_left`, `advice`) say when the GTFS calendar ends within 14
+days or is over.
 
 `python -m appart jobs [--once] [--list]` syncs the local criteria folders, then runs pending jobs, unless a
 collection holds the run lock. A job running for more than an hour goes back to pending. `collect` runs the pending

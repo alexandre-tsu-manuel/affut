@@ -296,3 +296,26 @@ def test_online_is_the_only_way_to_the_network(tmp_path, monkeypatch):
     mailbox = _step(rep, "mailbox")["rows"]
     assert any(r["text"] == "online: login ok · messages INBOX 3" for r in mailbox)
     assert any(r["text"].startswith("online: seloger: no alert") for r in mailbox)
+
+
+@pytest.mark.parametrize("days, words", [(5, "only"), (-1, "expired"), (60, None)])
+def test_region_says_when_the_timetable_is_ending(tmp_path, monkeypatch, days, words):
+    from datetime import date, timedelta
+
+    from appart import region
+    for k, v in SECRETS.items():
+        monkeypatch.setenv(k, v)
+    cfg = complete_install(tmp_path)
+    d = deploy.load(cfg)
+    g = region.gtfs_dirs(region.load(d), d.path("data_dir"))[0]
+    Path(g["dir"]).mkdir(parents=True)
+    end = date.today() + timedelta(days=days)
+    (Path(g["dir"]) / "calendar.txt").write_text(
+        f"service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
+        f"S,1,1,1,1,1,0,0,20260101,{end:%Y%m%d}\n", encoding="utf-8")
+    rows = _step(setupcli.status(str(cfg)), "region")["rows"]
+    todo = [r["text"] for r in rows if r["status"] == "todo"]
+    if words is None:
+        assert todo == [] and any(f"timetable valid until {end:%Y-%m-%d}" in r["text"] for r in rows)
+    else:
+        assert len(todo) == 1 and words in todo[0] and "region build --step gtfs" in todo[0], todo

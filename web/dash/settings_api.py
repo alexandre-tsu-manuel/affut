@@ -28,7 +28,7 @@ import json
 import secrets
 import sqlite3
 import unicodedata
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -442,6 +442,28 @@ def _gtfs_validity(gtfs_dir: Path) -> dict | None:
     return out
 
 
+TIMETABLE_WARN_DAYS = 14          # same as appart.setupcli: the region pipeline is run by hand, never by a job
+TIMETABLE_REFRESH = ("python -m appart region build --step gtfs --step stations --step transit, "
+                     "puis python -m appart journeys")
+
+
+def timetable_advice(validity: dict | None, today: date | None = None) -> dict:
+    """{"days_left", "advice"}: days until the end of the GTFS calendar, and a sentence for the page when it is
+    over or ends within TIMETABLE_WARN_DAYS (None otherwise). The refresh is a manual command (docs/REGION.md §4)."""
+    end = (validity or {}).get("to")
+    if not end:
+        return {"days_left": None, "advice": None}
+    today = today or date.today()
+    left = (date.fromisoformat(end) - today).days
+    if left < 0:
+        advice = f"Les horaires ont expiré le {end} : lancez {TIMETABLE_REFRESH} sur le serveur."
+    elif left <= TIMETABLE_WARN_DAYS:
+        advice = f"Les horaires ne sont valables que jusqu'au {end} : lancez {TIMETABLE_REFRESH} sur le serveur."
+    else:
+        advice = None
+    return {"days_left": left, "advice": advice}
+
+
 def _mtime(p: Path) -> str | None:
     try:
         return datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -464,11 +486,12 @@ def region_freshness(d: deploy_mod.Deploy) -> dict:
     except Exception:                                        # noqa: BLE001  the defaults above
         pass
     sd = str(rj.get("service_date", "auto"))
+    validity = _gtfs_validity(gtfs_dir)
     return {"id": reg.get("id"), "label": reg.get("label") or reg.get("id"),
             "preset": d.raw["region"]["preset"], "packs": list(d.raw["region"]["packs"]),
             "departments": list(reg.get("departments") or []), "map": reg.get("map") or {},
-            "timetable": {"validity": _gtfs_validity(gtfs_dir), "built_at": _mtime(transit_dir / "timetable.npz"),
-                          "service_date": sd},
+            "timetable": {"validity": validity, "built_at": _mtime(transit_dir / "timetable.npz"),
+                          "service_date": sd, **timetable_advice(validity)},
             "files": {name: _mtime(data_dir / name) for name in ("communes_all.json", "communes_scope.json",
                                                                   "stations.json")}}
 
