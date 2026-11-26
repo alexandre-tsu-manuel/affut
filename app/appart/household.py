@@ -387,14 +387,16 @@ def load(deploy: deploy_mod.Deploy | None = None) -> Household:
                                  row["updated_at"], row["updated_by"], "db",
                                  read_custom(conn) + read_local(conn))
         members = read_members(conn) if conn is not None else []
+        local = read_local(conn) if conn is not None and "local_criteria" in _tables(conn) else []
     except sqlite3.Error:
-        members = []
+        members, local = [], []
     finally:
         if conn is not None:
             conn.close()
     settings, dests = seed(d)
+    # criteria written on the server count before the household is first saved too (docs/ARCHITECTURE-K.md §12.2)
     return Household(settings, dests, members, 0, None, None, "seed" if "household" in d.raw else "default",
-                     _seed_custom_rows(d))
+                     _seed_custom_rows(d) + local)
 
 
 def _plus(base, margin):

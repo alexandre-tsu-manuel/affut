@@ -149,3 +149,20 @@ def test_a_household_that_enabled_a_retired_criterion_still_loads(tmp_path):
     s["criteria"]["enabled"] = ["pets", "summer"]
     assert not [e for e in household.settings_errors(s, []) if e["path"].startswith("criteria.enabled")]
     assert household.drop_retired(s)["criteria"]["enabled"] == []
+
+
+def test_disk_criteria_count_before_the_household_is_first_saved(tmp_path):
+    # a fresh install: dashboard.db has local_criteria rows but no household_settings row yet
+    p = tmp_path / "affut.toml"
+    p.write_text("schema = 1\n", encoding="utf-8")
+    d = deploy.load(p, env={})
+    d.path("dashboard_db").parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(d.path("dashboard_db"))
+    schema.ensure(conn)
+    conn.execute("DELETE FROM household_settings")
+    conn.execute("INSERT INTO local_criteria(id, slug, version, state, position, def, synced_at) VALUES "
+                 "('x_wc', 'wc', 'v', 'active', 1, '{\"label\": \"WC\", \"answer\": \"tri\"}', ?)", (NOW,))
+    conn.commit()
+    conn.close()
+    h = household.load(d)
+    assert h.source == "default" and [c["id"] for c in h.custom] == ["x_wc"]
