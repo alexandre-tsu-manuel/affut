@@ -1,0 +1,23 @@
+# A module that combines a field of the listing (the number of bedrooms) with one question to the text analyzer.
+schema = 1
+label = "Une pièce bureau"
+description = "Une pièce fermée où travailler, en plus des chambres occupées."
+group = "Logement"
+answer = "tri"
+polarity = "good"
+mode = "weight"
+weight = 6
+cut = false
+state = "off"
+
+[params]                # household constants passed to the module; they enter the fingerprint. Set your own.
+chambres_occupees = 1
+
+[[ask]]
+id = "bureau_cite"
+analyzer = "text"
+question = "L'annonce décrit une pièce bureau, ou une pièce en plus des chambres pouvant servir de bureau."
+answer = "tri"
+
+[value]
+module = "evaluate.py"

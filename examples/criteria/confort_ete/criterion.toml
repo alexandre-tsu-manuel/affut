@@ -1,0 +1,44 @@
+# A score built by a module from questions that need no model (keyword and field): it is evaluated even with
+# [enrich] enabled = false, and costs no call. The points are in [params]: neutral placeholders, set your own.
+schema = 1
+label = "Confort d'été"
+description = "Un logement qui reste frais l'été : traversant, climatisé, pas sous les toits."
+group = "Logement"
+answer = "scale"
+polarity = "good"
+mode = "weight"
+weight = 3
+state = "off"
+
+[params]                # set your own
+base = 0.5              # score before any sign
+traversant = 0.25       # added when the text says the flat is through or double-aspect
+climatisation = 0.25    # added when the text mentions air conditioning
+dernier_etage = -0.25   # added (a malus) when the flat is on the top floor
+
+[[ask]]
+id = "traversant"
+analyzer = "keyword"
+answer = "tri"
+any = ["traversant", "traversante", "double exposition"]
+
+[[ask]]
+id = "clim"
+analyzer = "keyword"
+answer = "tri"
+any = ["climatisation", "climatisé", "climatisée"]
+
+[[ask]]
+id = "etage"
+analyzer = "field"
+path = "floor"
+answer = "number"
+
+[[ask]]
+id = "etages"
+analyzer = "field"
+path = "floors_in_building"
+answer = "number"
+
+[value]
+module = "evaluate.py"

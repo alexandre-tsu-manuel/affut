@@ -1,0 +1,41 @@
+# A module combining one text question (only the text can say "enclosed") with field questions that can
+# already rule the criterion out (no outdoor space at all), without a model call.
+schema = 1
+label = "Extérieur clos"
+description = "Un jardin, une cour ou une terrasse privatifs et fermés."
+group = "Logement"
+answer = "tri"
+polarity = "good"
+mode = "weight"
+weight = 3
+state = "off"
+
+[[ask]]
+id = "clos"
+analyzer = "text"
+question = "Le logement a un extérieur privatif clos (jardin, cour ou terrasse fermés par un mur, une haie ou une clôture)."
+answer = "tri"
+
+[[ask]]
+id = "genre"
+analyzer = "field"
+path = "home.outdoor.kind"
+answer = "enum"
+choices = ["jardin", "terrasse", "balcon", "loggia", "aucun"]
+
+[[ask]]
+id = "balcon"
+analyzer = "field"
+path = "balcony"
+op = "=="
+value = true
+
+[[ask]]
+id = "terrasse"
+analyzer = "field"
+path = "terrace"
+op = "=="
+value = true
+
+[value]
+module = "evaluate.py"

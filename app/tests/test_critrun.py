@@ -113,3 +113,148 @@ def test_check_result_types():
     assert critrun.check_result("tri", {}, Result(None, 0.0))["value"] == "unknown"
     assert critrun.check_result("tri", {}, {"value": True})["status"] == "failed"
     assert critrun.check_result("tri", {}, Result(True, 2.0))["status"] == "failed"
+
+
+# ------------------------------------------------------------------------------------------------ disk criteria
+DISK_TOML = """label = "Une pièce bureau"
+answer = "tri"
+[params]
+occupied = 1
+[[ask]]
+id = "office"
+analyzer = "text"
+question = "L'annonce décrit une pièce bureau."
+[value]
+module = "evaluate.py"
+"""
+YES_MODULE = """from appart.critapi import Result
+
+
+def evaluate(listing, answers, params):
+    a = answers["office"]
+    return Result.yes(a.evidence) if a.known and a.value else Result.no("no office")
+"""
+
+
+def test_module_changed_no_call_whole_stock_recomputed(cfg, conn, fake, tmp_path):
+    from test_critlocal import setup_dirs, write
+    enable_model(cfg)
+    cdir = setup_dirs(cfg, tmp_path)
+    write(cdir, toml=DISK_TOML, module=YES_MODULE)
+    ids = listings(conn, 3)
+    out = critrun.run(cfg)
+    assert out["calls"] == 1 and out["evaluated"] == 3 and out["synced"]["new"] == ["x_piece_bureau"]
+    h = customcrit.household_now(cfg)
+    assert customcrit.served(conn, h) == {i: {"x_piece_bureau": 1.0} for i in ids}
+    write(cdir, toml=DISK_TOML, module=YES_MODULE.replace("Result.yes(a.evidence) if", "Result.no('') if"))
+    out = critrun.run(cfg)
+    assert out["calls"] == 0 and out["evaluated"] == 3 and len(fake.calls) == 1
+    h = customcrit.household_now(cfg)
+    assert customcrit.served(conn, h) == {i: {"x_piece_bureau": 0.0} for i in ids}
+    d = customcrit.detail(conn, h, ids[0])["x_piece_bureau"]
+    assert d["origin"] == "disk" and d["answers"][0]["id"] == "office" and d["answers"][0]["known"] is True
+    # the same question in another criterion: answered from the cache
+    write(cdir, slug="bureau_bis", toml=DISK_TOML, module=YES_MODULE)
+    out = critrun.run(cfg)
+    assert out["calls"] == 0                    # same version as the first module's: its rows are still there
+    served = customcrit.served(conn, customcrit.household_now(cfg))
+    assert all(served[i]["x_bureau_bis"] == 1.0 and served[i]["x_piece_bureau"] == 0.0 for i in ids)
+
+
+def test_a_failing_module_gives_failed_rows_and_is_suspended(cfg, conn, fake, tmp_path, monkeypatch):
+    from test_critlocal import setup_dirs, write
+    enable_model(cfg)
+    cdir = setup_dirs(cfg, tmp_path)
+    write(cdir, toml=DISK_TOML, module=YES_MODULE.replace('a = answers["office"]', "raise ValueError('boom')"))
+    write(cdir, slug="wc", module=None, toml='label = "WC"\nanswer = "tri"\n[[ask]]\nid = "wc"\n'
+                                              'analyzer = "field"\npath = "floor"\nop = ">="\nvalue = 0\n')
+    listings(conn, 4, floor=2)
+    monkeypatch.setattr(critrun, "FAILURES_IN_A_ROW", 2)
+    out = critrun.run(cfg)
+    assert "suspended" in out["errors"]["x_piece_bureau"] and out["failed"] == 2
+    assert out["by_criterion"]["x_wc"] == 4                                 # the other criterion goes on
+    rows = [dict(r) for r in conn.execute("SELECT * FROM criteria_evals WHERE status = 'failed'")]
+    assert len(rows) == 2 and all("boom" in r["error"] for r in rows)
+
+
+def test_unless_known_saves_the_photo_call(cfg, conn, tmp_path, monkeypatch):
+    from test_critlocal import setup_dirs, write
+    enable_model(cfg)
+    cdir = setup_dirs(cfg, tmp_path)
+    write(cdir, toml="""label = "Sans vis-à-vis"
+answer = "tri"
+[[ask]]
+id = "said"
+analyzer = "text"
+question = "L'annonce dit que la vue est dégagée, sans vis-à-vis."
+[[ask]]
+id = "seen"
+analyzer = "photos"
+question = "Les fenêtres donnent-elles sur un vis-à-vis proche ?"
+unless_known = ["said"]
+[value]
+module = "evaluate.py"
+""", module="""from appart.critapi import Result, unknown
+
+
+def evaluate(listing, answers, params):
+    if answers["said"].known:
+        return Result.yes("text") if answers["said"].value else Result.no("text")
+    if answers["seen"].known:
+        return Result.no("photo") if answers["seen"].value else Result.yes("photo")
+    return unknown()
+""")
+    a = listing(conn, "a", description=f"Vue dégagée sans vis-à-vis. {LONG}")
+    b = listing(conn, "b", n=1, description=f"Annonce simple. {LONG}")
+    for lid in (a, b):
+        enrich(conn, lid)
+        with_photos(cfg, conn, lid, n=2)
+    calls = []
+
+    def model(cfg_, *, system, prompt, schema, section="enrich", read_tool=False, workdir=None, images=(), **kw):
+        from test_customcrit import blocks
+        crits, docs = blocks(prompt)
+        calls.append(("photos" if read_tool else "text", [d["ref"] for d in docs], workdir))
+        res = []
+        for d in docs:
+            if read_tool:
+                ans = {"value": "yes", "evidence": "photo 1: immeuble en face"}
+            elif "Vue dégagée" in d["description"]:
+                ans = {"value": "yes", "evidence": "Vue dégagée sans vis-à-vis"}
+            else:
+                ans = {"value": "unknown", "evidence": ""}
+            res.append({"ref": d["ref"], "answers": [dict(ans, id=c["id"], score=None, confidence=0.9)
+                                                     for c in crits]})
+        return llm.Result(structured={"results": res}, model_resolved="fake", tools_used=["Read"] if read_tool else [])
+    monkeypatch.setattr(llm, "call", model)
+    out = critrun.run(cfg)
+    assert [c[0] for c in calls] == ["text", "photos"] and int(calls[1][2].name) == b
+    served = customcrit.served(conn, customcrit.household_now(cfg))
+    assert served == {a: {"x_piece_bureau": 1.0}, b: {"x_piece_bureau": 0.0}}
+    assert out["calls"] == 2 and critrun.run(cfg)["calls"] == 0
+
+
+def test_model_disabled_disk_criteria_without_model_are_evaluated(cfg, conn, fake, tmp_path):
+    from pathlib import Path
+    from test_critlocal import setup_dirs, write
+    cfg.raw["enrich"]["enabled"] = False
+    cdir = setup_dirs(cfg, tmp_path)
+    write(cdir, toml=DISK_TOML, module=YES_MODULE)
+    write(cdir, slug="grand_sejour", module=None, toml='label = "Grand séjour"\nanswer = "number"\nunit = "m²"\n'
+                                                        '[curve]\nzero = 18\nfull = 30\n[[ask]]\nid = "s"\n'
+                                                        'analyzer = "field"\npath = "surface"\n')
+    ids = listings(conn, 2)
+    out = critrun.run(cfg)
+    assert fake.calls == [] and out["stopped"] == llm.DISABLED
+    h = customcrit.household_now(cfg)
+    assert customcrit.served(conn, h) == {i: {"x_grand_sejour": {"n": 70.0}} for i in ids}
+    deploy = type("D", (), {"service_enabled": lambda self, n: n != "enrich",
+                            "path": lambda self, n: Path(cfg.db_path) if n == "db" else cdir})()
+    customcrit._coverage_cache.clear()
+    es = {e["id"]: e for e in customcrit.entries(h, deploy)}
+    assert es["x_piece_bureau"]["available"] is False
+    assert es["x_piece_bureau"]["custom"]["unavailable_reason"] == "enrich_disabled"
+    g = es["x_grand_sejour"]["custom"]
+    assert es["x_grand_sejour"]["available"] is True and g["origin"] == "disk" and g["unit"] == "m²"
+    assert g["curve"] == {"zero": 18, "full": 30} and g["asks"] == [{"id": "s", "analyzer": "field", "question": ""}]
+    assert g["path"] == str(cdir / "grand_sejour") and g["answer"] == "number"

@@ -1036,7 +1036,7 @@ def household_now(cfg):
         if path.is_file():
             conn = connect_readonly(path)
             try:
-                if "custom_criteria" in _tables(conn):
+                if {"custom_criteria", "local_criteria"} & _tables(conn):
                     custom = household_mod.read_custom(conn) + household_mod.read_local(conn)
                     settings = {}
                     if "household_settings" in _tables(conn):

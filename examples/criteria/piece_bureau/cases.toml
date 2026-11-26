@@ -1,0 +1,29 @@
+# A text answer is never computed by `criteria check`: each case gives it (or says it is unknown).
+[[case]]
+name = "deux chambres, une occupée"
+listing = { fields = { bedrooms = 2 } }
+answers = { bureau_cite = { known = false, reason = "unknown" } }
+expect = "yes"
+
+[[case]]
+name = "bureau cité par l'annonce"
+listing = { fields = { bedrooms = 1 } }
+answers = { bureau_cite = { known = true, value = true, evidence = "« un coin bureau fermé »" } }
+expect = "yes"
+
+[[case]]
+name = "une chambre, aucun bureau"
+listing = { fields = { bedrooms = 1 } }
+answers = { bureau_cite = { known = true, value = false, evidence = "« une chambre, séjour, cuisine »" } }
+expect = "no"
+
+[[case]]
+name = "chambres lues dans la fiche"
+listing = { home = { bedroom_count = 3 } }
+answers = { bureau_cite = { known = false, reason = "unknown" } }
+expect = "yes"
+
+[[case]]
+name = "rien de connu"
+answers = { bureau_cite = { known = false, reason = "no_text" } }
+expect = "unknown"
