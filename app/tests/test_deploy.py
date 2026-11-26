@@ -410,3 +410,29 @@ def test_retired_section_is_explained(tmp_path):
     _, notes = config.migrate_legacy(src)
     n = next(n for n in notes if "[surface_eff]" in n)
     assert "frozen legacy data" in n and "examples/criteria/surface_ponderee" in n
+
+
+def test_a_venv_interpreter_is_never_replaced_by_the_target_of_its_link(tmp_path, capsys):
+    """[advanced.routing] python keeps <venv>/bin/python: resolving the link would run the system interpreter,
+    without the venv's packages, and routing would fall back to straight-line estimates."""
+    import os
+    import sys
+    from appart import setupcli
+    src = former_installation(tmp_path)
+    venv = tmp_path / "routing" / ".venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n", encoding="utf-8")
+    os.symlink(sys.executable, venv / "bin" / "python")
+    (tmp_path / "routing" / "drive.py").write_text("", encoding="utf-8")
+    out = tmp_path / "affut.toml"
+    assert main(["migrate-config", "--from", str(src), "--out", str(out)]) == 0
+    doc = tomllib.loads(out.read_text(encoding="utf-8"))
+    assert doc["advanced"]["routing"]["python"] == str(venv / "bin" / "python")
+    cfg = config.load_config(str(out))
+    assert cfg.raw["routing"]["python"] == str(venv / "bin" / "python")
+    rows = next(s for s in setupcli.status(str(out))["steps"] if s["id"] == "region")["rows"]
+    assert not any("routing" in r["text"] for r in rows if r["status"] != "done"), rows
+    (venv / "pyvenv.cfg").unlink()                                   # what a resolved interpreter looks like
+    rows = next(s for s in setupcli.status(str(out))["steps"] if s["id"] == "region")["rows"]
+    assert any(r["status"] == "todo" and "not the python of a venv" in r["text"] and "straight-line" in r["text"]
+               for r in rows), rows

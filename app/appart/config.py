@@ -130,8 +130,7 @@ def _absolute(raw: dict, base_for) -> None:
             continue
         for k, v in node.items():
             if (keys == "*" or k in keys) and isinstance(v, str) and v:
-                p = Path(v).expanduser()
-                node[k] = str(p if p.is_absolute() else (base_for(section, k) / p).resolve())
+                node[k] = deploy_mod.absolute(base_for(section, k), v)
 
 
 def region_sections(region: Mapping) -> dict:
@@ -253,8 +252,7 @@ def load_config(path: str | Path | None = None) -> Config:
 # ------------------------------------------------------------------------------------------------ migration
 def _norm(section: str, key: str, value, base: Path):
     if is_path_key(section, key) and isinstance(value, str) and value:
-        p = Path(value).expanduser()
-        return str(p if p.is_absolute() else (base / p).resolve())
+        return deploy_mod.absolute(base, value)
     return value
 
 
