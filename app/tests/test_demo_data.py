@@ -290,7 +290,7 @@ def test_affut_toml_allows_the_demo_mode(runs):
 
 
 # ---------------------------------------------------------------------------------------------- household criteria
-CRITERIA = {"x_confort_ete": "weight", "x_boulangerie_a_pied": "weight", "x_surface_ponderee": "info"}
+CRITERIA = {"x_confort_ete": "weight", "x_boulangerie_a_pied": "weight"}
 
 
 def test_household_criteria_are_installed_active_and_valid(runs):

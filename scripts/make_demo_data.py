@@ -30,10 +30,10 @@ Output (under --out):
     affut.toml                  a complete installation file for the demo web app: localhost on --port, demo mode
                                 allowed (AFFUT_AUTH_MODE=none), paths under this directory, the household seed with a
                                 budget and non-zero default weights for both destinations
-    criteria/<slug>/            the household's own criteria (unless --reference-only): three examples of
-                                examples/criteria/ (DEMO_CRITERIA: confort_ete and boulangerie_a_pied in the score,
-                                surface_ponderee shown as information), switched on, synced and evaluated by the real
-                                code (critlocal.sync, critrun.run) with no model call, so the page shows their values
+    criteria/<slug>/            the household's own criteria (unless --reference-only): two examples of
+                                examples/criteria/ (DEMO_CRITERIA: confort_ete and boulangerie_a_pied, both in the
+                                score), switched on, synced and evaluated by the real code (critlocal.sync,
+                                critrun.run) with no model call, so the page shows their values
     var/dashboard.db            the demo household (unless --reference-only): three members (owner Alice, member
                                 Bruno, viewer Chloé), Bruno's own scoring formula (Alice keeps the defaults),
                                 favourites and shared statuses with their authors on listings inside the household's
@@ -863,9 +863,10 @@ BRUNO_FORMULA = {
     "likes": {"cellar": 4, "ground_floor": -6},
 }
 # Household criteria of the demo: examples of examples/criteria/ installed in <out>/criteria/, switched on, and
-# evaluated by the real code (critrun, no model). Changes to the installation's own copy of criterion.toml.
-DEMO_CRITERIA = {"confort_ete": {"weight": 8}, "boulangerie_a_pied": {"weight": 6},
-                 "surface_ponderee": {"mode": "info"}}
+# evaluated by the real code (critrun, no model). Changes to the installation's own copy of criterion.toml. The other
+# examples need a model or the AI sheet (home.*, enrichments): without one, surface_ponderee would count every
+# terrace as "+ 0 m² d'extérieur", so it is not installed.
+DEMO_CRITERIA = {"confort_ete": {"weight": 8}, "boulangerie_a_pied": {"weight": 6}}
 FAVOURITE_POOL = 14                 # favourites and statuses are drawn among the best ranked listings
 
 
