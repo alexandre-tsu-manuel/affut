@@ -1,2 +1,22 @@
+// duoview.js: the one-time notice of a formula of one's own.
 export default {
+  'of.vowel': 'd\'{name}',
+  'of.other': 'de {name}',
+  'of.none': 'de l\'autre profil',
+  'of.others': 'des autres membres',
+  'entered': 'entre, était {was}e',
+  'toast.undone': 'Formule d\'avant rétablie, pour toi seul. Celle de tes réponses reste proposée dans Questions, Bilan.',
+  'toast.kept': 'C\'est noté : ta formule est la tienne.',
+  'toast.failed': 'L\'enregistrement a échoué. Vérifie la connexion puis réessaie.',
+  'title': '{me}, ta formule ne dépend plus des réponses {of}',
+  'body.one': 'Chacun a maintenant son propre score : poids, courbes, goûts et seuils éliminatoires. La tienne a été recalculée à partir de tes réponses seules ; celle {of}, à partir des siennes. Plus aucune moyenne entre vous : vous vous mettez d\'accord entre vous, hors de la page.',
+  'body.many': 'Chacun a maintenant son propre score : poids, courbes, goûts et seuils éliminatoires. La tienne a été recalculée à partir de tes réponses seules ; celles des autres, à partir des leurs. Plus aucune moyenne entre vous : vous vous mettez d\'accord entre vous, hors de la page.',
+  'ok': 'Compris, garder ma formule',
+  'undo': 'Revenir à la formule d\'avant',
+  'undoTitle': 'La copie de la formule que vous partagiez ; elle reste à toi seul',
+  'top.moved': { one: 'Tes 10 premières annonces : {n} change de rang', other: 'Tes 10 premières annonces : {n} changent de rang' },
+  'top.none': 'Tes 10 premières annonces : aucune ne change de rang',
+  'out': { one: 'Sort des 10 premières : {items}.', other: 'Sortent des 10 premières : {items}.' },
+  'outItem': '{what} ({was}e, devient {rank}e)',
+  'sep': ' ; ',
 };
