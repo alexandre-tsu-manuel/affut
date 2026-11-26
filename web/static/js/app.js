@@ -121,12 +121,10 @@ function keepView(draw) {
   if (box) for (const el of box.children) { const r = el.getBoundingClientRect(); if (r.bottom > 60 && r.height) { marks.push([el.dataset.key, r.top]); if (marks.length > 7) break; } }
   const a = document.activeElement, card = box && a && box.contains(a) ? a.closest('[data-key]') : null;
   const focus = card ? { key: card.dataset.key, i: [...card.querySelectorAll(CONTROLS)].indexOf(a), value: 'value' in a && a.tagName !== 'SELECT' ? a.value : null } : null;
-  const mapTop = $('map-list').scrollTop, atTop = window.scrollY <= 0;
+  const mapTop = $('map-list').scrollTop;
   draw();
   const find = key => box && [...box.children].find(el => el.dataset.key === key);
-  // at the very top of the page the page stays there: a line added above the cards (the second part of the list,
-  // « … autres exclues ») would otherwise push the title under the header on the first paint of a phone
-  if (!atTop) for (const [key, top] of marks) { const el = find(key); if (el) { const d = el.getBoundingClientRect().top - top; if (Math.abs(d) >= 1) window.scrollBy({ top: d, behavior: 'instant' }); break; } }
+  for (const [key, top] of marks) { const el = find(key); if (el) { const d = el.getBoundingClientRect().top - top; if (Math.abs(d) >= 1) window.scrollBy({ top: d, behavior: 'instant' }); break; } }
   if (focus && focus.i >= 0 && !(document.activeElement && box.contains(document.activeElement))) {
     const el = find(focus.key), to = el && el.querySelectorAll(CONTROLS)[focus.i];
     if (to) { if (focus.value && !to.value && to.tagName === 'TEXTAREA') to.value = focus.value; to.focus({ preventScroll: true }); }
