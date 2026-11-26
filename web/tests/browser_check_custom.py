@@ -26,6 +26,8 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PWTimeout, sync_playwright
@@ -399,6 +401,13 @@ def wiring(browser, base, outside, tmp):
             f.chmod(0o644 if f.is_file() else 0o755)       # critlocal refuses what the group may write
     r = eval_cli(tmp)
     check(r.returncode == 0, f"{S} criteria eval : dossiers lus et critères calculés ({r.stdout.strip()[-120:]}{r.stderr.strip()[-200:]})")
+    # the server reads the household (its active criteria) at most every 5 s (adapter.READ_TTL_S): a list built in that
+    # window still lacks the new criteria, so wait until api/listings carries them, as a page reload would see them
+    for _ in range(40):
+        with urllib.request.urlopen(base + "api/listings?v=4", timeout=10) as r:
+            if b"x_pieces" in r.read():
+                break
+        time.sleep(0.5)
     mine: list = []
     ctx = context(browser, base, mine, viewport={"width": 1280, "height": 900}, color_scheme="light")
     ctx.route(FONTS, lambda rt: rt.fulfill(status=200, content_type="text/css", body=""))   # no web font fetched
