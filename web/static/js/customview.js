@@ -1,14 +1,20 @@
-// Custom criteria, what the page shows (docs/ARCHITECTURE-H.md §11.1.4, §11.1.7): chips of a card, block of the detail,
-// block « Vos critères » of the Réglages page. Every text of the household or of a listing (label, phrase, evidence)
-// goes in through textContent / setAttribute: never through markup. Classes: settings.css and app.css (no CSS of its
-// own). Self-contained (no import of settingsview.js) so that the cards can use chips() and detail() cheaply.
+// The household's criteria, what the page shows (docs/ARCHITECTURE-H.md §11.1.4, §11.1.7; docs/ARCHITECTURE-K.md
+// §12.2.7): chips of a card, block of the detail, block « Vos critères » of the Réglages page. Every text of the
+// household or of a listing (label, phrase, evidence, folder) goes in through textContent / setAttribute: never through
+// markup. Classes: settings.css, app.css and custom.css (linked once by this module). Self-contained (no import of
+// settingsview.js) so that the cards can use chips() and detail() cheaply.
 //
-// For lot B (cards.js, the detail view):
-//   chips(l, result)  -> <div class="badges"> with at most 3 <span class="badge good|bad"> « ✓ label » / « ✗ label »,
-//                        or null. `result` is score(l, s); only the custom lines (subs[key].custom) with a clear answer.
-//   detail(l, result) -> <div class="custom-detail"> with one <p> per custom line of the formula: "Label : oui" (the
-//                        evidence of l.custom_detail[key] as its title, the hover), "Label : l'annonce ne le dit pas"
-//                        (.dim), then one grey <p class="dim"> "Label : non évalué" per result.unrated; null when none.
+// For the cards and the detail view:
+//   chips(l, result)  -> <div class="badges"> with at most 3 <span class="badge …">: « ✓ label » / « ✗ label » for a
+//                        weighted line with a clear note (lines first, in the formula's order), then the criteria of
+//                        mode like that gave points (good when it adds, bad when it takes), then the known values of
+//                        mode info (« label : valeur », neutral); or null. `result` is score(l, s).
+//   detail(l, result, hh?) -> <div class="custom-detail"> with one <p> per criterion (weighted lines, then like and
+//                        info): "Label : oui", "Label : 23,5 m²", "Label : oui (+10 points)"; the evidence of
+//                        l.custom_detail[key] as its title (the hover, tags dropped); "Label : l'annonce ne le dit pas"
+//                        (.dim); under a criterion with questions (custom_detail[key].answers), one line per question
+//                        with its answer and evidence (the question's words from hh's registry when given); then one grey
+//                        <p class="dim"> "Label : non évalué" per result.unrated; null when none.
 import * as custom from './custom.js';
 
 const API = 'api/household/criteria/custom';
@@ -29,9 +35,26 @@ const STATUS_TEXT = {
   428: 'Envoi refusé (révision manquante) : rechargez la page.',
   429: "Plafond d'essais du jour atteint : réessayez demain, ou enregistrez sans essai.",
 };
+export const DISK_TEXT = 'défini sur le serveur';
+const ANSWER_KIND_TEXT = { tri: 'oui / non', scale: 'une note de 0 à 1', number: 'un nombre', enum: 'une valeur parmi une liste' };
+const MODE_TEXT = { weight: 'pondéré dans la note', like: 'des points en plus ou en moins', info: 'pour information, hors de la note' };
+const ANALYZER_TEXT = { text: "texte de l'annonce", photos: 'photos', plan: 'plan', field: "donnée de l'annonce", keyword: 'mot-clé dans le texte', poi: 'distance à un lieu' };
 const statusText = (status, data) => (status === 409 && data && data.detail === 'limit'
   ? `Au plus ${data.max} critères personnalisés actifs : désactivez-en un d'abord.`
-  : STATUS_TEXT[status] || (status >= 500 ? `Erreur du serveur (${status}) : réessayez plus tard.` : `Refusé (${status}).`));
+  : status === 409 && data && data.detail === 'disk_criterion'
+    ? `Ce critère est ${DISK_TEXT} (dossier ${String(data.path || '')}) : il se modifie dans son fichier criterion.toml.`
+    : STATUS_TEXT[status] || (status >= 500 ? `Erreur du serveur (${status}) : réessayez plus tard.` : `Refusé (${status}).`));
+const isDisk = c => !!c && ((c.custom && c.custom.origin === 'disk') || c.origin === 'disk');
+
+// custom.css, linked once next to the page's other stylesheets (as settingsview.js links settings.css).
+const CSS_ID = 'custom-css';
+function linkCss() {
+  if (typeof document === 'undefined' || !document.head || typeof document.getElementById !== 'function' || document.getElementById(CSS_ID)) return;
+  const link = document.createElement('link');
+  link.id = CSS_ID; link.rel = 'stylesheet';
+  link.setAttribute('href', new URL('../css/custom.css', import.meta.url).href);
+  document.head.append(link);
+}
 
 // ------------------------------------------------------------------------------------------------ DOM helpers
 function el(tag, attrs, ...kids) {
@@ -105,39 +128,89 @@ const lower = t => (t ? t.charAt(0).toLowerCase() + t.slice(1) : t);
 export const hoverText = t => String(t).replace(/<[^>]*>/g, ' ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
 
 // ------------------------------------------------------------------------------------------------ cards and detail
-// Chips of a card: one per clear answer (« ✓ pas de vis-à-vis », « ✗ … »), at most 3, in the formula's order.
+// Chips of a card, at most 3: the weighted lines with a clear note (« ✓ pas de vis-à-vis », « ✗ … »), in the
+// formula's order, then the criteria of mode like that gave points, then the known values of mode info.
 export function chips(l, result) {
   const subs = result && result.subs;
   if (!subs) return null;
-  const keys = Array.isArray(result.lines) ? result.lines.map(x => x.key) : Object.keys(subs);
+  linkCss();
+  const keys = Array.isArray(result.lines) ? result.lines.map(x => x.key) : Object.keys(subs).filter(k => subs[k] && !subs[k].mode);
   const out = [];
   for (const key of keys) {
     const r = subs[key];
-    if (!r || !r.custom || r.unknown || typeof r.sub !== 'number') continue;
-    if (r.sub >= 0.75) out.push([true, r.label || key]);
-    else if (r.sub <= 0.25) out.push([false, r.label || key]);
-    if (out.length >= 3) break;
+    if (!r || !r.custom || r.mode || r.unknown || typeof r.sub !== 'number') continue;
+    if (r.sub >= 0.75) out.push(['good', `✓ ${lower(String(r.label || key))}`]);
+    else if (r.sub <= 0.25) out.push(['bad', `✗ ${lower(String(r.label || key))}`]);
+  }
+  const pts = new Map((Array.isArray(result.likes) ? result.likes : []).map(x => [x && x.key, x && x.points]));
+  for (const [key, r] of Object.entries(subs)) {
+    if (!r || !r.custom || r.mode !== 'like' || !(+pts.get(key))) continue;
+    out.push([pts.get(key) > 0 ? 'good' : 'bad', `${pts.get(key) > 0 ? '✓' : '✗'} ${lower(String(r.label || key))}`]);
+  }
+  for (const [key, r] of Object.entries(subs)) {
+    if (!r || !r.custom || r.mode !== 'info' || r.value == null) continue;
+    out.push(['cc-info', `${String(r.label || key)} : ${String(r.raw)}`]);
   }
   if (!out.length) return null;
-  return el('div', { class: 'badges' }, out.map(([ok, label]) =>
-    el('span', { class: 'badge ' + (ok ? 'good' : 'bad'), text: `${ok ? '✓' : '✗'} ${lower(String(label))}` })));
+  return el('div', { class: 'badges' }, out.slice(0, 3).map(([kind, text]) => el('span', { class: 'badge ' + kind, text })));
 }
 
-// Block of the detail: one line per custom criterion of the formula, its evidence as the hover; not evaluated in grey.
-export function detail(l, result) {
+const pointsText = p => `${p > 0 ? '+' : '−'}${Math.abs(p)} point${Math.abs(p) > 1 ? 's' : ''}`;
+// The words of one question's answer (custom_detail[key].answers[i].value).
+function askAnswer(a, ask) {
+  if (!a || a.known === false || a.value == null || a.value === 'unknown') return 'inconnu';
+  const v = a.value;
+  if (v === true || v === 'yes') return 'oui';
+  if (v === false || v === 'no') return 'non';
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    return ask && ask.answer === 'scale' ? `${Math.round(v * 100)} %` : String(Math.round(v * 100) / 100).replace('.', ',');
+  }
+  return custom.choiceText(String(v));
+}
+// The questions of a criterion with their answers, one <li> each: "Question : réponse", the evidence quoted under it.
+function answersList(det, entry) {
+  const ans = det && Array.isArray(det.answers) ? det.answers.filter(a => a && typeof a === 'object') : [];
+  if (!ans.length || (ans.length < 2 && det.origin !== 'disk')) return null;
+  const asks = entry ? custom.info(entry).asks : [];
+  return el('ul', { class: 'cc-answers' }, ans.map(a => {
+    const ask = asks.find(q => q.id === a.id) || null;
+    const words = ask && typeof ask.question === 'string' && ask.question ? ask.question
+      : `${String(a.id || 'question')} (${ANALYZER_TEXT[a.analyzer] || String(a.analyzer || '')})`;
+    const ev = typeof a.evidence === 'string' && a.evidence.trim() ? a.evidence.trim() : '';
+    return el('li', { class: a.known === false ? 'dim' : null },
+      el('span', { text: `${words} : ${askAnswer(a, ask)}` }),
+      ev ? el('small', { class: 'cc-evidence', text: ` « ${ev} »` }) : null);
+  }));
+}
+
+// Block of the detail: one line per household criterion (weighted lines of the formula, then like and info), its
+// evidence as the hover, the answer of each of its questions; not evaluated in grey. `hh` (optional): the household,
+// for the words of the questions.
+export function detail(l, result, hh = null) {
   if (!result) return null;
   const subs = result.subs || {};
   const lines = (result.lines || []).filter(x => x && subs[x.key] && subs[x.key].custom);
+  const inLines = new Set(lines.map(x => x.key));
+  const pts = new Map((Array.isArray(result.likes) ? result.likes : []).map(x => [x && x.key, x && x.points]));
+  const extra = Object.entries(subs).filter(([k, r]) => r && r.custom && (r.mode === 'like' || r.mode === 'info') && !inLines.has(k))
+    .map(([key, r]) => ({ key, label: r.label || key, raw: r.raw, unknown: !!r.unknown, mode: r.mode }));
   const unrated = Array.isArray(result.unrated) ? result.unrated : [];
-  if (!lines.length && !unrated.length) return null;
+  if (!lines.length && !extra.length && !unrated.length) return null;
+  linkCss();
   const det = (l && l.custom_detail) || {};
+  const reg = new Map(custom.customOf(hh).map(c => [c.id, c]));
   const box = el('div', { class: 'custom-detail' });
-  for (const x of lines) {
-    const p = el('p', { text: `${x.label} : ${x.raw}` });
-    const ev = det[x.key] && typeof det[x.key].evidence === 'string' ? det[x.key].evidence : '';
+  for (const x of [...lines, ...extra]) {
+    let text = `${x.label} : ${x.raw}`;
+    if (x.mode === 'like' && +pts.get(x.key)) text += ` (${pointsText(+pts.get(x.key))})`;
+    if (x.mode === 'info') text += ' (pour information)';
+    const p = el('p', { text });
+    const ev = custom.evidenceOf(l, x.key);
     if (ev) p.setAttribute('title', `« ${hoverText(ev)} »`);
     if (x.unknown) p.className = 'dim';
     box.append(p);
+    const qs = answersList(det[x.key], reg.get(x.key));
+    if (qs) box.append(qs);
   }
   for (const u of unrated) box.append(el('p', { class: 'dim', text: `${u.label} : ${custom.NOT_EVALUATED_TEXT}` }));
   return box;
@@ -154,6 +227,7 @@ export function mountSettings(root, ctx = {}) {
   const st = { list: [], limit: 8, enrich: true, revision: null, form: null, timer: null, alive: true };
   const box = el('div', { class: 'set-crit' });
   root.replaceChildren(box);
+  linkCss();
 
   async function load() {
     const r = await api('GET', API);
@@ -174,10 +248,11 @@ export function mountSettings(root, ctx = {}) {
 
   function draw() {
     if (!st.form) stopPoll();
-    const active = st.list.filter(c => c.enabled).length;
+    const active = st.list.filter(c => c.enabled && !isDisk(c)).length;   // the cap counts the page's criteria
     box.replaceChildren(...[
       el('h3', { text: 'Vos critères' }),
       el('p', { class: 'set-hint', text: `Une phrase vérifiée sur chaque annonce, par le modèle ou par une règle simple. ${st.limit} critères actifs au plus (${active} actuellement). Pas de distance à une école dans cette version : aucune école dans les données.` }),
+      st.list.some(isDisk) ? el('p', { class: 'set-hint', text: `Les critères « ${DISK_TEXT} » sont écrits dans un dossier de l'installation : ils se lisent ici et se modifient dans leur fichier, pas depuis cette page.` }) : null,
       st.enrich ? null : el('p', { class: 'set-warn', text: 'Le modèle est désactivé sur cette installation ([enrich] enabled) : les critères « lu par le modèle » ne sont pas évalués et ne comptent pas dans les notes.' }),
       st.list.length ? el('ul', { class: 'set-list' }, st.list.map(row)) : el('p', { class: 'set-hint', text: 'Aucun critère personnalisé pour le moment.' }),
       owner && !st.form ? el('div', { class: 'set-actions' }, el('button', { type: 'button', class: 'btn small', text: 'Ajouter un critère', onclick: () => openForm(null) })) : null,
@@ -185,7 +260,30 @@ export function mountSettings(root, ctx = {}) {
     ].filter(Boolean));
   }
 
+  // A criterion written on the server (origin disk): read-only, with its folder (docs/ARCHITECTURE-K.md §12.2.7; the
+  // file is the authority, open question 6).
+  function diskRow(c) {
+    const d = custom.info(c), x = c.custom || {};
+    const rate = c.available === false || !(x.coverage && x.coverage.eligible) ? '' : rateText(x.coverage);
+    const how = [ANSWER_KIND_TEXT[d.answer] + (d.unit ? ` (${d.unit})` : ''), MODE_TEXT[d.mode], POLARITY_TEXT[d.polarity]];
+    if (d.cut && d.mode !== 'info') how.push('écarte les annonces');
+    const asks = d.asks.map(q => `${ANALYZER_TEXT[q.analyzer] || String(q.analyzer || '')}${typeof q.question === 'string' && q.question ? ` : ${q.question}` : ''}`);
+    return el('li', { 'data-id': c.id, class: 'cc-disk' },
+      el('span', {}, el('strong', { text: c.label })),
+      el('span', { class: 'set-badge cc-origin', text: DISK_TEXT }),
+      el('span', { class: 'set-badge' + (c.enabled ? ' good' : ''), text: c.enabled ? 'actif' : 'désactivé' }),
+      d.phrase ? el('p', { class: 'set-hint', text: d.phrase }) : null,
+      el('p', { class: 'set-hint', text: `Réponse : ${how.join(', ')}.` }),
+      asks.length ? el('ul', { class: 'cc-asks' }, asks.map(t => el('li', { text: t }))) : null,
+      el('p', { class: 'set-hint cc-path' }, 'Dossier : ', el('code', { text: d.path || `${String(c.id).replace(/^x_/, '')}/` }),
+        ' — modifiable seulement dans son fichier criterion.toml.'),
+      rate ? el('p', { class: 'set-hint cc-rate', text: rate }) : null,
+      d.error ? el('p', { class: 'set-warn', text: `Dossier invalide ou absent : ${d.error}` }) : null,
+      c.available === false ? el('p', { class: 'set-warn', text: x.unavailable_reason === 'enrich_disabled' ? MODEL_OFF_TEXT : 'Non disponible sur cette installation.' }) : null);
+  }
+
   function row(c) {
+    if (isDisk(c)) return diskRow(c);
     const x = c.custom || {};
     const rate = c.available === false || !(x.coverage && x.coverage.eligible) ? '' : rateText(x.coverage);
     const msg = el('p', { class: 'set-status', hidden: true });
