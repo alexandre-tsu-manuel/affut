@@ -352,6 +352,7 @@ def desktop(browser, base, scheme, label, full=True):
     shot(page, f"desktop-{scheme}-reglages-replies")
     if full:
         before = order(page)
+        cost0 = page.evaluate("window.__appart.S.settings.weights.cost")     # the default of this household
         drag_slider(page, "#w-cost", 0.5); drag_slider(page, "#w-paris", 0.62)
         page.wait_for_timeout(350)
         deltas = page.locator("#cards .delta:not([hidden])").count()
@@ -371,7 +372,7 @@ def desktop(browser, base, scheme, label, full=True):
         check(page.evaluate("window.__appart.S.settings.weights.cost") == 0 and order(page) == after, f"{L} Enregistrer : réglages retrouvés après rechargement")
         check(page.locator("#panel").evaluate("e => e.classList.contains('open')"), f"{L} Épingler : le tiroir reste ouvert au rechargement (choix mémorisé dans ce navigateur)")
         page.locator("#reset").click(); page.wait_for_timeout(500)
-        check(order(page) == before and page.evaluate("window.__appart.S.settings.weights.cost") == 17, f"{L} Réinitialiser rétablit les valeurs par défaut et l'ordre initial")
+        check(order(page) == before and page.evaluate("window.__appart.S.settings.weights.cost") == cost0, f"{L} Réinitialiser rétablit les valeurs par défaut et l'ordre initial")
         page.locator(".toast button", has_text="Annuler").last.click(); page.wait_for_timeout(400)
         check(page.evaluate("window.__appart.S.settings.weights.cost") == 0, f"{L} Réinitialiser est annulable")
         page.locator("#reset").click(); page.locator("#save").click(); page.wait_for_timeout(400)
@@ -737,7 +738,7 @@ def lean_list(browser, base):
     size, first = get("api/listings?v=4")
     size_all, legacy = get("api/listings")
     n, total = len(first["listings"]), len(legacy["listings"])
-    check(first.get("v") in (2, 3) and size < 1_000_000 and size < size_all and n <= total and all(len(l["photos"]) <= 3 and "key" not in l for l in first["listings"]),
+    check(first.get("v") == 4 and size < 1_000_000 and size < size_all and n <= total and all(len(l["photos"]) <= 3 and "key" not in l for l in first["listings"]),
           f"[liste allégée] premier envoi : {n} annonces sur {total}, {size / 1e6:.2f} Mo compressé ({size / max(1, n):.0f} o par annonce ; liste complète d'avant : {size_all / 1e6:.2f} Mo), 3 photos au plus par annonce")
     late = (first.get("rest") or {}).get("count") or 0
     for width in (1400, 390):
