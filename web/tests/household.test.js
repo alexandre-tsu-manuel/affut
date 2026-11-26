@@ -1,5 +1,5 @@
 // The page's access to the household (static/js/household.js): members, destinations, thresholds, criteria, with
-// 1, 2 and 4 members. Shapes of GET api/me and GET api/household as in docs/ARCHITECTURE.md §4.1 and §4.2.
+// 1, 2 and 4 members. Shapes of GET api/me and GET api/household as in docs/ARCHITECTURE.md §4.1.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

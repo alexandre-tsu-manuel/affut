@@ -1,4 +1,4 @@
-// Lot K, integration of KP (docs/ARCHITECTURE-K.md §12.2.7): the household criteria wired into the page modules that
+// The household criteria (docs/ARCHITECTURE.md §9.3) wired into the page modules that
 // call custom.js — the filters (range and multi values, the sort on the criterion's note), the comparison (the cell of
 // value(l, s)), the merge of the publications of one flat (store.mergeMembers) and the "indispensable" filters of the
 // questions, worded from the household's budget rather than from any one household's numbers. Pure logic, no DOM.

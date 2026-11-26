@@ -2,7 +2,7 @@
 // the continuity test on scoring-v5-core.json and the snapshot scoring-v6.json): every field the scoring reads, known
 // and unknown, with formulas that use curves, likes, cuts, other periods and older shapes. Seeded PRNG: the same corpus
 // on every run. No import of scoring.js here.
-// Since the removal of the first household's tastes (lot K, docs/ARCHITECTURE-K.md §12.4.4) the fields the backend no
+// Since the removal of the first household's tastes the fields the backend no
 // longer serves (a degraded surface, a pet-safe outdoor, the photo note, the office and cupboard points) are still
 // drawn from the PRNG and dropped: every other field keeps the value it had in v5. The formulas keep some keys of
 // that time (weights of removed lines, a like, two cuts, a layout share), which mergeSettings must ignore.
@@ -159,7 +159,7 @@ export function household() {
       { id: 'drive', label: 'Travail-Exemple', group: 'Trajets', kind: 'destination', weight_key: 'drive', cuts: ['drive'], enabled: true, available: true, weight: null },
       { id: 'paris', label: 'Gare-Exemple', group: 'Trajets', kind: 'destination', weight_key: 'paris', cuts: ['paris'], enabled: true, available: true, weight: null },
     ],
-    // the neutral weights of the registry (lot K); no weight for the destinations: the page gives them DEST_WEIGHT
+    // the neutral weights of the registry; no weight for the destinations: the page gives them DEST_WEIGHT
     default_weights: { cost: 20, surface: 20, outdoor: 5, safety: 5, supermarket: 5, pharmacy: 5, parking: 5, capped: 5 },
   };
 }

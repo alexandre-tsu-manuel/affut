@@ -2,7 +2,7 @@
 layout and outdoor space"). Pure functions of one listing row, its AI sheet (`ai.home`, optional) and Config.raw
 (`[energy]`): every coefficient and unit price is there, with its source.
 
-Facts only (lot K): what the listing, a floor plan or the sheet states (areas, counts, presences). No judgement of
+Facts only: what the listing, a floor plan or the sheet states (areas, counts, presences). No judgement of
 them is made here; a household that wants one writes its own criterion.
 
 Nothing here guesses a missing fact silently: a default or an assumption is written in `assumptions` (energy), and

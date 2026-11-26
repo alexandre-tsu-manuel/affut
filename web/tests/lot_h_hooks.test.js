@@ -1,5 +1,5 @@
-// Lot H, sub-lot H0 (docs/ARCHITECTURE-H.md §11.4): the hooks of the page towards custom.js and deal.js are neutral
-// while the household rents and has no custom criterion, and deal.js already computes the monthly cost of §11.2.3.
+// The hooks of the page towards custom.js and deal.js are neutral while the household rents and has no custom
+// criterion, and deal.js computes the monthly cost of a purchase (docs/ARCHITECTURE.md §10.2).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { effective, mergeSettings, score, DEFAULTS } from '../static/js/scoring.js';
@@ -9,7 +9,7 @@ import { kindOf, monthlyPayment, buyCost, WORDS } from '../static/js/deal.js';
 import * as H from '../static/js/household.js';
 import { listings as corpus, formulas as corpusFormulas } from './scoring_corpus.mjs';
 
-test('deal.js: kind, monthly payment and the vector of §11.2.3', () => {
+test('deal.js: kind, monthly payment and the vector of §10.2', () => {
   assert.equal(kindOf(null), 'rent'); assert.equal(kindOf({}), 'rent');
   assert.equal(kindOf({ search: { kind: 'buy' } }), 'buy'); assert.equal(kindOf({ search: { kind: 'lease' } }), 'rent');
   assert.equal(monthlyPayment(315175, 3.6, 25), 1594.79);

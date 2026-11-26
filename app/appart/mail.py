@@ -669,18 +669,18 @@ def resolve_placeholder(conn, site: str, external_id: str) -> str:
 
 
 # ---- PAP alerts (written against the 14 real e-mails of 2026-11-16 / 17; structure in SCHEMA.md) --------------
-# One e-mail = ONE ad. Sender `users-alertes@pap.fr`, subject "Alerte email : Appartement 4 pièces Poissy (78300)" /
-# "Alerte email : Maison Pontoise (95)". HTML part: a heading (`.pap-title`: "Un 4 pièces de 90 m² se libère à
-# Poissy (78300)"), then ONE card = a table whose two links are the ad's — DIRECT links, no click-tracking wrapper:
-# `https://www.pap.fr/annonces/-r<digits>?a=<alert id>&email=…&md5=…&utm_*` (no slug; the query is personal and
-# dropped) — around a picture (`cdn.pap.fr/photos/pap/<aa>/<bb>/<32 hex>/<x>-p5.jpg`, or an older
-# `static.pap.fr/photos/<ref>.thumb.jpg`; sometimes none) and three lines: "Location appartement · Poissy (78300)",
-# "1.850 € / mois" (nothing about the charges), "4 pièces · 90 m²"; optional badge "Annonce Exclusive". No text
-# of the ad, no bedroom count. The rest (Pass Prioritaire, webinar, footer) is the site's own promotion and is
-# never read. Text part: the same four lines and the link.
+# One e-mail = ONE ad. Sender `users-alertes@pap.fr`, subject "Alerte email : Appartement 4 pièces Ville-Exemple
+# (78999)" / "Alerte email : Maison Bourg-Exemple (95)". HTML part: a heading (`.pap-title`: "Un 4 pièces de 90 m² se
+# libère à Ville-Exemple (78999)"), then ONE card = a table whose two links are the ad's — DIRECT links, no
+# click-tracking wrapper: `https://www.pap.fr/annonces/-r<digits>?a=<alert id>&email=…&md5=…&utm_*` (no slug; the
+# query is personal and dropped) — around a picture (`cdn.pap.fr/photos/pap/<aa>/<bb>/<32 hex>/<x>-p5.jpg`, or an
+# older `static.pap.fr/photos/<ref>.thumb.jpg`; sometimes none) and three lines: "Location appartement ·
+# Ville-Exemple (78999)", "1.850 € / mois" (nothing about the charges), "4 pièces · 90 m²"; optional badge "Annonce
+# Exclusive". No text of the ad, no bedroom count. The rest (Pass Prioritaire, webinar, footer) is the site's own
+# promotion and is never read. Text part: the same four lines and the link.
 PAP_PHOTO_RE = re.compile(r"^https://(?:cdn|static)\.pap\.fr/photos/[^\s?#]+\.(?:jpe?g|png|webp)$", re.I)
 PAP_KIND_RE = re.compile(r"\bLocation\s+(appartement|maison|studio|duplex|loft)\b", re.I)
-# a sale alert (HYPOTHESIS, sale_rules.PAP "mail"): "Vente appartement · Poissy (78300)", "250.000 €"
+# a sale alert (HYPOTHESIS, sale_rules.PAP "mail"): "Vente appartement · Ville-Exemple (78999)", "250.000 €"
 PAP_SALE_KIND_RE = re.compile(r"\bVente\s+(appartement|maison|studio|duplex|loft)\b", re.I)
 
 
@@ -733,7 +733,7 @@ def parse_pap(msg) -> ParseResult:
             if d is not None:
                 drafts[ref.id] = d
     if not drafts and text:
-        # text part: "Location appartement / Poissy (78300) / 4 pièces - 90 m² / 1.850 € / mois", then the link
+        # text part: "Location appartement / Ville-Exemple (78999) / 4 pièces - 90 m² / 1.850 € / mois", then the link
         t = BeautifulSoup(text, "html.parser").get_text() if "&" in text else text          # "&nbsp;&euro;" are written as entities
         blocks = re.split(r"\n\s*\n", t)
         for i, b in enumerate(blocks):
@@ -1341,7 +1341,7 @@ def check_report(cfg: Config, mailbox=None, factory=None, last: int = CHECK_LAST
 
 
 def check(cfg: Config, mailbox=None, factory=None, out=print) -> int:
-    """`python -m appart mail check` (docs/ARCHITECTURE-K.md §12.3, step 3): open the mailbox read-only and print
+    """`python -m appart mail check` (docs/ARCHITECTURE.md §7.3): open the mailbox read-only and print
     the messages per folder, the authserv-id seen, the kind of the last 30 messages and the alerts recognised per
     configured site. Stores nothing. Exit code 1 when the connection fails or a folder cannot be opened. Never
     prints a secret (the user name is masked)."""

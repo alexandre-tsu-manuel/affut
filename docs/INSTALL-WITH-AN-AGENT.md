@@ -228,7 +228,7 @@ Ask the question in plain words and let the user list what matters ("no ground f
 4. **A specific development**, when a sentence needs several questions, a number or a category, a curve, or a
    combination: `appart criteria new <slug> --from examples/criteria/<closest example>`, then write in
    `<criteria_dir>/<slug>/` the `criterion.toml`, the `evaluate.py` and three cases in `cases.toml`
-   ([CUSTOMIZE.md](CUSTOMIZE.md) and `docs/ARCHITECTURE-K.md` §12.2 describe the format); run
+   ([CUSTOMIZE.md](CUSTOMIZE.md) and [ARCHITECTURE.md](ARCHITECTURE.md) §8.4 describe the format); run
    `appart criteria check <slug>` (validates, calls nothing) and `appart criteria bench <slug>` (20 listings, nothing
    written, no call without `--calls N`: rule 10); show the user the files and the results (rule 11), correct, and only
    then write `state = "active"` in `criterion.toml`. `appart criteria sync` (also run by the scheduled tasks) makes it

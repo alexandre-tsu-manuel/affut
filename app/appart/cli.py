@@ -82,7 +82,7 @@ def _sale_validated(site: str) -> bool:
 
 
 def _rent_only_warnings(d) -> list[str]:
-    """`config check` of a household that buys (lot H §11.2.4): one line per enabled source that only collects rentals."""
+    """`config check` of a household that buys (§10.3): one line per enabled source that only collects rentals."""
     from . import deal, household
     try:
         kind = household.load(d).kind
@@ -102,7 +102,7 @@ def _llm_off(cfg, name: str) -> bool:
     return True
 
 
-# Commands with their own parser (docs/ARCHITECTURE-H.md §11.1.6, §11.3): everything after the name is theirs.
+# Commands with their own parser (docs/ARCHITECTURE.md §8.7, §5.4): everything after the name is theirs.
 DELEGATED = {"criteria": ("customcli", "custom criteria: eval, list, add, test, set, enable, disable, remove, status"),
              "household": ("householdcli", "household settings after the first start: show, set, destination add|archive"),
              "setup": ("setupcli", "state of the installation, step by step: status [--json] [--online]")}
@@ -146,7 +146,7 @@ def main(argv=None) -> int:
     p.add_argument("--destination", metavar="ID", help="only the profile of this transit destination (timetable kept when valid)")
     p = sub.add_parser("journeys", help="recompute the door-to-door journeys to every transit destination of every listing")
     p.add_argument("--force", action="store_true", help="ignore the cache of positions already computed")
-    p = sub.add_parser("jobs", help="run the pending jobs of the household's changes (cron every 5 minutes; §6.6)")
+    p = sub.add_parser("jobs", help="run the pending jobs of the household's changes (cron every 5 minutes)")
     p.add_argument("--once", action="store_true", help="one job at most")
     p.add_argument("--list", action="store_true", help="show the last jobs instead of running them")
     p = sub.add_parser("region", help="data pipeline of the region (regions/<id>/region.toml): download and build")
@@ -769,7 +769,7 @@ def main(argv=None) -> int:
                       + ", ".join(f"{a}/{b}: {n}" for a, b, n, _ in f["examples"]) + "): the parser takes pictures of other ads")
         if not any(s["source"] == "jinka" for s in rows) and cfg.source("jinka"):
             print(f"jinka\n  token      {_jinka_token_line(cfg)}")
-        if cfg.deal == "buy":                    # a purchase (lot H §11.2.4): what the collect leaves out
+        if cfg.deal == "buy":                    # a purchase (§10.3): what the collect leaves out
             from .deal import source_supported
             configured = list(cfg.raw.get("collect", {}).get("sources", [])) or []
             skipped = [n for n in configured if not source_supported(n, "buy")]

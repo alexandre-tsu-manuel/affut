@@ -6,7 +6,7 @@ single: a household of one (Alice): never "l'autre", no comparison with another 
 four:   Alice (owner), Bruno, Chloé (members), David (viewer), seen by Bruno: whom to compare with, the authors' filter,
         one colour per member.
 viewer: David: no control that writes, "Voir avec la formule de" (the owner's by default), another member's formula.
-settings: Alice (owner) opens « Réglages du foyer » (lot G, settingsview.js) from the account menu, follows its « Mon
+settings: Alice (owner) opens « Réglages du foyer » (settingsview.js) from the account menu, follows its « Mon
         compte » link (#compte), lands on #compte from outside, and the first-run wizard (setupview.js) opens by itself
         when the household is not set up, then closes on « Je réglerai plus tard ».
 expired: the session ends while the page is open: the next call goes to the sign-in page, which brings the page back.
@@ -164,7 +164,7 @@ def settings(browser, tmp, servers):
     page.goto(base); wait_cards(page)
     done = page.evaluate("(() => { const s = window.__appart.S.household.setup; return !!(s && s.done); })()")
     check(page.locator("#setup-root").count() == 0 if done else True, f"{L} foyer déjà réglé : l'assistant ne s'ouvre pas tout seul")
-    # « Réglages du foyer »: lot G's page in the account dialog
+    # « Réglages du foyer »: the settings page in the account dialog
     open_menu(page); page.locator("#acct-settings").click()
     page.wait_for_selector("#settings-root .set-page h1", timeout=10000)
     h1 = page.locator("#settings-root .set-page h1").inner_text()
@@ -176,7 +176,7 @@ def settings(browser, tmp, servers):
     check(page.locator("#account-title").inner_text() == "Mon compte" and page.locator("#settings-root").count() == 0 and "#compte" not in page.url,
           f"{L} le lien « Mon compte » ouvre le compte dans la même fenêtre, sans changer l'adresse ({page.url[len(base) - 1:][:40]!r})")
     page.locator("#account-close").click(); page.wait_for_timeout(400)
-    # #compte from outside (a bookmark, lot G's link in a new tab): the account over the list
+    # #compte from outside (a bookmark, the settings link in a new tab): the account over the list
     page.goto(base + "#compte"); wait_cards(page); page.wait_for_selector("#acct-myname", timeout=8000)
     check(page.locator("#account").is_visible() and page.locator("#account-title").inner_text() == "Mon compte" and "#compte" not in page.url,
           f"{L} l'adresse #compte ouvre « Mon compte » au chargement, puis l'adresse redevient celle de la liste")

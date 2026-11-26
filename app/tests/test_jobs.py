@@ -1,4 +1,4 @@
-"""Jobs of the household's changes (appart/jobs.py, docs/ARCHITECTURE.md §6.6): planning, deduplication, order,
+"""Jobs of the household's changes (appart/jobs.py, docs/ARCHITECTURE.md §6.3): planning, deduplication, order,
 stuck jobs, and the stale value served until the recomputation. Synthetic data, no network."""
 import json
 import sys

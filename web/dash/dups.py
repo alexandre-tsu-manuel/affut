@@ -170,7 +170,7 @@ def side_of(conn, listing_id: int) -> dict | None:
         return None
     d = adapter.adapt(l)
     side = {k: d.get(k) for k in SIDE_KEYS}
-    if d.get("deal") == "buy":                              # a sale (lot H §11.2.3): its price, no rent
+    if d.get("deal") == "buy":                              # a sale (docs/ARCHITECTURE.md §10.1): its price, no rent
         side.update({k: d.get(k) for k in SALE_SIDE_KEYS})
     local = _local(l)
     by_url = {p["url"]: n for n, p in enumerate(local) if p.get("url")}

@@ -1,5 +1,5 @@
 """The region: its description (preset regions/<id>/region.toml or [region.custom] of affut.toml), its validation,
-and the data pipeline that builds the reference files from it (docs/ARCHITECTURE.md §6.6).
+and the data pipeline that builds the reference files from it (docs/ARCHITECTURE.md §6.4).
 
     region.load(d)                 # the region dict, paths resolved
     region.validate(region_dict)   # [{"path", "message"}], empty when valid

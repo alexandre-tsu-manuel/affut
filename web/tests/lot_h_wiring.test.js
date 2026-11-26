@@ -1,4 +1,4 @@
-// Lot H wired into the page (docs/ARCHITECTURE-H.md §11.4): filters, comparison, search and the cuts of the duo read
+// Custom criteria and purchases wired into the page: filters, comparison, search and the cuts of the duo read
 // deal.js and custom.js. A household that rents without custom criterion sees exactly what it saw before.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

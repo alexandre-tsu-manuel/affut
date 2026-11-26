@@ -50,9 +50,9 @@ Updating: download the `.zip` again, replace the folder, then click the extensio
 
 Off by default. It turns on for a site only when both of the following conditions are met:
 
-1. the household's owner has declared, in Affût's Réglages (settings) page, that the household has the **site's
-   permission** for automated browsing; the server then serves `autopilot.allowed = true` for that site;
-   <!-- to check after lot G -->
+1. the household's owner has declared, in Affût's Réglages (settings) page, section « Parcours automatique de
+   l'extension », that the household has the **site's permission** for automated browsing; the server then serves
+   `autopilot.allowed = true` for that site;
 2. you have ticked, in the extension's settings, your own declaration for that site. It is sent to the server and can
    be unticked at any time (browsing of that site stops at once).
 

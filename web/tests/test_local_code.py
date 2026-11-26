@@ -1,4 +1,4 @@
-"""The web server never loads a criterion's code (docs/ARCHITECTURE-K.md §12.2.9 bound 2, §12.4.2 row KP).
+"""The web server never loads a criterion's code (docs/ARCHITECTURE.md §12.3).
 
 A criterion written on the server is a folder <criteria_dir>/<slug>/ whose evaluate.py is the installer's own code,
 imported by `appart.critlocal.load_module(..., allow_code=True)` only, under the name `affut_local_<slug>`, by the

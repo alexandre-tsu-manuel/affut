@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS capture_walk_start (  -- the search the owner PINNED 
     set_at TEXT NOT NULL,
     login TEXT
 );
-CREATE TABLE IF NOT EXISTS capture_consents (  -- each declaration a member ticks or unticks in the extension (§8.2):
+CREATE TABLE IF NOT EXISTS capture_consents (  -- each declaration a member ticks or unticks in the extension (§11):
     id INTEGER PRIMARY KEY AUTOINCREMENT,      -- event `autopilot-consent`, kept for good (the owner reads them back)
     member_id TEXT,                     -- the author: the member of the token or session (NULL: basic access, no member)
     login TEXT,                         -- basic login of the transition, else NULL
@@ -184,7 +184,7 @@ MIGRATIONS = (("captures", "seq", "INTEGER NOT NULL DEFAULT 0"), ("captures", "s
               ("captures", "extension_version", "TEXT"), ("capture_walks", "resumes", "TEXT"),
               ("capture_gone", "page_status", "INTEGER"), ("capture_gone", "page_title", "TEXT"), ("capture_gone", "page_text", "TEXT"),
               ("capture_gone", "page_text_length", "INTEGER"), ("capture_walks", "mode", "TEXT"), ("capture_gone", "to_kind", "TEXT"),
-              # who sent it (docs/ARCHITECTURE.md §2.2): the member of the token, session or basic login; the token used
+              # who sent it (docs/ARCHITECTURE.md §2.1): the member of the token, session or basic login; the token used
               ("captures", "member_id", "TEXT"), ("captures", "token_id", "TEXT"), ("capture_walks", "member_id", "TEXT"),
               ("capture_gone", "member_id", "TEXT"), ("capture_walk_start", "member_id", "TEXT"))
 
@@ -528,11 +528,11 @@ def _page_key(url: str | None):
 
 
 def _buying() -> bool:
-    """The household searches to buy (lot H §11.2): the browser captures only read rentals in this version."""
+    """The household searches to buy (§10.3): the browser captures only read rentals in this version."""
     try:
         from appart import household
         return household.load().kind == "buy"
-    except Exception:  # noqa: BLE001  no household readable: a rental, as before lot H
+    except Exception:  # noqa: BLE001  no household readable: a rental, the default
         return False
 
 
@@ -578,7 +578,7 @@ def todo_state(db_path: Path | None = None, site: str | None = None, photos: boo
     the cuts first). A page opened PHOTO_TRIES times by such an extension without any photo of the ad arriving is
     not proposed again: it goes to `problems`.
 
-    A household that BUYS (lot H §11.2): nothing to open, ([], []). The captures read sale pages (app/appart/
+    A household that BUYS (§10.3): nothing to open, ([], []). The captures read sale pages (app/appart/
     sale_rules.py, NOT VALIDATED), but this list ranks by the rent cuts (rent_max, €/m²): it stays rent-only."""
     if _buying():
         return [], []
@@ -1708,7 +1708,7 @@ def get_config():
     hard limits, and applies. Top-level keys: config_version, schema, updated_at, min_ext, limits, defaults, sites.
     The file is read again when it changes (no restart); an invalid file is not served: the last valid one stays.
     Served with `capture_config.served()`: per site, `autopilot.allowed` from the household's
-    `capture.autopilot_sites` (§8.2)."""
+    `capture.autopilot_sites` (docs/ARCHITECTURE.md §11)."""
     return JSONResponse(capture_config.served(), headers={"Cache-Control": "no-store"})
 
 

@@ -191,8 +191,8 @@ def test_dedup_never_asks_the_model_about_photos_when_it_is_off(cfg, conn, monke
 
 
 def test_cli_read_tool_is_confined_to_the_photo_folder(cfg, tmp_path):
-    """§9 #16: the model has no tool but Read, and Read only under the listing's photo folder (the CLI's only way to
-    see an image); never a writing, shell or network tool."""
+    """docs/ARCHITECTURE.md §12.2: the model has no tool but Read, and Read only under the listing's photo folder (the
+    CLI's only way to see an image); never a writing, shell or network tool."""
     st = llm.settings(cfg)
     work = tmp_path / "photos" / "42"
     cmd = llm.cli_command(st, "sys", SCHEMA, read_tool=True, stream=True, workdir=work)

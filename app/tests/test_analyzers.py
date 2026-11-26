@@ -1,4 +1,4 @@
-"""Core analyzers of the criteria (appart/analyzers.py, docs/ARCHITECTURE-K.md §12.2.3). No network, no real model:
+"""Core analyzers of the criteria (appart/analyzers.py, docs/ARCHITECTURE.md §8.5). No network, no real model:
 `llm.call` is a fake; pictures are small files written in the test's own photo folder."""
 import json
 from pathlib import Path

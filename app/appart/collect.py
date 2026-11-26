@@ -192,7 +192,7 @@ def run_source(conn, cfg: Config, source: Source, client, now_fn=utcnow) -> dict
 
         if complete:
             rm = cfg.raw.get("removal", {})
-            kind = cfg.deal                  # a search of one kind says nothing of the ads of the other (lot H)
+            kind = cfg.deal                  # a search of one kind says nothing of the ads of the other
             before = {r["id"] for r in conn.execute(
                 "SELECT id, deal FROM listings WHERE source=? AND status IN ('active','missing') "
                 "AND (last_seen_run_id IS NULL OR last_seen_run_id != ?)", (source.name, run_id))
@@ -252,8 +252,9 @@ def make_client(cfg: Config, save_dir: Path | None = None) -> PoliteClient:
 
 
 def run_jobs(cfg: Config) -> None:
-    """The pending jobs of the household's changes (§6.6), before the sources: a moved destination is recomputed
-    before the new listings are scored against it. The data pipeline (region-build) is left to cron. Never fails."""
+    """The pending jobs of the household's changes (docs/ARCHITECTURE.md §6.3), before the sources: a moved
+    destination is recomputed before the new listings are scored against it. The data pipeline (region-build) is
+    left to cron. Never fails."""
     try:
         from . import jobs
         res = jobs.run(cfg, kinds=("transit-profile", "dest-features", "scope-build"))
@@ -274,7 +275,7 @@ def collect(cfg: Config, only: str | None = None, save_raw: Path | None = None) 
     if unknown:
         log.error("unknown source: %s (known: %s, mail, captures)", ", ".join(unknown), ", ".join(SOURCES))
         return 2
-    # a purchase (lot H §11.2): only the sources that can collect sales (deal.SOURCES) run; the others are left out
+    # a purchase (§10.1): only the sources that can collect sales (deal.SOURCES) run; the others are left out
     # with one line each, never an error
     kind = cfg.deal
     rent_only = [n for n in names + ["mail"] * with_mail + ["captures"] * with_captures

@@ -1,4 +1,4 @@
-// Réglages page and first-run wizard (lot G): the pure helpers, the sections table, the server calls, and a check
+// Réglages page and first-run wizard: the pure helpers, the sections table, the server calls, and a check
 // that no text is ever inserted as HTML.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,7 +56,7 @@ test('sections: a table another lot extends', () => {
   SECTIONS.pop();
   assert.throws(() => registerSection({ id: 'x' }));
   for (const id of ['parking', 'energy_cost', 'rent_cap', 'employer_reserved']) assert.ok(CRITERION_TEXT[id]);
-  for (const id of ['office', 'pets']) assert.equal(CRITERION_TEXT[id], undefined, id);      // tastes of the first household, removed (lot K)
+  for (const id of ['office', 'pets']) assert.equal(CRITERION_TEXT[id], undefined, id);      // tastes of the first household, removed
   assert.match(AUTOPILOT_TEXT, /^Je déclare disposer de l'autorisation de ce site/);
 });
 

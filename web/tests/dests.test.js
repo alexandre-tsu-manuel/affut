@@ -1,6 +1,6 @@
 // The household's destinations on a flat (static/js/dests.js) and where the page reads them: the comparison rows,
 // the filters and the sort, the two formulas side by side. l.dest[id]: car/bike {mode, mid, lo, hi, estimate},
-// transit {mode, door, complete}; null = not computed yet; {stale: true} = being recomputed (docs/ARCHITECTURE.md §6.3).
+// transit {mode, door, complete}; null = not computed yet; {stale: true} = being recomputed (docs/ARCHITECTURE.md §6.2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

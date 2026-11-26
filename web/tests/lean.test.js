@@ -69,7 +69,7 @@ test('publications of a flat keep the order they had when the list carried 8 pho
 });
 
 // ---- the page loading from a stub server
-// signed in as Bruno, in a household of two scoring members (docs/ARCHITECTURE.md §4.1, §4.2)
+// signed in as Bruno, in a household of two scoring members (docs/ARCHITECTURE.md §4.1)
 const MEMBERS = [{ id: 'm_alice', name: 'Alice', role: 'owner', color: 0, scoring: true, active: true }, { id: 'm_bruno', name: 'Bruno', role: 'member', color: 1, scoring: true, active: true }];
 const ME = { member: MEMBERS[1], via: 'session', capabilities: { write: true, score: true, settings: false, invite: false }, token: null };
 const HOUSEHOLD = () => ({ revision: 1, name: 'Foyer test', members: clone(MEMBERS), destinations: [{ id: 'drive', label: 'Travail', mode: 'drive', role: 'score', position: 0, members: [] },

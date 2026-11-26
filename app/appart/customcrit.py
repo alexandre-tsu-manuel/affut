@@ -1,7 +1,7 @@
-"""Custom criteria: properties the household describes in one sentence (docs/ARCHITECTURE-H.md §11.1).
+"""Custom criteria: properties the household describes in one sentence (docs/ARCHITECTURE.md §8.3).
 
-    customcrit.entries(household, deploy)    # registry entries, already resolved (§11.1.4)
-    customcrit.served(conn, household)       # {listing_id: {criterion id: value}} for the page (§11.1.5)
+    customcrit.entries(household, deploy)    # registry entries, already resolved (§9.3)
+    customcrit.served(conn, household)       # {listing_id: {criterion id: value}} for the page (§8.9)
     customcrit.detail(conn, household, id)   # custom_detail of one listing (value, evidence…), for api/listing
     customcrit.add / update / archive        # writes of dashboard.db (routes and command line alike)
     customcrit.run(cfg, …)                   # `python -m appart criteria eval`: what is missing, capped
@@ -51,7 +51,7 @@ PURGE_DAYS = 30
 COVERAGE_TTL = 60.0
 DEFAULTS = {"max_active": 8, "batch_size": 5, "per_run_cap": 20, "timeout_seconds": 180, "min_confidence": 0.4,
             "tests_per_day": 20, "test_sample": 5, "max_description_chars": 6000, "model": "sonnet",
-            # lot K (docs/ARCHITECTURE-K.md §12.2.5): photo calls, daily cap, photos per call, limits, module time
+            # analysers (§8.8): photo calls, daily cap, photos per call, limits, module time
             "photo_per_run_cap": 10, "calls_per_day": 150, "max_photos": 4, "max_model": 8, "max_total": 30,
             "module_seconds": 120}
 PHOTOS_REFUSED = "non disponible dans cette version (relecture des photos par critère)"
@@ -64,7 +64,7 @@ ANALYZER_TEXT = {"text": "texte lu par le modèle", "photos": "photos lues par l
                  "plan": "plan lu par le modèle", "field": "donnée de l'annonce", "keyword": "mot-clé dans le texte",
                  "poi": "distance à un lieu"}
 
-# ---- FIELD_PATHS (§11.1.3): path -> (type, origin) ------------------------------------------------------------------
+# ---- FIELD_PATHS (§8.5): path -> (type, origin) ---------------------------------------------------------------------
 # types: int, num, bool, yesno ('yes'/'no'), letter (A < G), text. Origins: listing (its column), feature
 # (features.data), sheet (enrichments.data[k].value), home (enrichments.data.home…). dest.<id>.minutes: features_dest.
 FIELD_PATHS = {
@@ -131,7 +131,7 @@ class NotFound(Exception):
     """No custom criterion of this id (or an archived one)."""
 
 
-# ------------------------------------------------------------------------------------------------ pure (real in H0)
+# ------------------------------------------------------------------------------------------------------------- pure
 def slug_id(label: str, taken=()) -> str:
     """`x_` + the label in ASCII, lower case, words joined by `_`, 32 characters at most; `_2`, `_3`… when the id is
     already taken (an archived id stays taken: an id is never reused). A label without any letter or digit gives
@@ -164,7 +164,7 @@ def normalize_phrase(phrase: str) -> str:
 
 
 def version(crit) -> str:
-    """sha256(json([EVAL_VERSION, method, answer, normalised phrase, spec, uses_photos]))[:16] (§11.1.1). The phrase
+    """sha256(json([EVAL_VERSION, method, answer, normalised phrase, spec, uses_photos]))[:16] (§8.3). The phrase
     only counts for `model`; label, polarity, cut, weight, group, position and state never change it. `crit`: a row of
     custom_criteria (spec as JSON text) or a dict of the API (spec as an object)."""
     method = crit.get("method") or "model"
@@ -204,7 +204,7 @@ def conf(cfg=None) -> dict:
 
 
 def _aliases(out: dict, given: dict) -> dict:
-    """`max_model` is the new name of `max_active` (§12.2.5): the one given wins, both are set."""
+    """`max_model` is the new name of `max_active` (§8.4): the one given wins, both are set."""
     if "max_model" not in given and "max_active" in given:
         out["max_model"] = given["max_active"]
     elif "max_model" in given and "max_active" not in given:
@@ -938,7 +938,7 @@ def evaluate_plain(crit: dict, l: dict, ctx: Ctx) -> dict | None:
 
 
 # ------------------------------------------------------------------------------------------------ model method
-# moved to analyzers.py (docs/ARCHITECTURE-K.md §12.2.8), re-exported here: lot H callers and tests keep their names
+# moved to analyzers.py, re-exported here: the former callers and tests keep their names
 from .analyzers import (EVAL_SCHEMA, SYSTEM_PROMPT, Rejected, _haystack, _SHEET_FIELDS, accept,  # noqa: E402,F401
                         build_prompt, call_batch, evidence_found, listing_data)
 
@@ -993,7 +993,7 @@ def _prepared(rs) -> list[dict]:
 
 def asks_of(c: dict) -> list[dict]:
     """The [[ask]] questions of a criterion, each with its `answer` and its fingerprint `fp`. A page criterion has one,
-    whose id is the criterion's and whose fp IS its version (§12.2.5): `model` reads the text (`photos` with
+    whose id is the criterion's and whose fp IS its version (§8.6): `model` reads the text (`photos` with
     uses_photos), the other methods are the analyzers of the same name."""
     from .analyzers import ask_fp
     if c.get("origin", "page") == "disk":
@@ -1021,7 +1021,7 @@ def needs_model(c: dict) -> bool:
 
 def bound(c: dict) -> bool:
     """Some question of the criterion is asked to a model: its rows carry the enrichment's input_hash and stay valid
-    while it is unchanged (lot H rule of the `model` method)."""
+    while it is unchanged (rule of the `model` method)."""
     from .analyzers import MODEL_ANALYZERS
     return any(a.get("analyzer") in MODEL_ANALYZERS for a in asks_of(c))
 
@@ -1053,8 +1053,8 @@ def household_now(cfg):
 
 def criteria_of(household, criterion_id: str | None = None, active_only: bool = True,
                 origins: tuple[str, ...] = ("page", "disk")) -> list[dict]:
-    """Non-archived criteria of a household (spec decoded, version set), of both origins (docs/ARCHITECTURE-K.md
-    §12.2.1: `page` rows of custom_criteria, `disk` rows of local_criteria): the active ones (or every one with
+    """Non-archived criteria of a household (spec decoded, version set), of both origins (docs/ARCHITECTURE.md
+    §8.2: `page` rows of custom_criteria, `disk` rows of local_criteria): the active ones (or every one with
     active_only=False), or the one of `criterion_id` whatever its state. `origins` narrows the list."""
     rs = [c for c in _prepared(getattr(household, "custom", None)) if c.get("origin", "page") in origins]
     if criterion_id is not None:
@@ -1071,7 +1071,7 @@ def _valid(row: dict | None, crit: dict, l: dict) -> bool:
 
 def run(cfg, criterion_id: str | None = None, limit: int | None = None, retry_failed: bool = False,
         dry_run: bool = False) -> dict:
-    """`python -m appart criteria eval`: critrun.run (docs/ARCHITECTURE-K.md §12.2.5), imported here only when
+    """`python -m appart criteria eval`: critrun.run (docs/ARCHITECTURE.md §8.6), imported here only when
     called (the web server imports this module, never critrun nor critlocal)."""
     from . import critrun
     return critrun.run(cfg, criterion_id=criterion_id, limit=limit, retry_failed=retry_failed, dry_run=dry_run)
@@ -1204,7 +1204,7 @@ _EMPTY = {"eligible": 0, "evaluated": 0, "known": 0, "pending": False, "failed":
 
 
 def coverage(conn, household, crit=None) -> dict:
-    """{criterion id: {"eligible", "evaluated", "known", "pending", "failed"}} (§11.1.4) of the non-archived
+    """{criterion id: {"eligible", "evaluated", "known", "pending", "failed"}} (§8.7) of the non-archived
     criteria, or the counts of one criterion when `crit` is given. eligible: active listings the method can evaluate
     (model: enriched; keyword: with a description); evaluated: with a valid row; known: whose answer is not unknown;
     pending: some eligible listing has no row yet (failed ones excepted)."""
@@ -1281,8 +1281,8 @@ def _criteria_dir(deploy):
 
 def entries(household, deploy) -> list[dict]:
     """Registry entries of the custom criteria not archived, both origins, already resolved (`enabled`,
-    `available`, `weight`, `custom`: §11.1.4, plus origin, mode, unit, curve, values, asks, error, path of
-    docs/ARCHITECTURE-K.md §12.2.7), in position order. criteria.resolved appends them after the destinations."""
+    `available`, `weight`, `custom`: §9.3, plus origin, mode, unit, curve, values, asks, error, path of
+    docs/ARCHITECTURE.md §8.9), in position order. criteria.resolved appends them after the destinations."""
     rs = criteria_of(household, active_only=False)
     if not rs:
         return []
@@ -1337,7 +1337,7 @@ def _columns(conn, table: str) -> set[str]:
 
 
 def served_value(answer: str, score, num, cat):
-    """The served form of one value (§12.2.7): 0..1 for tri / scale, {"n": x} for number, {"c": v} for enum,
+    """The served form of one value (§8.9): 0..1 for tri / scale, {"n": x} for number, {"c": v} for enum,
     None for unknown."""
     if answer == "number":
         return None if num is None else {"n": float(num)}
@@ -1378,7 +1378,7 @@ def served(conn, household) -> dict:
 
 
 def detail(conn, household, listing_id: int) -> dict:
-    """`custom_detail` of one listing (§11.1.5): {id: {value, score, confidence, evidence, method, version, at, num,
+    """`custom_detail` of one listing (§8.9): {id: {value, score, confidence, evidence, method, version, at, num,
     cat, origin, answers}} of the active criteria with a valid row; `answers`: [{id, analyzer, known, value,
     evidence, reason}] of its questions (analyzer_answers). For api/listing."""
     from .analyzers import as_answer, stored

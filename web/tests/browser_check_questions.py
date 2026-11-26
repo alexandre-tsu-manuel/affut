@@ -32,7 +32,7 @@ OVERLAP = """id => { const cs = [...document.querySelectorAll(`#q-axis-${id} .qs
 RATES = {"p2": {"c_drive": 6, "p_paris": 4, "c_surface": 4, "p_parking": 3, "p_outdoor": 3, "p_supermarket": 3, "c_pharmacy": 1},
          "p1": {"c_drive": 6, "p_paris": 2, "c_surface": 5, "p_parking": 5, "p_outdoor": 3, "p_supermarket": 4, "c_pharmacy": 2}}
 LEFT = {"p2": ["capped", "p_safety"], "p1": ["p_safety"]}        # p1 also has "capped" taken over from the former page
-N_ROWS = 9              # the rows of the Questions page once lot K removed the first household's tastes
+N_ROWS = 9              # the rows of the Questions page once the first household's tastes were removed
 # the row whose "Indispensable" proposes a filter, and the cut it switches on
 MUST = {"p2": ("c_drive", "drive"), "p1": ("c_drive", "drive")}
 
@@ -56,7 +56,7 @@ def run(browser, base, bc):
             page.goto(base); bc.wait_cards(page)
             codes = [page.evaluate(PUT, [prof, q, v]) for q, v in (("capped", 25), ("supermarket_5_15", 100))]
             check(codes == [200, 200], f"{L} deux anciennes réponses en euros présentes sur le serveur (format d'avant, inchangé)")
-            # answers of rows removed by lot K (the first household's tastes): ignored by the page, left on the server
+            # answers of removed rows (the first household's tastes): ignored by the page, left on the server
             codes = [page.evaluate(PUT, [prof, q, v]) for q, v in (("iv_layout_office", 500), ("iv_p_summer", 400), ("iv_aes_old", 300))]
             check(codes == [200, 200, 200], f"{L} trois réponses de lignes retirées par le lot K présentes sur le serveur")
         load()

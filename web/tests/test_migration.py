@@ -1,4 +1,4 @@
-"""The dashboard.db of the former version becomes a household (ARCHITECTURE §2.4): members p1 and p2, nothing lost."""
+"""The dashboard.db of the former version becomes a household (ARCHITECTURE.md §2.4): members p1, p2, nothing lost."""
 import sqlite3
 import sys
 from pathlib import Path

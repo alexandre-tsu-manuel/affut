@@ -1,4 +1,4 @@
-// Lot H, sub-lot H2: the Réglages section « Louer ou acheter » (dealview.js), its pure parts. No DOM, no network.
+// The Réglages section « Louer ou acheter » (dealview.js), its pure parts. No DOM, no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SECTIONS } from '../static/js/settingsview.js';
@@ -15,7 +15,7 @@ test('the section is registered before « État »', () => {
   assert.equal(SECTIONS.find(s => s.id === 'deal').title, 'Louer ou acheter');
 });
 
-test('the switch says what happens (§11.2.6)', () => {
+test('the switch says what happens (docs/ARCHITECTURE.md §10.3)', () => {
   assert.deepEqual(switchText('rent', 'rent'), []);
   const toBuy = switchText('rent', 'buy').join(' ');
   assert.match(toBuy, /Rien n'est supprimé/); assert.match(toBuy, /ne sont plus servies ni collectées/);

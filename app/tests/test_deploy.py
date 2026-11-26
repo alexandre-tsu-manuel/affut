@@ -1,5 +1,5 @@
 """affut.toml loader (appart/deploy.py), layered Config.raw (appart/config.py), `config` and `migrate-config` commands.
-docs/ARCHITECTURE.md §5.1, §5.2, §2.4 and §8.3 (lot S)."""
+docs/ARCHITECTURE.md §5.1, §5.2 and §2.4."""
 from __future__ import annotations
 
 import json
@@ -264,7 +264,7 @@ def test_layered_raw_keeps_the_former_sections(tmp_path):
     assert c.household.source == "seed"
     assert raw["scope"] == {"rent_max": 1500, "surface_min": 50, "rooms_min": 2, "furnished": False, "shared": False,
                             "exclude_departments": [], "drive_max_store_min": 50}
-    assert raw["enrich"]["rent_max"] == 1500 and "surface_eff" not in raw          # lot K: no effective surface
+    assert raw["enrich"]["rent_max"] == 1500 and "surface_eff" not in raw          # no effective surface
     assert raw["dedup"]["programme_recent_year"] == 2012
     assert raw["transit"]["coverage_iso_minutes"] == 40 and "Châtelet-les-Halles" in raw["transit"]["hubs"]
     assert raw["dedup"]["near_m"] == 800 and raw["dedup"]["surface_pct"] == 0.02

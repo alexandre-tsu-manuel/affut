@@ -59,8 +59,8 @@ def test_bienici_filters_follow_the_scope(cfg):
     assert f["isNotFurnished"] is True and "isFurnished" not in f
 
 
-# ---- Bien'ici en vente (lot H, H2: field names NOT VALIDATED, hand-written fixture) --------------------------------
-# The record of each rental ad of bienici_search.json and its search signature, frozen before lot H: a rental
+# ---- Bien'ici sales (field names NOT VALIDATED, hand-written fixture) ----------------------------------------------
+# The record of each rental ad of bienici_search.json and its search signature, frozen before sales existed: a rental
 # installation must store exactly the same rows (sha256 of the sorted JSON record, first 16 digits; store.signature).
 RENT_FROZEN = {
     "exemple-agence-1001": ("899a92263263cca6baf713b613c7f9b905744c3d", "c25332e55ea64f1e"),

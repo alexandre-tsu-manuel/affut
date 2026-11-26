@@ -1,7 +1,7 @@
 # Configuration of the apartment-search backend. Paths are absolute or relative to this file.
 # Copy this file to config.toml (ignored by git) and adapt it; AFFUT_CONFIG=/path/to/config.toml selects another file.
-# Many values below still describe the original installation (search area west of Paris, Châtelet as the transit
-# target, thresholds): they are being generalised and will move to a per-household configuration.
+# Former single-file configuration, kept as the input of `migrate-config` and of scripts/make_demo_data.py. Its
+# values are one Île-de-France example (a 45-minute driving zone, a transit target in central Paris): adapt them.
 
 [paths]
 db = "../var/appart.db"
@@ -15,14 +15,14 @@ communes = "data/communes_scope.json"   # built by scripts/build_scope.py (45-mi
 
 [scope]
 # Communes = every commune of data/communes_scope.json (Île-de-France communes that intersect the
-# 45-minute rush-hour driving zone) except these departments (Paris arrondissements).
+# 45-minute rush-hour driving zone) except these departments (example: 75, Paris itself).
 exclude_departments = ["75"]
 # A new listing whose routed rush-hour drive to the workplace exceeds this is not stored
 # (the dashboard does the finer cut). Not applied when the routing engine did not answer.
 drive_max_store_min = 55
 rooms_min = 3
 surface_min = 60
-rent_max = 2200                       # margin above the 2000 EUR cut; the dashboard filters
+rent_max = 2200                       # a margin above the budget; the dashboard does the finer cut
 furnished = false                     # unfurnished only
 shared = false                        # a room in a shared flat ("colocation", pap: facts.shared / slug colocation-) is out
 
@@ -33,7 +33,7 @@ timeout_seconds = 30
 search_retries = 1                    # one retry on network error / 5xx for search pages, none for details
 
 [collect]
-# "mail" = the e-mail alert channel ([mail]); "captures" = the pages captured in the owner's browser ([captures]);
+# "mail" = the e-mail alert channel ([mail]); "captures" = the pages captured in a member's browser ([captures]);
 # both run after the sources, each isolated: a failure never stops the others
 sources = ["bienici", "inli", "cdchabitat", "jinka", "mail", "captures"]
 max_detail_pages_per_run = 60         # per source; the rest is fetched on the next runs
@@ -47,7 +47,7 @@ zones_per_search = 30                 # communes per search batch
 page_size = 100
 property_types = ["flat", "house"]
 unknown_furnished = true              # search with isNotFurnished: the ads stated unfurnished AND those whose flag is unset (a quarter of them; 20 of the 52 Jinka copies of Bien'ici ads were missed before 2026-11-22); false = isFurnished: false, the stated ones only
-origin_fill_per_run = 20              # ads a Jinka row names on Bien'ici that we know neither as a listing nor as a scope skip, read by id per run (appart/originfill.py), oldest first; 0 = off
+origin_fill_per_run = 20              # ads a Jinka row names on Bien'ici that are known neither as a listing nor as a scope skip, read by id per run (appart/originfill.py), oldest first; 0 = off
 origin_fill_max_attempts = 3          # ... network errors / unusable answers before such an id is given up
 
 [sources.inli]
@@ -96,7 +96,7 @@ near_rent_eur = 5.0                   # ... and rents within 5 EUR (first review
 near_rent_pct = 0.0                   # ... or this share of the higher one (0: the euros alone)
 # Rules learnt from the first review, 12/11/2026 (132 decisions; SCHEMA.md "What the first review taught")
 truncated_prefix = true               # a description cut by the site ("...": SeLoger stops at 500 characters) is compared by the share of it found in the other
-strip_city = true                     # phrases naming the listing's own commune are not distinctive (template texts: "T4 à louer sur Aubervilliers")
+strip_city = true                     # phrases naming the listing's own commune are not distinctive (template texts: "T4 à louer sur Ville-Exemple")
 facts_basis = true                    # evidence "facts": same commune, same floor (known on both), same surface, same rent, never two rows of a landlord's own site
 exact_surface_m2 = 0.1                # ... "same surface" (0.5 when one site publishes whole m²); "same rent" = price_tie_eur
 desc_only_surface_m2 = 0.3            # description-only evidence: beyond this (0.5 for whole m²) the same text is two lots, not one flat
@@ -105,7 +105,7 @@ room_rent_ratio = 0.5                 # ... rent per m² under half the commune'
 house_floors = true                   # no "other floor" veto between two houses
 programme_min_lots = 2                # 2 "lots" decisions for one advertiser in one commune: its other look-alike pairs are lots without a question (0 = never)
 review_archive_days = 7               # a pending pair whose two listings were removed this many days ago leaves the queue (still listed with archived=1)
-# Rules of the second review, 18/11/2026 (173 decisions; SCHEMA.md "What the second review taught"): what the owners found obvious is no question any more
+# Rules of the second review, 18/11/2026 (173 decisions; SCHEMA.md "What the second review taught"): what the reviewers found obvious is no question any more
 full_gallery = true                   # compare every fingerprinted photo of the two galleries (photo_gallery: up to 40 a listing), not the first 6; logos, energy labels, site plans left out
 contain_basis = true                  # evidence "contained": the smaller gallery is entirely inside the other one: the same flat whatever agency, reference and rent
 contain_share = 0.8                   # ... "entirely" for 3 photos or more: this share of its distinct real photos (and at least min_photo_matches); 2 of 2; 1 of 1 only with:
@@ -119,7 +119,7 @@ facts_rent_eur = 1.0                  # ... "the same rent" (in'li ads on SeLoge
 supported_sure = true                 # the exact facts (same floor, surface, rent) plus a photo or the text in common: sure, no question
 landlord_lots_sure = true             # two lot numbers of one advertiser, two entries of a landlord's site with two surfaces or rents, on one floor: lots, no question
 placeholder_facts = true              # an e-mail placeholder (img-<key>) whose commune, rooms, surface and rent match exactly ONE flat is folded into it; two flats: a question
-placeholder_programmes = false        # ... false: never into a lot of a programme with twin lots (the e-mail says neither floor nor lot: owner's decision #212 of 18/11); true: there too
+placeholder_programmes = false        # ... false: never into a lot of a programme with twin lots (the e-mail says neither floor nor lot: a decision of that review); true: there too
 fetch_photos = true                   # download the first pictures of the listings that have none in the photo cache (4 collected sites only)
 max_photo_fetch_listings_per_run = 20 # per collect; the rest on the next runs
 # Merged gallery of a flat published several times (appart/features/gallery.py; SCHEMA.md "Merged gallery"): the card shows
@@ -144,7 +144,7 @@ recheck_hours = 12                    # an ad that left the list and was confirm
 assumed_geo_precision_m = 300         # ASSUMPTION: Jinka does not say how exact its coordinates are
 
 [mail]
-# Alert e-mails of the sites that block this server (saved searches of the owner on leboncoin.fr / seloger.com).
+# Alert e-mails of the sites that block this server (saved searches of a member on leboncoin.fr / seloger.com).
 # Read-only IMAP (EXAMINE + BODY.PEEK): nothing is flagged, moved or deleted. No request is ever made to the
 # sites themselves: listings are known from the e-mails only (appart/mail.py; SCHEMA.md "E-mail alerts").
 host = "imap.example.org"                # IMAP server of the mailbox that receives the alert e-mails
@@ -160,7 +160,7 @@ max_messages_per_run = 200            # per folder; the rest is fetched by the n
 timeout_seconds = 30
 
 [captures]
-# Pages of leboncoin.fr / seloger.com captured by the owner's Chrome extension while HE browses (the server never
+# Pages of leboncoin.fr / seloger.com captured by the Chrome extension while a member browses (the server never
 # requests these sites). Written by the dashboard (web/dash/capture.py), read by appart/captures.py.
 dir = "../var/captures"               # <site>/<yyyy-mm-dd>/<id>.json, and photos/<site>/<ad id>/ (uploaded pictures)
 dashboard_db = "../var/dashboard.db"  # table `captures`; only its `processed_at` column is ever written from here
@@ -174,9 +174,9 @@ script = "../routing/drive.py"
 timeout_seconds = 180
 
 [enrich]
-# AI completion of the listing sheets, by the Claude Code CLI in headless mode (owner's subscription).
+# AI completion of the listing sheets, by the Claude Code CLI in headless mode (the installation's subscription).
 # Never run by `collect`; run `python -m appart enrich` after it.
-model = "sonnet"                      # owner's choice; do not use a bigger model
+model = "sonnet"                      # enough for this task; a bigger model costs more
 claude_bin = "claude"                 # path of the Claude Code CLI (or a name found in PATH)
 timeout_seconds = 300
 per_run_cap = 20                      # listings per run when --limit is not given
@@ -195,7 +195,7 @@ walk_max_min = 25                     # stations reachable on foot
 bike_max_min = 15                     # stations reachable by bike / scooter
 walk_preferred_under_min = 10         # with a bike available, a station this close is still reached on foot
 transfer_penalty_min = 6              # fixed cost of a change (platform to platform in one station), on top of the next wait
-# Owner: "for Paris, what counts is Châtelet" -> default weights: Châtelet-les-Halles 1, the others 0
+# Example weights: only Châtelet-les-Halles counts (1), the others 0
 # (every hub is still computed and stored; the dashboard may re-weight client-side).
 max_wait_min = 20                     # cap of the average wait (30 / trains per hour)
 max_options = 8                       # station+line options kept per listing
@@ -249,7 +249,8 @@ weight = 0.0
 "Gare du Nord>Charles de Gaulle-Étoile" = 13
 
 [journeys]
-# Door-to-door public transport to Châtelet (appart/features/journeys.py, method in SCHEMA.md "door_to_door").
+# Door-to-door public transport to the transit target, here Châtelet (appart/features/journeys.py, method in
+# SCHEMA.md "door_to_door").
 # Computed offline from the IDFM GTFS; `python -m appart transit-build` after a new GTFS, then `python -m appart journeys`.
 enabled = true
 gtfs_dir = "../data/raw/gtfs/x"
@@ -261,13 +262,13 @@ peak = ["07:00", "09:00"]             # door departures of the morning peak, one
 peak_step_min = 0.5                   # minutes: a departure every 30 s, so that the mean wait is exact to 15 s
 offpeak = ["10:00", "16:00"]
 offpeak_step_min = 0.5
-# Owner (13/11/2026): "take the average waiting time on the line into account". "average": the time shown and scored is
+# The average wait on the line counts. "average": the time shown and scored is
 # the MEAN over the door departures of the window, the whole wait before the first departure included (half the headway
 # of a regular line, more when gaps are irregular). "planned": the rider times the first leg with the timetable in hand
 # (median, first wait counted up to first_wait_cap_min). Both are always stored (minutes_average, minutes_planned); this
 # key says which one is `minutes`. The dashboard has its own per-profile setting paris.wait (default "average").
 wait_mode = "average"
-average_wait_cap_min = 20              # "average" time: 0 = the wait before the first departure is never capped (owner's rule).
+average_wait_cap_min = 20              # "average" time: 0 = the wait before the first departure is never capped.
                                       # A few listings served by a bus that runs 3 times a day then show several hours.
 transfer_buffer_min = 2               # margin of a change, on top of the walk between the two stops (transfers.txt)
 boarding_margin_min = 1               # be at the first stop this long before the departure

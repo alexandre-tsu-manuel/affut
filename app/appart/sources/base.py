@@ -82,7 +82,7 @@ def clean(s):
 def scope_check(cfg: Config, record: dict) -> tuple[bool | None, str | None]:
     """Collection scope on normalized fields. (True, None) in scope; (False, reason) out;
     (None, reason) when commune, rooms or surface are still unknown.
-    By kind (docs/ARCHITECTURE-H.md §11.2): a purchase cuts on `price > price_max` and has no furnished rule; a
+    By kind (docs/ARCHITECTURE.md §10.1): a purchase cuts on `price > price_max` and has no furnished rule; a
     record of the other kind than the search is out (`deal:<kind>`)."""
     sc = cfg.scope
     rooms_min, surface_min = sc.get("rooms_min"), sc.get("surface_min")
@@ -93,7 +93,7 @@ def scope_check(cfg: Config, record: dict) -> tuple[bool | None, str | None]:
         if price is not None and price_max is not None and price > price_max:
             return False, f"price>{price_max}"
     else:
-        if deal.of(record) == "buy":             # a sale never enters a rental search (no record says so before lot H)
+        if deal.of(record) == "buy":             # a sale never enters a rental search (older records are rentals)
             return False, "deal:buy"
         if record.get("furnished") in (True, 1) and not sc.get("furnished", False):
             return False, "furnished"

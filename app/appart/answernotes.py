@@ -38,7 +38,7 @@ PROMPT_VERSION = 1
 DIRECTIONS = ("more", "less", "like", "dislike")
 
 
-RENT_ONLY = "location seulement"     # `stopped` of a household that buys (lot H §11.2)
+RENT_ONLY = "location seulement"     # `stopped` of a household that buys (docs/ARCHITECTURE.md §10.3)
 
 
 def schema(items: list[str]) -> dict:
@@ -150,7 +150,7 @@ def run(cfg: Config, limit: int | None = None, retry_failed: bool = False, dashb
         out["stopped"] = llm.DISABLED
         log.info("answer-notes skipped: %s", llm.DISABLED)
         return out
-    if getattr(cfg, "deal", "rent") == "buy":   # a purchase (lot H §11.2): written for rentals, nothing is done
+    if getattr(cfg, "deal", "rent") == "buy":   # a purchase (§10.3): written for rentals, nothing is done
         out["stopped"] = RENT_ONLY
         log.info("answer-notes skipped: %s", RENT_ONLY)
         return out

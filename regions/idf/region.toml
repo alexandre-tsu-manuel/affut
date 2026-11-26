@@ -1,4 +1,4 @@
-# Region preset "idf" (Île-de-France): layer 2 of the configuration (docs/ARCHITECTURE.md §5.1 and §6.6).
+# Region preset "idf" (Île-de-France): layer 2 of the configuration (docs/ARCHITECTURE.md §5.1 and §6.4).
 # Selected by `[region] preset = "idf"` of affut.toml. Edited by the developers; a `custom` region copies these keys
 # into `[region.custom]` of affut.toml.
 
@@ -28,7 +28,7 @@ zoom = 10
 emphasis_lines = []                   # no line highlighted by default (the household chooses in the Réglages page)
 
 # Hubs: optional. Stations of stations.json that form a hub, and its names in `direct_minutes_to_hubs`.
-# Only a fallback of the door-to-door journeys (§6.4).
+# Only a fallback of the door-to-door journeys (docs/ARCHITECTURE.md §6.2).
 [hubs."La Défense"]
 stations = ["La Défense"]
 keys = ["La Défense"]

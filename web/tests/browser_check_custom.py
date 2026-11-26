@@ -1,4 +1,4 @@
-"""Real-browser check of the custom criteria block (sub-lot H1: static/js/customview.js, docs/ARCHITECTURE-H.md §11.1.7).
+"""Real-browser check of the custom criteria block (static/js/customview.js, docs/CUSTOMIZE.md, section 2).
 
 Its own server on a free port, in demo mode (AFFUT_AUTH_MODE=none, localhost only: every visitor is the first owner),
 built by browser_check_settings.Server: an affut.toml of its own in a temporary directory under var/, a copy of the demo
@@ -6,7 +6,7 @@ listings, a NEW dashboard database, [enrich] enabled = false (no model). A blank
 customview.mountSettings with settingsview.makeCtx, then the whole Réglages page (its section « Critères »).
 Requests that leave 127.0.0.1 are recorded and checked; the listing sites are never requested. The rate is filled by
 `python -m appart criteria eval` run on the temporary installation, as the scheduler would.
-Sub-lot KP (docs/ARCHITECTURE-K.md §12.2.7): two criteria written on the server (rows of local_criteria, as
+Then (docs/ARCHITECTURE.md §9.3) two criteria written on the server (rows of local_criteria, as
 `critlocal.sync` writes them; no folder is read by the web) listed read-only with their folder, refused in writing, and
 the detail and chips of a listing for the answers number, enum and the modes like and info, with hostile data; then
 two criteria written in folders (a number and an enum, no model) get a filter, a sort and a compare row in the page.
@@ -186,7 +186,7 @@ def block(browser, base, outside, tmp):
     page.unroute(base + "api/household/criteria/custom/test")
     page.click("button:text-is('Annuler')")
 
-    # chips and detail of a listing (lot B's calls) with hostile data, and a criterion not evaluated
+    # chips and detail of a listing (the page's own calls) with hostile data, and a criterion not evaluated
     res = page.evaluate("""() => { const { C } = window.__h1;
       const l = { custom: { x_calme: 1 }, custom_detail: { x_calme: { evidence: '<script>window.__pwn=3</script>rue calme "x' } } };
       const result = { lines: [{ key: 'x_calme', label: 'Calme<img src=x>', raw: 'oui', unknown: false }],
@@ -387,7 +387,7 @@ choices = ["flat", "house"]
 
 
 def wiring(browser, base, outside, tmp):
-    """KP wired into the page (lot K integration): a number and an enum criterion written on disk, computed without
+    """Server criteria wired into the page: a number and an enum criterion written on disk, computed without
     a model by `criteria eval` (which syncs the folders first), get a filter (range, multi), a sort and a compare row
     in the real page."""
     S = f"{L}[page]"

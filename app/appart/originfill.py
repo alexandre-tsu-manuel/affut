@@ -1,12 +1,12 @@
-"""Origin back-fill: the ads a Jinka row says it copied from a site we collect ourselves, read on that site by id.
+"""Origin back-fill: the ads a Jinka row says it copied from a site the server also collects, read on that site by id.
 
 Jinka names the site and the site's own id of most ads it shows (`listings.origin` / `origin_id`, from its `source` /
 `external_id`). When that site is one the server collects (a source with `origin_names` and `fetch_by_id`: Bien'ici)
-and the id is neither in `listings` nor in `scope_skips`, our search missed the ad (until 2026-11-22: 20 of the 52
-Bien'ici ads Jinka showed, all with Bien'ici's furnished flag unset). `backfill` is called by `collect.run_source`
-right after the source's search, inside the run of that source, and adds such ads to the search answer as ordinary
-items: the normal path then applies the scope rules (`scope_skips`), the drive limit, the upsert, the history, and
-`dedup`'s `origin` basis groups the Bien'ici row with the Jinka row at the end of the collect.
+and the id is neither in `listings` nor in `scope_skips`, the search missed the ad (before 2026-11-22, on one
+search: 20 of the 52 Bien'ici ads Jinka showed, all with Bien'ici's furnished flag unset). `backfill` is called by
+`collect.run_source` right after the source's search, inside the run of that source, and adds such ads to the
+search answer as ordinary items: the normal path then applies the scope rules (`scope_skips`), the drive limit, the
+upsert, the history, and `dedup`'s `origin` basis groups the Bien'ici row with the Jinka row at the end of the collect.
 
   - budget: `[sources.<name>] origin_fill_per_run` requests per run (default 20; 0 = off), oldest Jinka row first;
   - once per id (`origin_fetches`): an id read alive (`found`) or gone at the origin (`gone: <evidence>`) is never asked

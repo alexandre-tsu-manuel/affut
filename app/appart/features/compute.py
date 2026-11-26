@@ -96,7 +96,7 @@ def dest_drive(loc: dict, dest: dict, row: dict | None, params: dict, mode: str 
 
 
 def workplace_of(dd: dict | None) -> dict | None:
-    """features.data.workplace (former keys, §6.5) of the primary driving destination's §6.2 data."""
+    """features.data.workplace (former keys, §6.2) of the primary driving destination's §6.2 data."""
     if dd is None:
         return None
     return {old: dd.get(new) for old, new in WORKPLACE_KEYS}
@@ -118,7 +118,7 @@ class FeatureComputer:
         return location_of(self.cfg, l)
 
     def workplace(self, loc: dict, drive: dict | None = None) -> dict | None:
-        """The primary driving destination, former keys (§6.5). `drive`: a row of commute.drive_times for this
+        """The primary driving destination, former keys (§6.2). `drive`: a row of commute.drive_times for this
         location; the straight-line estimate when None. None without a driving destination."""
         if self.work is None:
             return None
@@ -135,7 +135,7 @@ class FeatureComputer:
             src_top = l["floor"] >= l["floors_in_building"] > 0
         src_expo = textrules.parse_directions(l.get("exposition"))
         rent, surface = l.get("rent_cc"), l.get("surface")
-        if deal.of(l) == "buy":                        # a sale: the stated price (docs/ARCHITECTURE-H.md §11.2.3)
+        if deal.of(l) == "buy":                        # a sale: the stated price (docs/ARCHITECTURE.md §10.1)
             amount = l.get("price")
             price = {"per_m2": round(amount / surface, 2) if amount and surface else None, "basis": "sale",
                      "flagged": False, "charges_known": None}
@@ -436,7 +436,7 @@ def compute_for(conn, cfg: Config, listing_ids=None) -> int:
     sheets = ai_sheets(conn, None if listing_ids is None else ids)
     datas = [(row["id"], fc.compute(row, None, sheets.get(row["id"]))) for row in rows]
     for i, (_, d) in enumerate(datas):
-        # the former keys (§6.5): the primary driving and transit destinations, same values as features_dest
+        # the former keys (§6.2): the primary driving and transit destinations, same values as features_dest
         d["workplace"] = workplace_of(work.get(i)) if d.get("workplace") is not None else None
         d["door_to_door"] = doors.get(i)
     if listing_ids is None and datas:

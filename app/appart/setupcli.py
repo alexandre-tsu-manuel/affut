@@ -1,5 +1,5 @@
 """`python -m appart setup status [--json] [--online]`: where the installation stands, step by step
-(docs/ARCHITECTURE-K.md §12.3, docs/INSTALL-WITH-AN-AGENT.md).
+(docs/ARCHITECTURE.md §5.4, docs/INSTALL-WITH-AN-AGENT.md).
 
 Seven lines, one per configuration step; each has one or more rows of status `done`, `missing` or `to do`. Read only:
 the databases are opened read-only, no module of a local criterion is imported, and no network request is made
@@ -32,7 +32,7 @@ GUIDE = "docs/INSTALL-WITH-AN-AGENT.md"
 WISHLIST = "criteria-wishlist.md"
 REGION_FILES = ("stations.json", "lines.geojson", "communes_scope.json")
 MAIL_SITES = ("leboncoin", "seloger", "pap")            # the runs of the mail source carry the site names
-# words of the wish list (docs/ARCHITECTURE-K.md §12.3), English or French
+# words of the wish list (docs/INSTALL-WITH-AN-AGENT.md), English or French
 DECISIONS = {"core": "core", "noyau": "core", "declarative": "declarative", "déclaratif": "declarative",
              "module": "module", "impossible": "impossible"}
 STATES = {"requested": "requested", "demandé": "requested", "trial": "trial", "à l'essai": "trial",

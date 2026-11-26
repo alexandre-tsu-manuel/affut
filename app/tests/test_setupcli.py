@@ -1,4 +1,4 @@
-"""`python -m appart setup status` (docs/ARCHITECTURE-K.md §12.3, §12.4.2 row KC): seven lines on an empty install and
+"""`python -m appart setup status` (docs/ARCHITECTURE.md §5.4): seven lines on an empty install and
 exit 1; exit 0 on a complete one; a secret never appears in the output, --json included; the --json shape is stable;
 read only (no file created, no local criterion module imported, no network request without --online)."""
 from __future__ import annotations

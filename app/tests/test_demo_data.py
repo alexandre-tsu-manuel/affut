@@ -112,7 +112,7 @@ def test_adapter_reads_the_demo_rows(runs, monkeypatch):
     assert all(isinstance(l["dest"]["drive"]["mid"], (int, float)) for l in out)
     j = next(l["paris"]["journeys"] for l in out if (l.get("paris") or {}).get("journeys"))
     legs = j[j["headline"]["offpeak"]["mode"]]["offpeak"]["legs"]
-    assert legs[-1]["to"] == "Centre" and "to_dest" not in legs[-1]          # the §6.3 alias names the destination
+    assert legs[-1]["to"] == "Centre" and "to_dest" not in legs[-1]          # the alias (ARCHITECTURE.md §6.2) names it
 
 
 def test_map_lines(runs):

@@ -1,4 +1,4 @@
-"""Threats of ARCHITECTURE §9, one by one: the counter-measures not already covered by test_auth.py and
+"""Threats of docs/ARCHITECTURE.md §12.1, one by one: the counter-measures not already covered by test_auth.py and
 test_members_api.py. The provider presets (§3.1, §5.2) are served in memory by authkit.FakeIdP at their own issuer URLs:
 no network. The Apple key is generated here, never a real one."""
 import base64

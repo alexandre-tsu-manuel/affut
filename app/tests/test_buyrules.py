@@ -1,4 +1,4 @@
-"""Nature of a sale (features/buyrules.py, lot H §11.2): text rules, quoted sentence, stored for sales only."""
+"""Nature of a sale (features/buyrules.py, docs/ARCHITECTURE.md §10.1): text rules, quoted sentence, sales only."""
 import pytest
 
 from appart.features import buyrules

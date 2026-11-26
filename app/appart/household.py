@@ -21,8 +21,8 @@ from pathlib import Path
 from . import deal
 from . import deploy as deploy_mod
 
-# Optional criteria removed in lot K (docs/ARCHITECTURE-K.md §12.1): they reflected one household's tastes. A stored
-# household or an affut.toml seed that still enables one stays valid: the id is dropped when read, never an error.
+# Optional criteria removed from the registry (docs/ARCHITECTURE.md §8.1): they reflected one household's tastes.
+# A stored household or an affut.toml seed that still enables one stays valid: the id is dropped when read.
 RETIRED_OPTIONAL = frozenset({"office", "pets", "summer", "layout", "aesthetic"})
 
 
@@ -43,7 +43,7 @@ MEMBER_COLUMNS = ("id", "display_name", "role", "color", "email", "created_at", 
 
 CUSTOM_COLUMNS = ("id", "label", "phrase", "grp", "answer", "polarity", "method", "spec", "uses_photos",
                   "cut_default", "default_weight", "version", "state", "position", "created_by", "created_at",
-                  "updated_at", "archived_at")                   # table custom_criteria (docs/ARCHITECTURE-H.md §11.1.2)
+                  "updated_at", "archived_at")                   # table custom_criteria (docs/ARCHITECTURE.md §8.3)
 
 
 def _budget_keys() -> tuple[str, ...]:
@@ -56,7 +56,7 @@ USAGE_KEYS = deal.usage_keys("rent")
 
 
 def default_settings(pack_fr: bool = True) -> dict:
-    """household_settings.data of a new installation (§5.3, "Défauts d'une installation neuve")."""
+    """household_settings.data of a new installation (§5.3)."""
     budget = {k: None for k in _budget_keys()}
     budget["ppm_min"] = 9
     return {
@@ -241,7 +241,7 @@ class Household:
     updated_at: str | None = None
     updated_by: str | None = None
     source: str = "default"                  # db | seed | default
-    custom: list[dict] = field(default_factory=list)   # custom_criteria rows, not archived, by position (§11.1.2),
+    custom: list[dict] = field(default_factory=list)   # custom_criteria rows, not archived, by position (§8.3),
     #                                                    then local_criteria rows in the same shape (read_local)
 
     @property
@@ -324,7 +324,7 @@ def read_custom(conn, archived: bool = False) -> list[dict]:
 
 
 LOCAL_COLUMNS = ("id", "slug", "version", "state", "position", "def", "source_hash", "error", "synced_at",
-                 "removed_at")                                   # table local_criteria (docs/ARCHITECTURE-K.md §12.2.8)
+                 "removed_at")                                   # table local_criteria (docs/ARCHITECTURE.md §8.4)
 
 
 def local_row_as_custom(r: Mapping) -> dict:
@@ -394,7 +394,7 @@ def load(deploy: deploy_mod.Deploy | None = None) -> Household:
         if conn is not None:
             conn.close()
     settings, dests = seed(d)
-    # criteria written on the server count before the household is first saved too (docs/ARCHITECTURE-K.md §12.2)
+    # criteria written on the server count before the household is first saved too (docs/ARCHITECTURE.md §8.2)
     return Household(settings, dests, members, 0, None, None, "seed" if "household" in d.raw else "default",
                      _seed_custom_rows(d) + local)
 
@@ -410,7 +410,7 @@ def thresholds(usage: str, household: Household | None = None) -> dict:
     """Cuts for `usage` ("collect" | "enrich" | "display"): budget + margins[usage] (§5.3). A key at None cuts
     nothing. `max_minutes`: {destination id: minutes} for each destination with a max_minutes (collect: plus
     margins.collect.max_minutes). The keys depend on the kind of search (deal.usage_keys): in rent the table of §5.3
-    exactly; in buy `price_max` instead of the rent keys and flags (docs/ARCHITECTURE-H.md §11.2.1)."""
+    exactly; in buy `price_max` instead of the rent keys and flags (docs/ARCHITECTURE.md §10.1)."""
     if usage not in USAGES:
         raise ValueError(f"usage must be one of {USAGES}: {usage!r}")
     h = household or load()
@@ -432,7 +432,7 @@ def thresholds(usage: str, household: Household | None = None) -> dict:
 def setup_missing(h: Household) -> list[str]:
     """What the first-run setup still lacks for the thresholds (setup.missing of GET api/household): in rent `budget`
     when rent_max, surface_min and rooms_min are all null; in buy `budget` when price_max is null and `finance` when
-    no rate is set (no default rate: §11.2.1)."""
+    no rate is set (no default rate: §10.2)."""
     b = h.settings.get("budget", {})
     if h.kind != "buy":
         return ["budget"] if all(b.get(k) is None for k in ("rent_max", "surface_min", "rooms_min")) else []

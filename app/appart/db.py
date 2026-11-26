@@ -26,9 +26,9 @@ LISTING_FIELDS: list[tuple[str, str]] = [
     ("property_type", "TEXT"),
     ("origin", "TEXT"), ("origin_id", "TEXT"), ("origin_url", "TEXT"), ("city_raw", "TEXT"),
     ("thumbnail_url", "TEXT"),      # leboncoin / seloger: one picture URL of the ad (text, never fetched by the server)
-    # Rent or buy (docs/ARCHITECTURE-H.md §11.2.3). NULL on every rental row: a rent is never written into `price`,
+    # Rent or buy (docs/ARCHITECTURE.md §10.1). NULL on every rental row: a rent is never written into `price`,
     # a sale price never into rent_cc. deal.amount / deal.price_kind read the amount of either kind.
-    ("deal", "TEXT"),               # 'rent' | 'buy'; NULL = 'rent' (every row before lot H)
+    ("deal", "TEXT"),               # 'rent' | 'buy'; NULL = 'rent' (every row written before sales were supported)
     ("price", "REAL"),              # sale: stated price, agency fees included
     ("price_kind", "TEXT"),         # 'sale'
     ("price_excl_fees", "REAL"), ("fees_pct", "REAL"), ("fees_payer", "TEXT"),    # fees_payer: 'buyer' | 'seller'
@@ -162,7 +162,7 @@ CREATE TABLE IF NOT EXISTS enrichments (
 # Columns added to `enrichments` after its creation (additive; see migrate).
 ENRICH_ADDED = [("home_version", "INTEGER"),   # HOME_VERSION of the `home` part of `data`; NULL = no home part
                 ("home_at", "TEXT"),           # when the home part was written
-                ("look_version", "INTEGER"),   # former `look` part of the sheet (removed in lot K): no longer written
+                ("look_version", "INTEGER"),   # former `look` part of the sheet (removed): no longer written
                 ("look_at", "TEXT")]           # nor read; both columns stay (migrations are additive only)
 
 
@@ -414,7 +414,7 @@ CREATE INDEX IF NOT EXISTS ad_kinds_kind ON ad_kinds(kind);
 """
 
 
-# Custom criteria (docs/ARCHITECTURE-H.md §11.1.2): evaluations keyed by the criterion's version (the definitions
+# Custom criteria (docs/ARCHITECTURE.md §8.3): evaluations keyed by the criterion's version (the definitions
 # live in dashboard.db). Computed, rebuildable at the cost of the model calls.
 CRITERIA_DDL = """
 CREATE TABLE IF NOT EXISTS criteria_evals (
@@ -435,7 +435,7 @@ CREATE TABLE IF NOT EXISTS criteria_evals (
 CREATE INDEX IF NOT EXISTS criteria_evals_version ON criteria_evals(version);
 """
 
-# Generic criteria framework (docs/ARCHITECTURE-K.md §12.2.5). `criteria_evals` gains `num` (answer `number`) and
+# Generic criteria framework (docs/ARCHITECTURE.md §8.8). `criteria_evals` gains `num` (answer `number`) and
 # `cat` (answer `enum`) by migrate(). analyzer_answers is the costly cache: one answer of a core analyzer to one
 # [[ask]] question, keyed by the question's fingerprint (ask_fp), shared by every criterion that asks it.
 # analyzer_calls counts the model calls of the criteria per day, for the daily cap.
@@ -468,7 +468,7 @@ CREATE TABLE IF NOT EXISTS analyzer_calls (
 );
 """
 
-# Nature of a sale (docs/ARCHITECTURE-H.md §11.2.3), computed like ad_kinds. No row for a rental.
+# Nature of a sale (docs/ARCHITECTURE.md §10.1), computed like ad_kinds. No row for a rental.
 SALE_KINDS_DDL = """
 CREATE TABLE IF NOT EXISTS sale_kinds (
     listing_id INTEGER PRIMARY KEY REFERENCES listings(id),
@@ -538,8 +538,8 @@ CREATE TABLE IF NOT EXISTS origin_fetches (
 """
 
 
-# Per-destination features (docs/ARCHITECTURE.md §2.3, §6.2). features.data keeps `workplace` and `door_to_door`
-# (§6.5): they are the primary driving / transit destination, written for the readers that have not moved yet.
+# Per-destination features (docs/ARCHITECTURE.md §2.2, §6.2). features.data keeps `workplace` and `door_to_door`
+# (§6.2): they are the primary driving / transit destination, written for the readers that have not moved yet.
 DEST_DDL = """
 CREATE TABLE IF NOT EXISTS features_dest (
     listing_id     INTEGER NOT NULL REFERENCES listings(id),
@@ -562,7 +562,7 @@ CREATE TABLE IF NOT EXISTS journey_cache2 (
 );
 """
 
-# features.data.workplace -> features_dest.data of a driving destination (§6.5)
+# features.data.workplace -> features_dest.data of a driving destination (§6.2)
 WORKPLACE_KEYS = (("drive_min", "minutes"), ("drive_min_min", "minutes_min"), ("drive_min_max", "minutes_max"),
                   ("drive_method", "method"), ("drive_free_flow_min", "free_flow_min"), ("drive_road_km", "road_km"),
                   ("drive_back_min", "back_minutes"), ("drive_snap_m", "snap_m"), ("distance_km", "distance_km"),
@@ -646,7 +646,7 @@ def migrate_destinations(conn: sqlite3.Connection) -> None:
 
 
 def migrate_analyzer_answers(conn: sqlite3.Connection) -> None:
-    """analyzer_answers_v1 (docs/ARCHITECTURE-K.md §12.2.5): for a criterion of origin `page`, the ask_fp of its one
+    """analyzer_answers_v1 (docs/ARCHITECTURE.md §2.4): for a criterion of origin `page`, the ask_fp of its one
     question IS its version, so its `model` rows of criteria_evals are copied into analyzer_answers once: no answer
     already paid for is asked again. Guarded by a flag in `meta`; rows already there are never overwritten."""
     if _flag(conn, "analyzer_answers_v1"):

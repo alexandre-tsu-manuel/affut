@@ -1,8 +1,8 @@
-"""Rent or buy (docs/ARCHITECTURE-H.md §11.2): the one place that knows the nature of a search and of a listing.
+"""Rent or buy (docs/ARCHITECTURE.md §10): the one place that knows the nature of a search and of a listing.
 
 A household searches one kind (`search.kind`, "rent" when absent); a listing row has `deal` ("rent" when NULL, every
-row written before lot H). Neutral code (dedup, main publication, search) reads the amount of a listing through
-`amount` and `price_kind`, never `rent_cc` or `price` directly. Pure: no database, no network.
+row written before sales were supported). Neutral code (dedup, main publication, search) reads the amount of a
+listing through `amount` and `price_kind`, never `rent_cc` or `price` directly. Pure: no database, no network.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ KINDS = ("rent", "buy")
 SOURCES = {"rent": ("bienici", "inli", "cdchabitat", "jinka", "mail", "captures"),
            "buy": ("bienici", "jinka", "mail", "captures")}
 
-# What household.thresholds returns per usage (§5.3 in rent, §11.2.1 in buy). `budget`: keys read from
+# What household.thresholds returns per usage (§5.3 in rent, §10.1 in buy). `budget`: keys read from
 # settings.budget (plus margins.<usage> for collect); `flags`: keys of settings.search returned as they are;
 # `max_minutes`: the cut minutes of the destinations; `estimate`: estimate_margin_min.
 _RENT = {
@@ -44,7 +44,7 @@ def kind(household=None) -> str:
 
 
 def of(listing) -> str:
-    """The nature of a listing row: listings.deal, NULL (every row before lot H) = "rent"."""
+    """The nature of a listing row: listings.deal, NULL (every row written before sales were supported) = "rent"."""
     k = _get(listing, "deal")
     return k if k in KINDS else "rent"
 

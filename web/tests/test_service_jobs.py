@@ -1,4 +1,4 @@
-"""The jobs of app/ against the real web routes (ARCHITECTURE §3.7): duel-reasons and answer-notes reach the
+"""The jobs of app/ against the real web routes (docs/ARCHITECTURE.md §3.7): duel-reasons and answer-notes reach the
 dashboard with the service token through appart.duelreasons.Dashboard / appart.answernotes.Dashboard; without the
 token the same calls get a 401 (logged as a WARNING, the token never written). The web app is mounted in memory."""
 import logging

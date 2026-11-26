@@ -122,7 +122,7 @@ def test_structured_field_first_then_ai_then_text():
 
 def test_the_sheet_schema_takes_the_new_field_without_requiring_it():
     """No new prompt / home version: a sheet without `ad_kind` stays valid, nothing is enriched again."""
-    assert (enrich.PROMPT_VERSION, enrich.HOME_VERSION, enrich.COMPATIBLE_VERSIONS) == (5, 1, (2, 3, 4))   # 5: lot K removal only
+    assert (enrich.PROMPT_VERSION, enrich.HOME_VERSION, enrich.COMPATIBLE_VERSIONS) == (5, 1, (2, 3, 4))   # 5: a removal only
     enrich.validate(good_answer())                                         # as written before the field existed
     a = good_answer()
     a["home"] = good_home(ad_kind="wanted", ad_kind_reason="Annonce de recherche, aucun logement proposé")

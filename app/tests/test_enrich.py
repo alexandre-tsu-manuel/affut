@@ -85,7 +85,7 @@ def test_invalid_answers_are_rejected(mutate):
         enrich.validate(a)
 
 
-REMOVED = {      # lot K (PROMPT_VERSION 5): the first household's tastes left the sheet; one valid value of each
+REMOVED = {      # PROMPT_VERSION 5: the first household's tastes left the sheet; one valid value of each
     "aesthetic": {"score": 0.7, "confidence": 0.6, "justification": "Lumineux.", "basis": "photos_interieur"},
     "floor_type": F("parquet", note=""), "summer_comfort": {"score": 0.6, "confidence": 0.5, "reasons": []},
     "second_room_office": F("yes"), "living_room": F("sizeable", area_m2=28.0),
@@ -250,7 +250,7 @@ def test_reenriched_only_when_description_photos_or_prompt_version_change(db, mo
 
 
 def test_a_version_4_sheet_with_its_taste_fields_is_kept_and_not_enriched_again(db):
-    """Lot K: a sheet written by PROMPT_VERSION 4 (aesthetic, floor_type, layout checklist...) stays valid as it is:
+    """A sheet written by PROMPT_VERSION 4 (aesthetic, floor_type, layout checklist...) stays valid as it is:
     neither the hourly run nor `--outdated` asks for it again, and the read layer passes its fields on unread."""
     conn, cfg, *_ = db
     enrich.run(conn, cfg, call=Caller(), photos=no_photos)
@@ -447,7 +447,7 @@ TASTE_WORDS = ("aesthetic", "parquet", "sofa", "pet animal", "home office")
 
 @pytest.mark.parametrize("on", [None, set(), {"parking", "rent_cap", "employer_reserved"}])
 def test_no_prompt_asks_for_a_taste_of_the_first_household(on):
-    """Lot K: the prompts ask for facts only, whatever the active criteria."""
+    """The prompts ask for facts only, whatever the active criteria."""
     for mode in ("full", "home"):
         for kind in ("rent", "buy"):
             p = enrich.system_prompt(mode, on, kind).lower()
@@ -552,7 +552,7 @@ def test_api_backend_without_model_is_a_configuration_error(db, monkeypatch):
     assert llm.settings(cfg, "duel_reasons").model == "claude-sonnet-5-5"     # the api uses [enrich] model everywhere
 
 
-# ---- a household that buys (lot H §11.2) ------------------------------------------------------------------------------
+# ---- a household that buys (docs/ARCHITECTURE.md §10) -----------------------------------------------------------------
 def test_buy_wording_replaces_every_rental_wording_and_drops_the_rental_fragments():
     for old, _ in enrich.BUY_WORDING:                     # a prompt change must not silently skip one replacement
         assert old in enrich.SYSTEM_PROMPT or old in enrich.HOME_SYSTEM_PROMPT, old

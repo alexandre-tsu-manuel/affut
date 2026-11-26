@@ -3,7 +3,8 @@
 Every test runs with an affut.toml of its own (tmp dir): one fake OIDC provider `idp` (issuer https://idp.test, served
 in memory by FakeIdP through oidc.transport: no network), the basic access of the transition on, and a household seed
 equal to the former fixed cuts (rent 2000, surface 65, 3 rooms, 9 EUR/m2, drive 45 min, estimate margin 5) with the
-two destinations of the current installation's seed (§5.3): `drive` (by car) and `paris` (public transport).
+two destinations of the current installation's seed (ARCHITECTURE.md §5.3): `drive` (by car) and `paris` (public
+transport).
 
 The tests written before the accounts send no credential. For them, a TestClient request without Authorization header
 and without session cookie gets the session of an owner: the member named by the `profile` of the query or JSON body

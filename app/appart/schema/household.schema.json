@@ -100,7 +100,7 @@
     },
     "prompt_context": { "type": "string", "maxLength": 1000 },
     "finance": {
-      "title": "Purchase (docs/ARCHITECTURE-H.md §11.2.1): null until something is entered; no default rate",
+      "title": "Purchase (docs/ARCHITECTURE.md §10.1): null until something is entered; no default rate",
       "type": ["object", "null"],
       "additionalProperties": false,
       "properties": {
@@ -139,7 +139,7 @@
     "lon": { "type": "number", "minimum": -180, "maximum": 180 },
     "custom_criterion_id": { "type": "string", "pattern": "^x_[a-z0-9]+(_[a-z0-9]+)*$", "maxLength": 32 },
     "custom_criterion": {
-      "title": "A custom criterion of the [[household.custom_criteria]] seed (docs/ARCHITECTURE-H.md §11.1.1)",
+      "title": "A custom criterion of the [[household.custom_criteria]] seed (docs/ARCHITECTURE.md §8.3)",
       "type": "object",
       "additionalProperties": false,
       "required": ["label", "phrase"],
@@ -159,7 +159,7 @@
       }
     },
     "destination": {
-      "title": "A destination (destinations table, §2.1), without the columns the server maintains",
+      "title": "A destination (destinations table, ARCHITECTURE.md §6.1), without the columns the server maintains",
       "type": "object",
       "additionalProperties": false,
       "required": ["label", "lat", "lon", "mode", "role"],

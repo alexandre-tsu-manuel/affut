@@ -1,4 +1,4 @@
-// Lot H, sub-lot H2 (docs/ARCHITECTURE-H.md §11.2.3): what deal.js gives the page for a SALE, the words by kind, and the
+// Renting or buying (docs/ARCHITECTURE.md §10): what deal.js gives the page for a SALE, the words by kind, and the
 // glossary of a household that buys. Pure functions only: no DOM, no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ const rental = { rent: 1400, rent_basis: 'cc', surface: 70 };
 const plain = s => String(s).replace(/[  ]/g, ' ');
 const RENT_WORDS = /loyer|locat|meubl/i;
 
-test('the vector of §11.2.3: 1 919,59 €, incomplete, the property tax missing; in words', () => {
+test('the vector of §10.2: 1 919,59 €, incomplete, the property tax missing; in words', () => {
   const c = deal.buyCost(sale(), FIN, null);
   assert.equal(c.total, 1919.59); assert.equal(c.complete, false); assert.deepEqual(c.missing, ['property_tax']);
   const pb = deal.priceBlock(sale(), null, HH);

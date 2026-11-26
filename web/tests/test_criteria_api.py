@@ -1,4 +1,4 @@
-"""Custom criteria routes (dash/criteria_api.py, docs/ARCHITECTURE-H.md §11.1.6, §11.5 row H1). No network: the model
+"""Custom criteria routes (dash/criteria_api.py, docs/ARCHITECTURE.md §8.9). No network: the model
 is a fake `llm.call`, run by the job the route wrote, as `python -m appart jobs` would."""
 import json
 import sys
@@ -104,7 +104,7 @@ def test_owner_creates_member_refused_and_errors(house):
     assert doc["criterion"]["id"] == "x_calme" and doc["revision"] == n + 1 and doc["jobs"][0]["kind"] == "criteria-eval"
     assert r.headers["etag"] == f'"{n + 1}"'
     assert sql("SELECT kind, payload FROM jobs WHERE kind = 'criteria-eval'")[0][1] == '{"criterion_id": "x_calme"}'
-    # read by every member, with the entry of §11.1.4; the model off: unavailable, with its reason
+    # read by every member, with the entry of §8.9; the model off: unavailable, with its reason
     e = v1.get(URL).json()["criteria"][0]
     assert e["id"] == "x_calme" and e["kind"] == "custom" and e["available"] is False
     assert e["custom"]["unavailable_reason"] == "enrich_disabled" and e["custom"]["method_text"] == "lu par le modèle"
@@ -212,7 +212,7 @@ def test_model_trial_pending_then_served_after_the_job(house, authkit, monkeypat
 
 
 def test_custom_detail_of_one_listing(house, authkit):
-    """api/listing carries `custom_detail` (§11.1.5): the answer and what was read, for the active criteria."""
+    """api/listing carries `custom_detail` (§8.9): the answer and what was read, for the active criteria."""
     from appart import customcrit, household
     from appart.config import load_config
     from dash import adapter
@@ -237,7 +237,7 @@ DISK_DEF = {"schema": 1, "label": "Une pièce bureau", "description": "Une pièc
 
 
 def disk_criterion(slug="piece_bureau", removed=False, **over):
-    """A row of local_criteria, as critlocal.sync writes it (docs/ARCHITECTURE-K.md §12.2.8)."""
+    """A row of local_criteria, as critlocal.sync writes it (docs/ARCHITECTURE.md §8.4)."""
     from appart import household
     authkit.ensure_owners()
     sql("INSERT INTO local_criteria(id, slug, version, state, position, def, source_hash, error, synced_at, removed_at) "
@@ -260,7 +260,7 @@ def test_get_lists_both_origins_the_disk_one_with_its_folder(house, criteria_dir
     cid = disk_criterion()
     got = {e["id"]: e for e in v1.get(URL).json()["criteria"]}
     assert set(got) == {"x_calme", cid}
-    # a page criterion has no folder (KP serves the field on every entry, None for the page)
+    # a page criterion has no folder (the field is served on every entry, None for the page)
     assert got["x_calme"]["custom"]["origin"] == "page" and got["x_calme"]["custom"].get("path") is None
     disk = got[cid]["custom"]
     assert disk["origin"] == "disk" and disk["path"] == str(criteria_dir / "piece_bureau")

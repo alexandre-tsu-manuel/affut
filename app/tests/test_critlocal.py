@@ -1,4 +1,4 @@
-"""Criteria written on the server (appart/critlocal.py, docs/ARCHITECTURE-K.md §12.2.2, §12.2.6, §12.2.9): folders
+"""Criteria written on the server (appart/critlocal.py, docs/ARCHITECTURE.md §8.4, §8.7, §12.3): folders
 validated with the right path, fingerprints, sync to local_criteria. Everything under tmp_path."""
 import json
 import os

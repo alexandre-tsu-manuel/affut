@@ -98,7 +98,7 @@ PAP = {
     "title": {"buy": r"^\s*Vente\b", "rent": r"^\s*(?:Location|Chambre)\b"},                       # "Location appartement": real
     "sku_values": {"vente": "buy", "location": "rent"},
     "price_path": None,
-    # alert e-mails: "Location appartement · Poissy (78300)" is real; "Vente appartement" a HYPOTHESIS
+    # alert e-mails: "Location appartement · <commune> (<postal code>)" is real; "Vente appartement" a HYPOTHESIS
     "mail": {"buy": r"\bVente\s+(?:appartement|maison|studio|duplex|loft)\b",
              "rent": r"\bLocation\s+(?:appartement|maison|studio|duplex|loft)\b|/\s*mois\b"},
     "labels": dict(COMMON_LABELS),

@@ -16,8 +16,8 @@ the cross-tool `AGENTS.md` convention); `CLAUDE.md` only points here.
 - `data/build/`, `routing/`, `regions/`, `packs/`: region data pipeline, local routing, region presets, country packs.
 - `deploy/`: Docker (`compose.yaml`), systemd units, nginx and Caddy examples, `affut.env.example` (secrets).
 - `affut.example.toml`: annotated example of the deployment file, in the order of the configuration steps.
-- `docs/`: documentation. Data model and design decisions: `docs/ARCHITECTURE.md` (and `ARCHITECTURE-H.md`,
-  `ARCHITECTURE-K.md` for the later lots). Every key of `affut.toml`: `docs/CONFIGURATION.md` (generated table).
+- `docs/`: documentation. Data model and design decisions: `docs/ARCHITECTURE.md`. Every key of `affut.toml`:
+  `docs/CONFIGURATION.md` (generated table).
 
 ## Tests
 
@@ -43,20 +43,20 @@ configuration of the tests come from `scripts/make_demo_data.py`).
 - **New `affut.toml` key**: add it to `app/appart/schema/affut.schema.json`, give it its role (and its default when
   derived) in `scripts/config_reference.py`, then regenerate the reference:
   `cd app && uv run python ../scripts/config_reference.py --write` (a test checks `docs/CONFIGURATION.md`).
-- **Language.** New code comments, log lines, CLI output, commit messages and new Markdown files are written in
-  English. French is kept for the text of the page and of the extension (their users are French-speaking), and for
-  the existing French documents and messages until they are rewritten.
+- **Language.** Markdown files, code comments and docstrings, log lines, CLI output and commit messages are written
+  in English. French is kept only for the text of the page and of the extension (their users are French-speaking),
+  and for the text the server returns for display in the page (error messages, labels, reasons, evidence).
 - **Model calls** go through `appart.llm` only (backends `cli`, `api`, and an OpenAI-compatible `openai`), are
   optional (`[enrich] enabled = false` must leave every command working), capped, and announced before they are
   spent: a command that may call a model has a `--dry-run` or prints its cost first.
 - **Mailbox**: read only. Only `LOGIN`, `EXAMINE`, `UID SEARCH`, `UID FETCH … BODY.PEEK[…]` and `LOGOUT` are sent.
 
-## What the product ships (lot K principle)
+## What the product ships
 
 The product ships **general principles, never one household's tastes**: facts read from the listings and public
 data, generic analysers (`field`, `keyword`, `poi`, and the model-backed `text`, `photos`, `plan`), the curves that
 turn a fact into a score, and the framework with which an installer declares their own criteria
-(`python -m appart criteria new|check|bench|sync|export`, `docs/ARCHITECTURE-K.md` §12.2).
+(`python -m appart criteria new|check|bench|sync|export`, `docs/ARCHITECTURE.md` §8).
 
 - A judgement ("large", "pretty", "fits a double bed", "safe for a cat") is not added to the core. It becomes a
   criterion of the installation that wants it.

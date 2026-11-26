@@ -151,10 +151,10 @@ in the page (the Questions and the formula panel), without any recomputation on 
 | curves and notes | For a household criterion with a number: the value where the score is 0 and where it is 1; with categories: the score of each value; the score of an unknown value. |
 
 The core criteria are facts. Always present: total cost, surface, unfurnished (renting), outdoor space (balcony,
-terrace, garden, m²), floor and equipment, and one criterion per destination. Optional
-(`[household.criteria] enabled`, or `criteria enable <id>`): `parking`, `supermarket` and `pharmacy` on foot,
-`energy_cost` (energy cost), `rent_cap` (capped rent), `employer_reserved` (employer-reserved home); `safety`,
-`energy_cost`, `rent_cap` and `employer_reserved` need the `fr` pack. Some criteria depend on a service: the
+terrace, garden, m²), floor and equipment, `safety`, `supermarket` and `pharmacy` on foot, and one criterion per
+destination. Optional (`[household.criteria] enabled`, or `criteria enable <id>`): `parking`, `energy_cost` (energy
+cost), `rent_cap` (capped rent), `employer_reserved` (employer-reserved home). `safety`, `energy_cost`, `rent_cap` and
+`employer_reserved` need the `fr` pack. Some criteria depend on a service: the
 neighbourhood ones need the `context` data of the region. The page shows a criterion that is unavailable. The full
 list, with what each criterion reads, is in `app/appart/data/criteria.json`.
 

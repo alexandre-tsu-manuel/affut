@@ -1,5 +1,5 @@
-"""`python -m appart household …`: read and write the household settings from the command line (docs/ARCHITECTURE-H.md
-§11.3), after the first start (before it, the [household] seed of affut.toml is the place to write).
+"""`python -m appart household …`: read and write the household settings from the command line (docs/ARCHITECTURE.md
+§5.4), after the first start (before it, the [household] seed of affut.toml is the place to write).
 
     python -m appart household show [--json]                    # settings, destinations, custom criteria, revision
     python -m appart household set <path> <JSON value>          # e.g. household set budget.rent_max 1600
@@ -9,7 +9,7 @@
 
 Same writes as the Réglages page (web/dash/settings_api.py): the whole object validated by household.schema.json
 (household.settings_errors), one revision for every write of the household (revision + 1, updated_by = 'cli'), and
-the jobs of §6.6 (zone or excluded departments: scope-build; destination: jobs.plan_destination_change), which
+the jobs of §6.3 (zone or excluded departments: scope-build; destination: jobs.plan_destination_change), which
 `python -m appart jobs` runs. An invalid value is refused with the faulty path; nothing is written.
 """
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Accounts and login (ARCHITECTURE §3, §8.3 row A). A fake OIDC provider in memory (authkit.FakeIdP): no network."""
+"""Accounts and login (docs/ARCHITECTURE.md §3). A fake OIDC provider in memory (authkit.FakeIdP): no network."""
 import json
 import logging
 import sqlite3

@@ -1,4 +1,4 @@
-"""Authentication and authorisation of the dashboard (docs/ARCHITECTURE.md §3, §9).
+"""Authentication and authorisation of the dashboard (docs/ARCHITECTURE.md §3, §12).
 
 Who is calling: `resolve(request)` gives an Actor, from (in this order) an `Authorization: Bearer` token (member API
 token `afm_…` or the service token `afs_…`), the session cookie, or the basic access of the transition (nginx checked
@@ -60,9 +60,9 @@ LEGACY_HEADER = "x-affut-legacy-secret"
 STATIC_AUTH = Path(__file__).resolve().parent.parent / "static" / "auth"
 CAPTURE_PREFIX = "/api/capture"
 
-# Content-Security-Policy of every HTML answer (§9 threat 14). Hosts: MapLibre and its style (cdnjs), the map tiles,
+# Content-Security-Policy of every HTML answer (§12.1 threat 14). Hosts: MapLibre and its style (cdnjs), the map tiles,
 # Google Fonts. blob: for the MapLibre workers and images. Styles keep 'unsafe-inline': the page sets style
-# attributes from its scripts (lot B may remove them, then this word can go).
+# attributes from its scripts (once they no longer do, this word can go).
 CSP_SCRIPT_HOSTS = ("https://cdnjs.cloudflare.com",)
 CSP_CONNECT_HOSTS = ("https://tiles.openfreemap.org",)
 
@@ -214,7 +214,7 @@ def _is_trusted(ip, nets) -> bool:
 
 
 def client_addr(scope) -> str:
-    """Address of the client, for the rate limits and the logs (§3.5, §9 #10). X-Forwarded-For is read ONLY when the
+    """Address of the client, for the rate limits and the logs (§3.5, §12.1 #10). X-Forwarded-For is read ONLY when the
     connection comes from server.trusted_proxies: its hops are walked from the right, and the first one that is not
     a trusted proxy is the client. A direct client that forges the header keeps its own connection address. The
     launchers start uvicorn with --no-proxy-headers so that this is the only place where the header is read."""
@@ -270,7 +270,7 @@ def provider_list() -> list[dict]:
 
 # ================================================================================================ rate limits
 class Limiter:
-    """Sliding window per (bucket, address), in memory (one web process, §10)."""
+    """Sliding window per (bucket, address), in memory (one web process, §13)."""
 
     def __init__(self):
         self._hits: dict[tuple[str, str], deque] = {}
@@ -658,7 +658,7 @@ POLICY: dict[tuple[str, str], str] = {
     ("PUT", "/api/state"): P_MEMBER, ("PUT", "/api/favourite"): P_MEMBER, ("PUT", "/api/contact/rating"): P_MEMBER,
     ("POST", "/api/notes"): P_MEMBER, ("POST", "/api/dups/decisions"): P_MEMBER, ("POST", "/api/dups/separate"): P_MEMBER,
     ("PUT", "/api/dups/decisions/{}"): P_MEMBER, ("DELETE", "/api/dups/decisions/{}"): P_MEMBER,
-    ("PATCH", "/api/household/members/{}"): P_MEMBER,        # §4.3: own name and colour; role, disabled: owner
+    ("PATCH", "/api/household/members/{}"): P_MEMBER,        # §4.2: own name and colour; role, disabled: owner
     # self
     ("PUT", "/api/formula"): P_SELF, ("PUT", "/api/answers"): P_SELF, ("POST", "/api/duels"): P_SELF,
     ("PUT", "/api/duels/{}/reason"): P_SELF, ("DELETE", "/api/duels/{}"): P_SELF,
@@ -667,16 +667,16 @@ POLICY: dict[tuple[str, str], str] = {
     ("GET", "/api/me/tokens"): P_SELF, ("POST", "/api/me/tokens"): P_SELF, ("DELETE", "/api/me/tokens/{}"): P_SELF,
     # author
     ("DELETE", "/api/notes/{}"): P_AUTHOR, ("PUT", "/api/profiles/{}"): P_AUTHOR,
-    # owner (the settings routes are written by lot G in dash/settings_api.py)
+    # owner (the settings routes are in dash/settings_api.py)
     ("PUT", "/api/settings"): P_OWNER,
     ("GET", "/api/household/settings"): P_OWNER, ("PUT", "/api/household/settings"): P_OWNER,
     ("POST", "/api/household/destinations"): P_OWNER, ("PUT", "/api/household/destinations/{}"): P_OWNER,
     ("DELETE", "/api/household/destinations/{}"): P_OWNER, ("GET", "/api/household/jobs"): P_OWNER,
-    ("GET", "/api/household/status"): P_OWNER, ("GET", "/api/household/places"): P_OWNER,     # lot G, Réglages
+    ("GET", "/api/household/status"): P_OWNER, ("GET", "/api/household/places"): P_OWNER,     # Réglages page
     ("GET", "/api/household/invitations"): P_OWNER, ("POST", "/api/household/invitations"): P_OWNER,
     ("DELETE", "/api/household/invitations/{}"): P_OWNER,
     ("GET", "/api/household/tokens"): P_OWNER, ("DELETE", "/api/household/tokens/{}"): P_OWNER,
-    # custom criteria (lot H, dash/criteria_api.py; docs/ARCHITECTURE-H.md §11.1.6): reading is for every member
+    # custom criteria (dash/criteria_api.py; docs/ARCHITECTURE.md §8.9): reading is for every member
     ("GET", "/api/household/criteria/custom"): _V, ("POST", "/api/household/criteria/custom"): P_OWNER,
     ("PUT", "/api/household/criteria/custom/{}"): P_OWNER, ("DELETE", "/api/household/criteria/custom/{}"): P_OWNER,
     ("POST", "/api/household/criteria/custom/test"): P_OWNER, ("GET", "/api/household/criteria/custom/test"): P_OWNER,
@@ -690,7 +690,7 @@ POLICY: dict[tuple[str, str], str] = {
     ("POST", "/api/capture/photo"): P_CAPTURE,
     ("GET", "/api/capture/status"): P_CAPTURE_READ, ("GET", "/api/capture/todo"): P_CAPTURE_READ,
     ("GET", "/api/capture/walks"): P_CAPTURE_READ, ("GET", "/api/capture/config"): P_CAPTURE_READ,
-    ("GET", "/api/capture/consents"): P_OWNER,              # the members' autopilot declarations (§8.2)
+    ("GET", "/api/capture/consents"): P_OWNER,              # the members' autopilot declarations (§11)
 }
 NEED = {P_VIEWER: "viewer", P_VIEWER_TOKEN: "viewer", P_VIEWER_SERVICE: "viewer", P_PAGE: "viewer",
         P_MEMBER: "member", P_SELF: "member", P_AUTHOR: "member", P_OWNER: "owner", P_SERVICE: "service",
@@ -820,7 +820,7 @@ def own_profile(actor: Actor, profile: str | None) -> str:
     raise AuthError(403, {"detail": "profile_mismatch"})
 
 
-# ================================================================================================ next (§9 threat 1)
+# ============================================================================================= next (§12.1 threat 1)
 _SCHEME = re.compile(r"^\s*[a-z][a-z0-9+.\-]*:", re.I)
 
 

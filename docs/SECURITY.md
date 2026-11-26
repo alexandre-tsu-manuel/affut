@@ -14,7 +14,7 @@ automated tools without a demonstration.
 
 The server is reachable from the Internet behind a reverse proxy over https. The attacker has no account, or a
 read-only one. The person who installs and the household owner are trusted. The details (sixteen threats and their
-counters) are in [ARCHITECTURE.md](ARCHITECTURE.md) §9; the essentials:
+counters) are in [ARCHITECTURE.md](ARCHITECTURE.md) §12; the essentials:
 
 - **Identity**: sign-in by SSO only (OIDC with PKCE, `state` and `nonce`; GitHub by OAuth with PKCE and `state`). The
   identity is the pair provider and account id, with the `issuer` checked, never the e-mail address. No account
@@ -40,7 +40,7 @@ counters) are in [ARCHITECTURE.md](ARCHITECTURE.md) §9; the essentials:
 - **Language model**: optional (Affût works fully without one); it has no tool; its answers are validated against a
   schema and rejected otherwise. One exception: with the `cli` backend, reading photos goes through the CLI's `Read`
   tool, the only tool given and limited to the photo folder of the current listing; writing, shell and network are
-  always refused (ARCHITECTURE.md §9, threat 16). Listing texts and photos travel as data inside a delimited block,
+  always refused (ARCHITECTURE.md §12.2). Listing texts and photos travel as data inside a delimited block,
   never as instructions.
 
 ## Criteria written on the server (local criterion modules)

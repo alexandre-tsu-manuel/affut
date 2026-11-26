@@ -1,4 +1,4 @@
-"""Lot K, sub-lot K0 (docs/ARCHITECTURE-K.md §12.4.2): the tables and columns of the generic criteria framework are
+"""The tables and columns of the generic criteria framework are
 added to a database of the former schema, twice without harm; the `model` rows of criteria_evals are copied once
 into analyzer_answers; `paths.criteria_dir` is a known key of affut.toml."""
 from __future__ import annotations
@@ -44,7 +44,7 @@ def test_a_database_of_the_former_schema_gains_the_tables_and_keeps_its_evaluati
                   "'2', NULL, ?)", (lid, NOW))
     c.commit()
     before = _evals(c)
-    # back to the schema before lot K
+    # back to the schema before the criteria framework
     c.execute("DROP TABLE analyzer_answers")
     c.execute("DROP TABLE analyzer_calls")
     c.execute("ALTER TABLE criteria_evals DROP COLUMN num")
@@ -139,7 +139,7 @@ def test_old_sqlite_without_meta_flag_table_is_fine(tmp_path):
 
 
 def test_a_household_that_enabled_a_retired_criterion_still_loads(tmp_path):
-    # lot K §12.1: office / pets / summer / layout / aesthetic left the registry; a former seed or stored household
+    # office / pets / summer / layout / aesthetic left the registry; a former seed or stored household
     # that enabled one is valid, and the id is dropped when read
     p = tmp_path / "affut.toml"
     p.write_text('schema = 1\n[household.criteria]\nenabled = ["office", "pets"]\n', encoding="utf-8")

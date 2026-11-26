@@ -277,7 +277,7 @@ def desktop(browser, base, scheme, label, full=True):
         check(page.locator("#logo svg").count() == 1 and page.title() == "Affût" and page.evaluate("""document.fonts.check('16px Figtree') && document.fonts.check("700 16px 'Bricolage Grotesque'")""")
               and "Bricolage" in page.evaluate("getComputedStyle(document.querySelector('.price')).fontFamily") and page.locator(".hero .rings").count() == 1,
               f"{L} marque : logo, titre Affût, Figtree + Bricolage Grotesque (prix et score en caractères de titre), motif d'ondes")
-        # the first part of the lean list (api/listings?v=4, docs/ARCHITECTURE.md): the URL carries its version
+        # the first part of the lean list (api/listings?v=4, docs/ARCHITECTURE.md §6.2): the URL carries its version
         net = page.evaluate("(() => { const e = performance.getEntriesByType('resource').find(r => /api\\/listings(\\?v=\\d+)?$/.test(r.name)); return e ? [e.encodedBodySize, e.decodedBodySize] : [0, 0]; })()")
         ready_ms = page.evaluate("window.__dataReadyMs")
         check(0 < net[0] < 1_500_000 and (not PERF or ready_ms < 2000), f"{L} premier chargement : liste allégée {net[0] / 1e6:.2f} Mo compressés ({net[1] / 1e6:.1f} Mo décompressés), données prêtes et liste utilisable à {ready_ms} ms")
@@ -690,9 +690,9 @@ CARD_LAYOUT = """(() => { const bad = []; let n = 0, nophoto = 0, portrait = 0;
   return { n, nophoto, portrait, bad: bad.slice(0, 6), nbad: bad.length }; })()"""
 
 
-# the lines of the score once lot K removed the first household's tastes (the seed household's destinations are drive and paris)
+# the lines of the score once the first household's tastes were removed (the seed household's destinations are drive and paris)
 BASE_LINES = ("drive", "paris", "cost", "surface", "parking", "outdoor", "capped", "safety", "supermarket", "pharmacy")
-# words of the first household's tastes, removed by lot K: no card may show them
+# words of the first household's tastes, now removed: no card may show them
 TASTE_WORDS = re.compile(r"\b(esth.tique|utiles?|bureau|chats?)\b", re.I)
 
 
@@ -1082,7 +1082,7 @@ def fields(browser, tmp, servers):
         n_rows = page.evaluate("import('./static/js/questions.js').then(Q => Q.ROWS.length)")
         check(0 < page.locator(".qs-row[data-state]:not(.like)").count() <= n_rows == 9 and not errors, f"{L} page Questions utilisable, aucune erreur console" + (": " + " | ".join(errors[:3]) if errors else ""))
         ctx.close()
-    # ---- a formula stored with the first household's tastes (lot K): it loads, the removed keys are ignored, nothing
+    # ---- a formula stored with the first household's tastes: it loads, the removed keys are ignored, nothing
     # is rewritten on the server, nothing is said about it, no card shows them
     L = "[formule d'avant le lot K]"
     old = {"version": 5, "weights": {"layout": 15, "summer": 7, "drive": 17, "cost": 17}, "layout": {"bedroom": 0.3, "office": 0.3, "sofa": 0.2, "wc": 0.2, "unknown": 0.5},

@@ -309,8 +309,8 @@ def room_hints(text: str) -> dict:
 
 
 # ---- age and state of the building -----------------------------------------------
-# New-build or recent residence, renovation: facts the text states. No judgement is drawn from them here (lot K:
-# a household that wants a note on them writes its own criterion).
+# New-build or recent residence, renovation: facts the text states. No judgement is drawn from them here (a
+# household that wants a note on them writes its own criterion).
 _NEW_RE = re.compile(
     r"(?:programme|r[ée]sidence|immeuble|construction|b[âa]timent|appartement|logement|copropri[ée]t[ée])s?\s+"
     r"(?:de\s+standing\s+)?(?:tr[èe]s\s+)?(?:neu[fv]e?s?|r[ée]cente?s?)\b|\bjamais\s+habit|\bRT\s?2012\b|\bRE\s?2020\b|\bBBC\b|"

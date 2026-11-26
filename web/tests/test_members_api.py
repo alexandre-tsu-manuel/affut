@@ -1,4 +1,4 @@
-"""api/me, api/household, members, invitations, API tokens (ARCHITECTURE §4.1-§4.6)."""
+"""api/me, api/household, members, invitations, API tokens (docs/ARCHITECTURE.md §4)."""
 import sys
 from pathlib import Path
 

@@ -2,9 +2,10 @@
 
 Database: `var/appart.db` (SQLite, WAL). Code: `app/appart/`.
 Config: `app/config.toml`. Scope communes: `app/data/communes_scope.json`
-(Île-de-France communes that intersect the 45-minute rush-hour driving zone, Paris excluded; rebuilt with
-`uv run --group build python scripts/build_scope.py`). A new listing whose routed drive exceeds 55 minutes is not stored
-(`scope_skips.reason` = `drive N min > 55`). All times are UTC, ISO 8601, `YYYY-MM-DDTHH:MM:SSZ`
+(the communes of the region that intersect the driving zone of the household's anchor destination, minus the excluded
+departments; rebuilt by `python -m appart region build --step scope`, which runs `scripts/build_scope.py`). A new
+listing whose routed drive exceeds `scope.drive_max_store_min` minutes is not stored (`scope_skips.reason` =
+`drive N min > M`). All times are UTC, ISO 8601, `YYYY-MM-DDTHH:MM:SSZ`
 (dates given by a source, such as `published_at`, are kept as the source wrote them; see "Publication date and site
 refresh date" for how they are read and which one is kept).
 
@@ -279,8 +280,8 @@ input only with `--retry-failed`). `photos_read` counts the photo files the mode
 written. A sheet of prompt version 2 stays valid under version 3 (`COMPATIBLE_VERSIONS`): it is completed by
 `enrich --outdated`, which leaves `created_at`, `prompt_version`, `input_hash` and every other value untouched; a
 failed `--outdated` call changes nothing (the listing stays outdated). Both columns are added by `db.migrate`.
-`look_version`, `look_at`: a former part of the sheet (floor covering and a note of looks, lot K removed it from the
-schema): no longer written nor read; the columns stay (migrations are additive only). Prompt version 5 (lot K) only
+`look_version`, `look_at`: a former part of the sheet (floor covering and a note of looks, since removed from the
+schema): no longer written nor read; the columns stay (migrations are additive only). Prompt version 5 only
 REMOVED fields that judged one household's tastes; sheets of versions 2 to 4 stay valid as they are and keep those
 fields in `data`, which nothing in the repository reads any more (section "AI sheet").
 Photos are cached under `var/photos/<listing id>/`.
@@ -1063,7 +1064,7 @@ home {...}                        layout, outdoor space and energy facts (below)
 meta {model, model_resolved, prompt_version, enriched_at, photos_given, photos_read, input_hash}
 ```
 
-Facts only (`PROMPT_VERSION` 5, lot K): the sheet no longer judges one household's tastes. Removed from the schema
+Facts only (`PROMPT_VERSION` 5): the sheet no longer judges one household's tastes. Removed from the schema
 and the prompts: the note of looks with its basis, the floor covering (and the wood-look notion derived from it),
 a composite comfort score, whether a room could serve another use, the size class of the living room, and in `home`
 the checklist of furniture that fits and the fencing of the outdoor space. A household that wants such a judgement writes its own
@@ -1094,8 +1095,8 @@ The prompt holds the listing only: its normalized fields, `source_facts` (below)
 
 ### Programmes
 
-`appart/features/programme.py`: which listings are lots of one new-build programme / residence. Identity only (lot
-K): nothing is pooled or shared between the lots; a household that wants one judgement per programme writes it in
+`appart/features/programme.py`: which listings are lots of one new-build programme / residence. Identity only:
+nothing is pooled or shared between the lots; a household that wants one judgement per programme writes it in
 its own criterion. Deterministic post-step, no model call: `programme.refresh(conn)` rewrites the table
 `programmes (listing_id PK, programme_id "prg-<smallest listing id>", data JSON, updated_at)` from the listings that
 are not removed, their sheets (never written) and the duplicate groups. It runs at the end of every `enrich` run
@@ -1110,7 +1111,7 @@ are not removed, their sheets (never written) and the duplicate groups. It runs 
   A duplicate group of kind `lots` is a programme whatever its age. At least two flats. Never: two flats of one
   agency that merely share a commune.
 * `data`: `{id, version 2, lots (flats: a flat published several times counts once), listings}`. A row of version 1
-  (before lot K) also held a pooled note: it is read as its identity.
+  also held a pooled note: it is read as its identity.
 * Read layer (`programme.of`): `programme {id, lots, listings}` or null, on every listing.
 
 ### Real cost, layout and outdoor space
@@ -1118,8 +1119,8 @@ are not removed, their sheets (never written) and the duplicate groups. It runs 
 Computed by `appart/features/home.py` into `features.home` (by `collect`, `features --all`, `features --home` and at the
 end of `enrich`); the read layer moves it to the top level of the listing (`features` has no `home` key there).
 Every coefficient and price is in config.toml (`[energy]`, `[energy.index]`, `[energy.hot_water]`, `[energy.shares]`).
-Layout and outdoor space are facts only (lot K): areas, presences and counts, no judgement of them; there is no
-corrected surface any more (features computed before lot K may still hold one: the read layer leaves it out).
+Layout and outdoor space are facts only: areas, presences and counts, no judgement of them; there is no
+corrected surface any more (features computed by an older version may still hold one: the read layer leaves it out).
 
 ```
 rent_cc, rent_hc, charges        existing columns: rent with charges, without, charges

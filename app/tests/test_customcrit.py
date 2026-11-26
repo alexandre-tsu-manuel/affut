@@ -1,4 +1,4 @@
-"""Custom criteria (appart/customcrit.py, docs/ARCHITECTURE-H.md §11.1, §11.5 row H1). No network: the model is a
+"""Custom criteria (appart/customcrit.py, docs/ARCHITECTURE.md §8.3). No network: the model is a
 fake `llm.call`; the context of the `poi` method is a hand-built one."""
 import importlib.util
 import json

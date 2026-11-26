@@ -130,7 +130,8 @@ def test_validate_reports_errors():
 
 
 def test_an_invalid_custom_region_is_refused_at_load(tmp_path):
-    """§5.1: an invalid [region.custom] is a ConfigError of deploy.load, with the path under region.custom."""
+    """ARCHITECTURE.md §5.1: an invalid [region.custom] is a ConfigError of deploy.load, with the path under
+    region.custom."""
     bad = dict(CUSTOM, journeys={"service_date": "next week"})
     del bad["departments"]
     with pytest.raises(deploy.ConfigError) as e:

@@ -1,4 +1,4 @@
-// Writes tests/data/scoring-v5-core.json from tests/data/scoring-v5.json (docs/ARCHITECTURE-K.md §12.4.4): for each
+// Writes tests/data/scoring-v5-core.json from tests/data/scoring-v5.json: for each
 // (formula, listing) of the v5 snapshot, only the notes of the lines the removal of the first household's tastes keeps:
 // the destinations, cost, parking, capped, safety, supermarket and pharmacy; surface only for a listing without a
 // degraded ("useful") surface; outdoor only for a listing whose outdoor is not the pet-safe kind. It also freezes the

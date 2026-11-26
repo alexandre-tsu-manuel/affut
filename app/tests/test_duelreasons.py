@@ -267,7 +267,7 @@ def test_destinations_are_the_households(conn, cfg):
     dests = [dict(x) for x in h.destinations]
     help = dr.destination_help(dests)
     assert set(help) == {x["id"] for x in dests} and all("travel_minutes." in v for v in help.values())
-    reg = dr.registry_help(cfg)          # lot K: the labels of the resolved registry, no fixed list in the module
+    reg = dr.registry_help(cfg)          # the labels of the resolved registry, no fixed list in the module
     assert reg["cost"] and reg["surface"] == "Surface" and not {"layout", "summer", "aesthetic"} & set(reg)
     assert not hasattr(dr, "CRITERION_HELP")
     f = {"workplace": {"drive_min": 31.5}, "paris_minutes": {"walk": {"paris_minutes_offpeak": {"value": 40}}}}

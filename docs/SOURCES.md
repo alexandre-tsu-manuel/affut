@@ -280,7 +280,7 @@ The extension can also walk through a search by itself and open the listings to 
 is **off by default** and requires **two declarations**:
 
 1. The owner of the household declares, in the Réglages page, that the household has obtained the **site's
-   permission** for this automated walk. <!-- to check after lot G -->
+   permission** for this automated walk.
 2. Each member ticks, in the settings of their extension, their own declaration for this site.
 
 Without both, the walk button stays inactive and the extension says why. Turn this mode on only if the site expressly

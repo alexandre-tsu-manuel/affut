@@ -362,7 +362,7 @@ def _semantic_errors(doc: Mapping, use_jsonschema: bool | None = None) -> list[d
     if preset == "custom":
         if not isinstance(reg.get("custom"), Mapping):
             errs.append(_err(["region", "custom"], "table required with preset = \"custom\""))
-        else:                                    # §5.2: [region.custom] has the keys of a region.toml (§6.6)
+        else:                                    # §5.2: [region.custom] has the keys of a region.toml (§6.4)
             from . import region as region_mod
             for e in region_mod.validate(dict(reg["custom"])):
                 errs.append({"path": "region.custom." + e["path"] if e["path"] else "region.custom",
@@ -412,7 +412,7 @@ class Deploy:
     def path(self, name: str) -> Path:
         """db | dashboard_db | var_dir | data_dir | routing_dir | captures_dir | photos_dir | mail_dir | log_dir |
         cache_dir | backup_dir | capture_config | lock_file | criteria_dir. Variable, then affut.toml, then the default
-        (criteria_dir: the folder `criteria/` next to affut.toml, docs/ARCHITECTURE-K.md §12.2.2)."""
+        (criteria_dir: the folder `criteria/` next to affut.toml, docs/ARCHITECTURE.md §8.4)."""
         if name not in PATH_NAMES:
             raise KeyError(name)
         for i, var in enumerate(PATH_ENV.get(name, ())):
@@ -472,7 +472,7 @@ class Deploy:
     def loose_secret_files(self) -> list[tuple[Path, int]]:
         """The two secret files the server creates (secret.key, service.token) that exist and that someone other than
         their owner can read or write (mode wider than 0600): [(path, mode)]. A secret given by the environment is
-        not read from its file, so its file is not reported. Only a warning (§9): the start is never refused."""
+        not read from its file, so its file is not reported. Only a warning (§12): the start is never refused."""
         out = []
         for name, var in (("secret.key", "AFFUT_SECRET_KEY"), ("service.token", "AFFUT_SERVICE_TOKEN")):
             if self.secret(var) is not None:

@@ -120,8 +120,9 @@ def _resolved() -> list[dict]:
 
 
 def criteria_keys() -> list[str]:
-    """The criteria a duel reason can map to (§7): the `weight_key` of every enabled criterion of the resolved
-    registry, destinations of role `score` and the household's own criteria included, in the registry's order."""
+    """The criteria a duel reason can map to (docs/ARCHITECTURE.md §8.1): the `weight_key` of every enabled criterion
+    of the resolved registry, destinations of role `score` and the household's own criteria included, in the
+    registry's order."""
     return [c["weight_key"] for c in _resolved() if c["weight_key"] and c["enabled"]]
 
 
@@ -309,7 +310,7 @@ def create_app() -> FastAPI:
         l = cache["by_key"].get(key)
         if not l:
             raise HTTPException(404, "annonce introuvable")
-        if "custom" in l:                     # lot H: the evidence of the custom criteria, in the detail only (§11.1.5)
+        if "custom" in l:                     # the evidence of the custom criteria, in the detail only (§8.9)
             detail = adapter.custom_detail(l["source"], l["source_id"])
             if detail:
                 return {**l, "custom_detail": detail}
@@ -528,8 +529,8 @@ def create_app() -> FastAPI:
     from . import capture; app.include_router(capture.router)      # extension captures: api/capture*, ext/ (dash/capture.py)
     from . import dups; app.include_router(dups.make_router(lambda: cache.update(data=None)))    # duplicates to review: api/dups/* (dash/dups.py)
     from . import members_api; app.include_router(members_api.router)    # api/me, api/household*, tokens, invitations
-    from . import settings_api; app.include_router(settings_api.router)  # household settings, destinations, jobs (lot G)
-    from . import criteria_api; app.include_router(criteria_api.router)  # custom criteria (lot H, docs/ARCHITECTURE-H.md §11.1.6)
+    from . import settings_api; app.include_router(settings_api.router)  # household settings, destinations, jobs
+    from . import criteria_api; app.include_router(criteria_api.router)  # custom criteria (docs/ARCHITECTURE.md §8.9)
     auth.install(app)                                                      # auth/*, healthz, origin check, headers
     app.mount("/static", NoCacheStatic(directory=STATIC), name="static")
     return app

@@ -1,4 +1,4 @@
-"""The household seen by its members: who I am, the members, invitations, API tokens (docs/ARCHITECTURE.md §4.1-§4.6).
+"""The household seen by its members: who I am, the members, invitations, API tokens (docs/ARCHITECTURE.md §4).
 
     GET    api/me                                 the actor (session or token)
     GET    api/household                          what the page needs to show and score (ETag: revision)
@@ -60,7 +60,7 @@ def _is_owner(actor: Actor) -> bool:
 
 
 def _session_only(actor: Actor) -> None:
-    """Tokens are managed with a session only: a token never creates nor lists tokens (§4.5)."""
+    """Tokens are managed with a session only: a token never creates nor lists tokens (§4.2)."""
     if actor.via != "session":
         raise auth.forbidden("session")
 
@@ -161,11 +161,11 @@ def get_household(actor: Actor = Depends(auth.current_actor)):
         missing.append("destination")
     if s["search"].get("zone") is None:
         missing.append("zone")
-    missing += household_mod.setup_missing(h)                  # rent: budget; buy: budget, finance (lot H §11.2.1)
+    missing += household_mod.setup_missing(h)                  # rent: budget; buy: budget, finance (§10.1)
     kind = h.kind
     enabled = set(d.raw.get("sources", {}).get("enabled") or [])
     sources = []
-    for name in deploy_mod.SOURCES:                            # what collects in this kind (lot H §11.2.4)
+    for name in deploy_mod.SOURCES:                            # what collects in this kind (§10.3)
         item = {"id": name, "enabled": name in enabled, "supported": deal.source_supported(name, kind)}
         if not item["supported"]:
             item["reason"] = "rent_only"

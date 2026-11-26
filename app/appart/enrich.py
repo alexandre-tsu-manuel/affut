@@ -40,7 +40,7 @@ log = logging.getLogger("appart.enrich")
 
 PROMPT_VERSION = 5
 # Sheets written by these earlier versions stay valid (they are read as they are, nothing is enriched again by the
-# hourly run). Version 5 (lot K) only REMOVED fields that judged the first household's tastes (looks, floor
+# hourly run). Version 5 only REMOVED fields that judged one household's tastes (looks, floor
 # covering, layout checklist, office room, summer comfort, enclosed outdoor space): the older sheets keep them in
 # the database, nothing in the repository reads them. A sheet without the `home` part (HOME_VERSION, column
 # `home_version`: layout facts, outdoor space, energy facts) gets it from `enrich --outdated`, a smaller call.
@@ -197,8 +197,8 @@ _GENERAL = """Extraction rules:
 "field: name" for a structured field; empty string when the value is unknown."""
 
 # Fragments of the system prompt that belong to an optional criterion of the registry (criteria.json, key `prompt`):
-# an inactive criterion removes its fragment (ARCHITECTURE §7). The answer schema never changes: the field of an
-# inactive fragment gets a neutral instruction ("unknown" / null / left out) instead.
+# an inactive criterion removes its fragment (docs/ARCHITECTURE.md §8.1). The answer schema never changes: the field
+# of an inactive fragment gets a neutral instruction ("unknown" / null / left out) instead.
 FRAGMENTS = {
     "parking": """- parking: "included" only when a place/box/garage comes with the rent; "extra_cost" when offered for a \
 supplement or on request (price_eur = monthly price if stated); "none" when stated absent; street or public parking is \
@@ -299,7 +299,7 @@ HOME_SYSTEM_PROMPT = _home_prompt()
 PROMPTS = {"full": (SCHEMA, SYSTEM_PROMPT), "home": (HOME_SCHEMA, HOME_SYSTEM_PROMPT)}
 
 
-# A household that BUYS (lot H §11.2): the same prompts, worded for a purchase. Each pair is (rental wording, purchase
+# A household that BUYS (§10.3): the same prompts, worded for a purchase. Each pair is (rental wording, purchase
 # wording); every rental wording must be found (test_enrich), so a change of the prompts cannot silently skip one.
 RENTAL_FRAGMENTS = ("rent_cap", "employer_reserved")          # rental notions: neutral instruction in buy
 BUY_WORDING = (
@@ -728,7 +728,7 @@ def select_listings(conn, cfg: Config, ids=None, limit: int | None = None, retry
     elif ids:
         rows = conn.execute(f"SELECT * FROM listings WHERE id IN ({','.join('?' * len(ids))})", list(ids)).fetchall()
     elif search_kind(cfg) == "buy":
-        # a purchase (lot H §11.2): the active sales under the household's price ceiling for the enrichment
+        # a purchase (§10.3): the active sales under the household's price ceiling for the enrichment
         # (household.thresholds("enrich")); a price ceiling at None filters nothing, an unknown price is left out
         from .household import thresholds
         cut = thresholds("enrich", _household(cfg))

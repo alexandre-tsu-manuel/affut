@@ -1,4 +1,4 @@
-"""Destinations of the household (docs/ARCHITECTURE.md §6.2, §6.3, §6.5): one row of features_dest per listing and
+"""Destinations of the household (docs/ARCHITECTURE.md §6.2): one row of features_dest per listing and
 destination, the former keys of features.data kept for the primary ones, the read fallback of a database without
 features_dest, and the shape the dashboard adapter builds from them. Synthetic data only, no network."""
 import json
@@ -176,7 +176,7 @@ def test_bike_destination_has_no_rush_hour_fields(conn, cfg, monkeypatch):
 
 
 def test_features_dest_table_is_readable_raw(conn, home):
-    """The DDL of §2.3: primary key (listing, destination), one row replaced, not duplicated."""
+    """The DDL of §2.2: primary key (listing, destination), one row replaced, not duplicated."""
     a = add(conn)
     compute_for(conn, home, [a])
     compute_for(conn, home, [a])

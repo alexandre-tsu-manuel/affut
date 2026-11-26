@@ -1,7 +1,7 @@
-"""Background jobs of the household's changes (docs/ARCHITECTURE.md §6.6): the table `jobs` of dashboard.db.
+"""Background jobs of the household's changes (docs/ARCHITECTURE.md §6.3): the table `jobs` of dashboard.db.
 
     plan = jobs.plan_destination_change(old, new, anchor_id)     # what a change of a destination asks for
-    jobs.enqueue_all(conn, plan, requested_by)                   # the Réglages page (lot G) writes them
+    jobs.enqueue_all(conn, plan, requested_by)                   # the Réglages page writes them
     python -m appart jobs [--once]                               # cron every 5 minutes, and the start of `collect`
 
 Kinds and payloads:
@@ -25,9 +25,9 @@ from pathlib import Path
 log = logging.getLogger("appart.jobs")
 
 KINDS = ("transit-profile", "dest-features", "scope-build", "region-build",
-         "criteria-eval", "criteria-test")      # custom criteria (docs/ARCHITECTURE-H.md §11.1.3): customcrit.handle_job
+         "criteria-eval", "criteria-test")      # custom criteria (docs/ARCHITECTURE.md §8.6): customcrit.handle_job
 STUCK_AFTER = timedelta(hours=1)
-GEO_KEYS = ("lat", "lon", "mode", "transit_stops")          # a change of one of them: geo_rev + 1 (§6.6)
+GEO_KEYS = ("lat", "lon", "mode", "transit_stops")          # a change of one of them: geo_rev + 1 (§6.1)
 
 # Same DDL as web/dash/schema.py (the dashboard creates it; a backend run before the first page start creates it too)
 DDL = """
@@ -89,7 +89,7 @@ def dedup_key(kind: str, payload: dict) -> str:
 
 
 def plan_destination_change(old: dict | None, new: dict | None, anchor_id: str | None = None) -> dict:
-    """What a change of a destination asks for (§6.6): {"geo_rev": the new value, "jobs": [(kind, payload), ...]}.
+    """What a change of a destination asks for (§6.3): {"geo_rev": the new value, "jobs": [(kind, payload), ...]}.
     old None: a creation (geo_rev 1). new None or with `archived_at`: an archive (purge). Jobs in their order:
     the transit profile before the features. `anchor_id`: the destination that anchors the search zone."""
     if new is None or new.get("archived_at"):
@@ -215,7 +215,7 @@ def _handle(cfg, kind: str, payload: dict) -> str:
 
 
 def _sync_local(cfg) -> dict | None:
-    """critlocal.sync (docs/ARCHITECTURE-K.md §12.2.6): the folders of criteria_dir read, checked and recorded in
+    """critlocal.sync (docs/ARCHITECTURE.md §8.4): the folders of criteria_dir read, checked and recorded in
     local_criteria; no module is imported (only a static check). Never fails the run: None and a warning."""
     if cfg is None:
         return None

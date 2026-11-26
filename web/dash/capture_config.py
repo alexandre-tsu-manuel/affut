@@ -375,8 +375,8 @@ def get(force: bool = False) -> Loaded:
 
 def autopilot_sites() -> frozenset[str]:
     """The sites for which the household's owner declared, in the Réglages page, that the household has the site's
-    permission for an automated consultation: `capture.autopilot_sites` of the household settings (§5.3). Empty
-    when the settings cannot be read: the autopilot then stays off everywhere."""
+    permission for an automated consultation: `capture.autopilot_sites` of the household settings (ARCHITECTURE.md
+    §5.3). Empty when the settings cannot be read: the autopilot then stays off everywhere."""
     try:
         from appart import household
         sites = household.load().settings.get("capture", {}).get("autopilot_sites", [])

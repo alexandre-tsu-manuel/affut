@@ -185,7 +185,7 @@ def _door(d) -> dict | None:
 
 def _paris(f: dict, door=None, journeys=None, transit: bool = False) -> dict | None:
     """Transit times on any line (station model, `transit_hubs`), and the alias `door` / `journeys` of the primary
-    transit destination (§6.3). None when the backend has computed neither."""
+    transit destination (§6.2). None when the backend has computed neither."""
     hubs = f.get("transit_hubs")
     if not isinstance(hubs, dict):
         if not (transit and journeys):
@@ -410,7 +410,7 @@ def _ref_beyond(v, *known) -> str | None:
     return None if squash(v) and any(squash(v) in squash(k) for k in known if k) else v
 
 
-# ---------------------------------------------------------------- destinations (§6.3)
+# ---------------------------------------------------------------- destinations (§6.2)
 _read_cache: dict[str, tuple[float, object]] = {}
 READ_TTL_S = {"household": 5.0, "region": 60.0}      # a list (or a loop over its listings) reads them once
 
@@ -481,7 +481,7 @@ def _primary(dests: list[dict], mode: str) -> dict | None:
 def context(h=None) -> dict:
     """What `adapt` needs to know of the household, read once per list: {"dests", "drive", "transit", "hub"}.
     A former installation (no household configured, no destination) has the two former destinations `drive` and
-    `paris` at geo_rev 1 (§6.5)."""
+    `paris` at geo_rev 1 (§6.2)."""
     h = h if h is not None else _household()
     region = _region()
     hub = main_hub(region)
@@ -497,7 +497,7 @@ def context(h=None) -> dict:
 
 
 def _custom_served(h) -> dict | None:
-    """{listing_id: {criterion id: value}} of the active custom criteria (docs/ARCHITECTURE-H.md §11.1.5), or None
+    """{listing_id: {criterion id: value}} of the active custom criteria (docs/ARCHITECTURE.md §8.9), or None
     when the household has none (then no listing carries `custom`: the payload and the scores stay as before)."""
     if h is None or not any(c.get("state") == "active" for c in getattr(h, "custom", None) or []):
         return None
@@ -514,7 +514,7 @@ def _custom_served(h) -> dict | None:
 
 
 def custom_detail(source: str, source_id: str, h=None) -> dict:
-    """`custom_detail` of one listing for api/listing (docs/ARCHITECTURE-H.md §11.1.5): {criterion id: {value, score,
+    """`custom_detail` of one listing for api/listing (docs/ARCHITECTURE.md §8.9): {criterion id: {value, score,
     confidence, evidence, method, version, at}}. Empty when the household has no active custom criterion."""
     h = h if h is not None else _household()
     if h is None or not any(c.get("state") == "active" for c in getattr(h, "custom", None) or []):
@@ -533,7 +533,7 @@ def custom_detail(source: str, source_id: str, h=None) -> dict:
 
 
 def _labelled(journeys: dict | None, label: str | None) -> dict | None:
-    """The journeys of `l.paris.journeys` in their former shape (§6.3 alias): the last walk names the destination
+    """The journeys of `l.paris.journeys` in their former shape (§6.2 alias): the last walk names the destination
     again and each summary ends with " → <label>" (static/js/journeyview.js reads `leg.to`)."""
     if not isinstance(journeys, dict) or not label:
         return journeys
@@ -570,7 +570,7 @@ def _dest_rows(l: dict, f: dict) -> dict:
 
 
 def _dest_value(dst: dict, row: dict | None, f: dict, detail: bool = True) -> dict | None:
-    """One entry of `dest` (§6.3): drive / bike {mode, mid, lo, hi, estimate}, transit {mode, door, complete} (+ the
+    """One entry of `dest` (§6.2): drive / bike {mode, mid, lo, hi, estimate}, transit {mode, door, complete} (+ the
     full `journeys` in the detail); None when not computed; "stale": True when the row predates the destination."""
     data = (row or {}).get("data")
     if not isinstance(data, dict):
@@ -629,7 +629,7 @@ def adapt(l: dict, ctx: dict | None = None) -> dict:
 
     rows = _dest_rows(l, f)
     dest = {x["id"]: _dest_value(x, rows.get(x["id"]), f) for x in ctx["dests"]}
-    drive = None                                  # alias of the primary drive destination (§6.3), former shape
+    drive = None                                  # alias of the primary drive destination (§6.2), former shape
     pd, pt = ctx["drive"], ctx["transit"]
     if pd and dest.get(pd["id"]):
         e = dest[pd["id"]]
@@ -738,7 +738,7 @@ def adapt(l: dict, ctx: dict | None = None) -> dict:
                            "charges": p.get("charges")} for p in l.get("price_history") or []],
         "evidence": {k: v for k, v in evidence.items() if v},
         "has_features": bool(f),
-        # custom criteria (lot H §11.1.5): only when the household has active ones; absent key = not evaluated
+        # custom criteria (§8.9): only when the household has active ones; absent key = not evaluated
         **({"custom": dict(ctx["custom"].get(l.get("id")) or {})} if "custom" in ctx else {}),
     }
     if l.get("deal") == "buy":
@@ -747,13 +747,13 @@ def adapt(l: dict, ctx: dict | None = None) -> dict:
 
 
 SALE_KINDS = ("standard", "viager", "occupied", "bare_ownership", "auction", "share")
-# Keys of a sale that are its rent's on a rental: always null on a sale (docs/ARCHITECTURE-H.md §11.2.3).
+# Keys of a sale that are its rent's on a rental: always null on a sale (docs/ARCHITECTURE.md §10.1).
 RENT_KEYS = ("rent", "rent_basis", "rent_cc", "rent_hc", "charges", "total_cost_month", "capped", "cap")
 
 
 def _sale(l: dict) -> dict:
-    """What a SALE carries on top of the shape of a rental (docs/ARCHITECTURE-H.md §11.2.3), its rent keys at null.
-    A rental never gets any of these keys: its served shape, and the lean list, stay exactly as before lot H."""
+    """What a SALE carries on top of the shape of a rental (docs/ARCHITECTURE.md §10.1), its rent keys at null.
+    A rental never gets any of these keys: its served shape, and the lean list, stay exactly as they were."""
     price, surface = _num(l.get("price")), _num(l.get("surface"))
     sk = l.get("sale_kind") if l.get("sale_kind") in SALE_KINDS else None
     return {
@@ -799,7 +799,7 @@ def merged_slim(d: dict) -> dict:
 
 
 def slim_dest(dest: dict | None) -> dict:
-    """`dest` as the list carries it: no full journeys, no method (§6.3)."""
+    """`dest` as the list carries it: no full journeys, no method (§6.2)."""
     return {k: ({x: y for x, y in v.items() if x not in ("journeys", "method")} if isinstance(v, dict) else v)
             for k, v in (dest or {}).items()}
 
@@ -814,9 +814,9 @@ def slim(d: dict, hub: str | None = ...) -> dict:
     out.update({k: v for k, v in merged_slim(d).items() if v is not None})      # absent = none (the list stays light)
     out["ai"] = {"summary": d["ai"].get("summary")} if d.get("ai") else None
     out["dest"] = slim_dest(d.get("dest"))
-    if "custom" in d:                             # custom criteria (lot H): only when the household has active ones
+    if "custom" in d:                             # custom criteria: only when the household has active ones
         out["custom"] = d["custom"]
-    if d.get("deal") == "buy":                    # a sale (lot H §11.2.3); a rental gets none of these keys
+    if d.get("deal") == "buy":                    # a sale (§10.1); a rental gets none of these keys
         out.update({k: d.get(k) for k in SALE_SLIM_KEYS})
         if d.get("sale_kind_reason"):             # only when not a plain sale (size budget): the cut and its reason
             out["sale_kind_reason"] = d["sale_kind_reason"]
@@ -877,7 +877,7 @@ def slim(d: dict, hub: str | None = ...) -> dict:
 #      card shows;
 #   5. the flats no profile sees by default travel in a second answer (`?v=4&part=rest`) the page asks for right after
 #      its first paint: see `deferred_keys`.
-LEAN_VERSION = 4    # 4 (lot K): no taste field (note of looks, corrected surface, layout and outdoor judgements), layout
+LEAN_VERSION = 4    # 4: no taste field (note of looks, corrected surface, layout and outdoor judgements), layout
                     # holds facts only; 3 added `dest`. static/js/store.js asks for ?v=<this>; a page that asks for an
                     # older version gets the slim list, every listing in full
 LEAN_PHOTOS = 3
@@ -953,7 +953,7 @@ def surely_cut(members: list[dict], cuts: dict) -> bool:
     def known(key):
         return [m[key] for m in members if _isnum(m.get(key))]
     if any(m.get("deal") == "buy" for m in members):
-        # a sale (lot H §11.2.3): the rental cuts of a formula (furnished, rent, employer schemes) do not apply; its
+        # a sale (§10.3): the rental cuts of a formula (furnished, rent, employer schemes) do not apply; its
         # price cut counts only when the stored formula holds it switched on (the page's default comes from the
         # household's thresholds, which this guess does not read)
         top = _threshold(cuts, "price", "max")
@@ -1158,7 +1158,7 @@ def load() -> dict:
         from appart import readlayer                      # backend read layer (read-only connection)
         from appart.db import connect_readonly
         ctx = context()                                   # the household, read once for the whole list
-        h = _household()                                  # its kind of search: only those listings (lot H §11.2)
+        h = _household()                                  # its kind of search: only those listings (§10)
         out["listings"] = [adapt(l, ctx) for l in readlayer.load_listings(path, kind=h.kind if h else "rent")]
         conn = connect_readonly(path)
         try:
@@ -1179,13 +1179,13 @@ def load() -> dict:
     return out
 
 
-LEGACY_WORKPLACE_FILE = "workplace.json"         # §6.5 fallback: a former installation without household destination
+LEGACY_WORKPLACE_FILE = "workplace.json"         # §6.2 fallback: a former installation without household destination
 
 
 def reference() -> dict:
     """Stations of the map and the destinations. Every station is returned with `walk_zone` true for the lines of
     the household's `map.emphasis_lines` (those have walking zones); the page shows these plus the stations its
-    listings really use. `workplace`: the primary drive destination in its former shape (pages in cache, §6.3)."""
+    listings really use. `workplace`: the primary drive destination in its former shape (pages in cache, §6.2)."""
     out = {"stations": [], "destinations": [], "workplace": None}
     h = _household()
     emphasis = map_lines(h)

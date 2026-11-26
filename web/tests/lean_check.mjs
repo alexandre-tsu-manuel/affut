@@ -35,7 +35,7 @@ for (const o of d.legacy) {
   const want = { ...o }; delete want.slim;
   if (o.photos.length > 3) { want.photos = o.photos.slice(0, 3); trimmed.photos++; }
   if (o.thumbnail_url && o.photos.length && !want.photos.includes(o.thumbnail_url)) { want.thumbnail_url = null; trimmed.thumbnail++; }
-  // the reason given for the living room: a text the page no longer reads (lot K); the lean list may leave it out
+  // the reason given for the living room: a text the page no longer reads; the lean list may leave it out
   if (o.layout && o.layout.living_reason && l.layout && l.layout.living_reason == null) { want.layout = { ...o.layout, living_reason: null }; trimmed.reason++; }
   if (o.drive) { want.drive = { ...o.drive }; delete want.drive.method; delete want.drive.loc_basis; }
   const p = o.dup_group ? shown.get(o.dup_group) : null;

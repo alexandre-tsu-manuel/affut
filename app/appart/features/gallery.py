@@ -545,9 +545,9 @@ def targets(conn) -> list[dict]:
 
 
 def cuts(household=None) -> dict:
-    """The default hard cuts of the page, from the household (household.thresholds("display"), ARCHITECTURE §5.3):
-    rent, surface, rooms, furnished, and the max_minutes of the main driving destination (`drive_max`). A key at
-    None cuts nothing."""
+    """The default hard cuts of the page, from the household (household.thresholds("display"),
+    docs/ARCHITECTURE.md §5.3): rent, surface, rooms, furnished, and the max_minutes of the main driving destination
+    (`drive_max`). A key at None cuts nothing."""
     from .. import household as household_mod
     h = household or household_mod.load()
     t = household_mod.thresholds("display", h)
@@ -555,7 +555,7 @@ def cuts(household=None) -> dict:
     out = {"rent_max": t.get("rent_max"), "surface_min": t.get("surface_min"), "rooms_min": t.get("rooms_min"),
            "drive_max": (t.get("max_minutes") or {}).get(drive["id"]) if drive else None,
            "furnished": bool(t.get("furnished", False))}
-    if h.kind == "buy":                     # a purchase (lot H §11.2): its price ceiling, no rental cut
+    if h.kind == "buy":                     # a purchase (docs/ARCHITECTURE.md §10.3): its price ceiling, no rental cut
         out.update(kind="buy", price_max=t.get("price_max"), rent_max=None, furnished=True)
     return out
 
@@ -564,8 +564,8 @@ def eligible(conn, household=None) -> list[dict]:
     """Active listings inside the default hard cuts (`cuts`), grouped or not: all their photos are looked at too (a
     floor plan is usually among the last ones). Rent with charges: stated, or estimated (rentest); an unknown surface,
     room count or drive never excludes; a furnished flat does unless the household accepts one.
-    A purchase (lot H §11.2): only the sales, inside its price ceiling (an unknown price never excludes); a rental
-    household only the rentals (every row before lot H)."""
+    A purchase (§10.3): only the sales, inside its price ceiling (an unknown price never excludes); a rental
+    household only the rentals (every row written before sales were supported)."""
     from .. import deal
     from ..rentest import ChargesModel
     cut = cuts(household)

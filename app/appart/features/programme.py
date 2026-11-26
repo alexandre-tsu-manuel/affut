@@ -1,6 +1,6 @@
 """Lots of one new-build programme / residence: which listings belong together (SCHEMA.md, "Programmes").
 
-Identity only (lot K): the read layer gives every lot `programme: {id, lots, listings}`. No note is pooled here: a
+Identity only: the read layer gives every lot `programme: {id, lots, listings}`. No note is pooled here: a
 household that wants one judgement for the lots of a programme writes it in its own criterion (`consolidate`).
 
 Deterministic post-step, no model call: `refresh(conn)` reads the listings, their sheets (`enrichments`, never
@@ -26,7 +26,7 @@ import re
 
 from .textrules import recency
 
-VERSION = 2             # 2 (lot K): identity only; rows of version 1 also held a pooled note, no longer read
+VERSION = 2             # 2: identity only; rows of version 1 also held a pooled note, no longer read
 NEW_FROM_YEAR = 2012    # fallback of [dedup] programme_recent_year: built from that year on is a recent building
 NEAR_M = 100            # same advertiser, both located precisely, this close: one residence
 PRECISE_M = 50          # geo_precision_m at most this: "located precisely"
