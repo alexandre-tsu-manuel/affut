@@ -5,7 +5,7 @@
 // A flat here is {code, g, l, r, full}: g = the group of store.js, l = its merged listing (the full one once
 // fetched), r = its score result, full = the full listing is there. Unknown values read "non précisé", never a guess.
 import { isNum, fmt0, fmt1, euro, pct, range, parseDate, ago, dayFmt, dateFmt, sourceName } from './util.js';
-import { DEFAULTS, criteriaOf, destsOf, costOf, rentCCOf, surfaceOf, outdoorOf, layoutChecks, parisOption, bandWords } from './scoring.js';
+import { DEFAULTS, criteriaOf, destsOf, costOf, rentCCOf, surfaceOf, outdoorOf, parisOption, bandWords } from './scoring.js';
 import { incompleteFlat, approxPosition } from './filters.js';
 import { destFact, destTitle, modeWords } from './dests.js';
 import * as deal from './deal.js';
@@ -65,8 +65,7 @@ const splitOk = l => isNum(l.rent_hc) && isNum(l.charges) && isNum(l.rent) && Ma
 const floorName = n => (n === 0 ? 'rez-de-chaussée' : n === 1 ? '1er étage' : `${n}e étage`);
 const signed = (v, unit) => `${v > 0 ? '+' : '−'}${fmt1(Math.abs(v))}${unit}`;
 const METHOD = { annonce: "montant de l'annonce", dpe_valeur: 'consommation chiffrée du DPE', dpe_classe: 'classe du DPE et surface', periode: 'période de construction et surface' };
-const AI_WORDS = { parquet: 'parquet', tiles: 'carrelage', lino: 'lino', carpet: 'moquette', mixed: 'sols mixtes', sizeable: 'spacieux', average: 'moyen', small: 'petit',
-  open: 'ouverte', semi_open: 'semi-ouverte', closed: 'fermée' };
+const AI_WORDS = { open: 'ouverte', semi_open: 'semi-ouverte', closed: 'fermée' };
 const PARKING = { yes: ['oui', 3], optional: ['en option ou en supplément', 2], nearby: ['dans la rue seulement', 1], no: ['non', 0] };
 const DPE = 'ABCDEFG';
 const PUB_STATUS = { active: 'en ligne', missing: 'introuvable au dernier passage', removed: 'retirée' };
@@ -170,11 +169,11 @@ export const ROWS = [
       note: d ? [d.method && METHOD[d.method] ? `d'après ${METHOD[d.method]}` : null, isNum(d.annual_low) && isNum(d.annual_high) ? `${euro(d.annual_low)} à ${euro(d.annual_high)} par an` : null,
         d.heating_in_charges === true ? 'chauffage déjà dans les charges' : null].filter(Boolean).join(' ; ') || null : null });
   }),
-  R('ppm', 'cout', 'Loyer au m² utile', 'low', f => {
+  R('ppm', 'cout', 'Loyer au m²', 'low', f => {
     const r = rentCCOf(f.l), s = surfaceOf(f.l);
     if (r.value == null || !(s.used > 0)) return unk();
     const v = Math.round(r.value / s.used * 10) / 10;
-    return cell(`${r.estimated ? '≈ ' : ''}${fmt1(v)} €/m²`, v, { flags: r.estimated ? ['estimé'] : [], note: s.eff == null ? 'sur la surface annoncée' : null });
+    return cell(`${r.estimated ? '≈ ' : ''}${fmt1(v)} €/m²`, v, { flags: r.estimated ? ['estimé'] : [], note: 'sur la surface annoncée' });
   }),
   R('capped', 'cout', 'Loyer plafonné', null, f => cell(cap(f.r.subs.capped.raw))),
   // ---- Trajets
@@ -183,12 +182,6 @@ export const ROWS = [
   R('st_bike', 'trajets', 'Gare à vélo', 'low', (f, env) => stationCell(f, env, 'bike'), { when: env => legacyTransit(env.settings) }),
   // ---- Logement
   R('surface', 'logement', 'Surface annoncée', 'high', f => (isNum(f.l.surface) ? cell(`${fmt0(f.l.surface)} m²`, Math.round(f.l.surface)) : unk())),
-  R('surface_eff', 'logement', 'Surface utile', 'high', f => {
-    const s = surfaceOf(f.l), d = f.l.surface_eff_detail;
-    if (s.eff == null) return unk();
-    return cell(`${fmt0(s.eff)} m²`, Math.round(s.eff), { strong: true, lines: Array.isArray(d) ? d.map(i => `${isNum(i.m2_delta) ? signed(i.m2_delta, ' m²') + ' : ' : ''}${i.label}${i.assumed ? ' (supposé)' : ''}`) : [],
-      note: s.stated != null && !s.differs ? 'comme la surface annoncée' : null });
-  }),
   R('rooms', 'logement', 'Pièces', 'high', f => (isNum(f.l.rooms) ? cell(String(f.l.rooms), f.l.rooms) : unk())),
   R('bedrooms', 'logement', 'Chambres', 'high', f => (isNum(f.l.bedrooms) ? cell(String(f.l.bedrooms), f.l.bedrooms) : unk())),
   R('floor', 'logement', 'Étage et ascenseur', null, f => {
@@ -208,36 +201,20 @@ export const ROWS = [
     const od = outdoorOf(f.l);
     if (!od.known) return unk();
     if (!od.kind) return cell(od.loggia ? 'loggia seule' : 'aucun mentionné', 0, { note: od.loggia ? 'comptée dans la surface' : null });
-    return cell(`${od.kind}${od.m2 != null ? ` de ${fmt0(od.m2)} m²` : ''}`, sub100(f.r.subs.outdoor), { flags: od.catSafe ? ['sûr pour les chats'] : [],
-      note: [od.m2 == null ? 'surface non précisée' : null, od.ground ? 'en rez-de-chaussée' : null, od.private ? 'privatif' : null, od.enclosed && !od.catSafe ? 'clos' : null].filter(Boolean).join(', ') || null });
+    return cell(`${od.kind}${od.m2 != null ? ` de ${fmt0(od.m2)} m²` : ''}`, sub100(f.r.subs.outdoor), {
+      note: [od.m2 == null ? 'surface non précisée' : null, od.ground ? 'en rez-de-chaussée' : null, od.private ? 'privatif' : null].filter(Boolean).join(', ') || null });
   }),
   R('furnished', 'logement', 'Meublé', 'high', f => {
     const b = tri(f.l.furnished), doubt = f.l.furnished_doubt ? 'le texte parle pourtant de meublé' : null;
     return b === null ? unk(doubt) : cell(b ? 'oui' : 'non', b ? 0 : 1, { note: b ? null : doubt });      // a location vide is what is looked for
   }),
   R('year', 'logement', 'Année de construction', null, f => (isNum(f.l.year_built) ? cell(String(f.l.year_built), f.l.year_built) : unk())),
-  // ---- Agencement
-  ...[['bedroom', 'Chambre pour deux'], ['office', 'Pièce pour un bureau'], ['wc', 'WC séparés']].map(([key, label]) =>
-    R(`lay_${key}`, 'agencement', label, 'high', (f, env) => {
-      const k = (f.r.subs.layout.checks || []).find(c => c.key === key);
-      // the words beside the answer: from the full listing once it is here (the list does not carry every reason)
-      const whole = f.full && f.l && f.l.layout ? layoutChecks(f.l, env.settings).find(c => c.key === key) : null, note = whole ? whole.note : k ? k.note : null;
-      if (!k || k.state === null) return unk(note);
-      return cell(k.state ? 'oui' : 'non', k.state ? 1 : 0, { note, check: k.state });
-    })),
-  // the living room by its area (the 4 m sofa is no longer looked at, 22/11/2026)
+  // ---- Agencement: facts only (the backend's layout), no note
+  R('lay_bedroom', 'agencement', 'Surface de la chambre principale', 'high', f => { const m = ((f.l && f.l.layout) || {}).main_bedroom_m2; return isNum(m) ? cell(`${fmt0(m)} m²`, Math.round(m)) : unk(); }),
   R('lay_living', 'agencement', 'Surface du séjour', 'high', f => { const m = ((f.l && f.l.layout) || {}).living_m2; return isNum(m) ? cell(`${fmt0(m)} m²`, Math.round(m)) : unk(); }),
+  R('lay_wc', 'agencement', 'WC séparés', 'high', f => yesNo(((f.l && f.l.layout) || {}).wc_separate)),
   R('kitchen', 'agencement', 'Cuisine', null, f => { const v = f.l.ai && AI_WORDS[f.l.ai.kitchen]; return v ? cell(v, null, { note: "lu par l'IA" }) : f.full ? unk() : wait(); }, { full: true }),
-  R('living', 'agencement', 'Séjour', null, f => { const v = f.l.ai && AI_WORDS[f.l.ai.living_room]; return v ? cell(v, null, { note: "lu par l'IA" }) : f.full ? unk() : wait(); }, { full: true }),
-  R('flooring', 'agencement', 'Sols', null, f => {
-    const v = f.l.ai && AI_WORDS[f.l.ai.flooring], pq = f.l.aesthetic ? tri(f.l.aesthetic.parquet) : null;
-    return v ? cell(v, null, { note: "lu par l'IA" }) : pq !== null ? cell(pq ? 'parquet' : 'pas de parquet') : f.full ? unk() : wait();
-  }, { full: true }),
   // ---- Confort & énergie
-  R('summer', 'confort', "Confort d'été", 'high', f => {
-    const s = f.r.subs.summer;
-    return s.unknown ? unk(s.raw) : cell(pct(s.sub), sub100(s), { note: s.raw });
-  }),
   R('ac', 'confort', 'Climatisation', 'high', f => { const su = f.l.summer || {}; return su.ac === true ? cell(su.ac_kind === 'pac_reversible' ? 'oui, PAC réversible' : 'oui', 1) : yesNo(su.ac); }),
   R('through', 'confort', 'Traversant', 'high', f => yesNo((f.l.summer || {}).through)),
   R('shutters', 'confort', 'Volets', 'high', f => yesNo((f.l.summer || {}).shutters)),
@@ -295,11 +272,6 @@ export const ROWS = [
   }),
   R('agency', 'annonce', 'Agence', null, f => (f.l.agency ? cell(String(f.l.agency)) : unk())),
   R('ai_summary', 'annonce', "Résumé de l'IA", null, f => (f.l.ai && f.l.ai.summary ? cell(String(f.l.ai.summary), null, { long: true }) : unk())),
-  R('aesthetic', 'annonce', "Esthétique, avis de l'IA", 'high', f => {
-    const a = f.l.aesthetic || {}, note = f.l.ai && f.l.ai.aesthetic_note ? String(f.l.ai.aesthetic_note) : null;
-    if (isNum(a.score)) return cell(pct(a.score), Math.round(a.score * 100), { note, long: !!note });
-    return note ? cell(note, null, { long: true }) : f.full ? unk() : wait();
-  }, { full: true }),
   R('red_flags', 'annonce', "Points d'attention relevés par l'IA", 'low', f => {
     const ai = f.l.ai;
     if (!ai || !Array.isArray(ai.red_flags)) return f.full ? unk() : wait();
@@ -418,7 +390,7 @@ const atLeast = c => (c.n > 2 && !c.tied ? 'au moins ' : '');
 export function summarize(flats, env) {
   const n = flats.length, found = [];
   if (n >= 2) {
-    const lay = (f, key) => { const k = (f.r.subs.layout.checks || []).find(c => c.key === key); return k ? k.state : null; };
+    const lay = f => (f.l && f.l.layout) || {};
     const od = f => outdoorOf(f.l);
     found.push(
       ...numeric(flats, env, { key: 'cost', dir: 'low', minGap: 20, scale: 300, value: f => { const c = costOfKind(f, env); return c == null ? null : Math.round(c); },
@@ -433,8 +405,8 @@ export function summarize(flats, env) {
           pro: (g, v, c) => `${atLeast(c)}${g} min de ${how} de moins que ${others(c.n)}${lab}`, con: (g, v, c) => `trajet en ${how} le plus long${lab} : ${g} min de plus que ${others(c.n, "l'autre", 'le plus court')}` });
       }),
       ...numeric(flats, env, { key: 'surface', dir: 'high', minGap: 2, scale: 15, value: f => { const s = surfaceOf(f.l).used; return s == null ? null : Math.round(s); },
-        pro: (g, v, c) => `le plus grand : ${atLeast(c)}${g} m² utiles de plus`, con: g => `le plus petit : ${g} m² utiles de moins que le plus grand` }),
-      ...numeric(flats, env, { key: 'summer', dir: 'low', minGap: 1, scale: 3, value: f => (f.l.dpe && DPE.includes(f.l.dpe) ? DPE.indexOf(f.l.dpe) + 1 : null),
+        pro: (g, v, c) => `le plus grand : ${atLeast(c)}${g} m² de plus`, con: g => `le plus petit : ${g} m² de moins que le plus grand` }),
+      ...numeric(flats, env, { key: 'dpe', dir: 'low', minGap: 1, scale: 3, value: f => (f.l.dpe && DPE.includes(f.l.dpe) ? DPE.indexOf(f.l.dpe) + 1 : null),
         pro: (g, v) => `meilleur DPE (${DPE[v - 1]})`, con: (g, v) => `moins bon DPE (${DPE[v - 1]})` }),
       ...numeric(flats, env, { key: 'supermarket', dir: 'low', minGap: 4, scale: 12, value: f => { const s = (f.l.area || {}).supermarket; return s && isNum(s.walk_min) && s.kind !== 'superette' ? Math.round(s.walk_min) : null; },
         pro: (g, v) => `supermarché le plus proche (${v} min à pied)`, con: (g, v) => `supermarché le plus loin (${v} min à pied)` }),
@@ -442,14 +414,11 @@ export function summarize(flats, env) {
         pro: () => 'commune la plus calme', con: () => 'commune la plus exposée' }),
       ...unique(flats, env, { key: 'parking', value: f => (f.l.parking === 'yes' ? true : f.l.parking === 'no' ? false : null), has: 'un parking', hasNot: 'pas de parking', only: 'seul avec parking', onlyNot: 'seul sans parking' }),
       ...unique(flats, env, { key: 'outdoor', value: f => (od(f).known ? !!od(f).kind : null), has: 'un extérieur', hasNot: "pas d'extérieur", only: 'seul avec un extérieur', onlyNot: 'seul sans extérieur' }),
-      ...unique(flats, env, { key: 'outdoor', value: f => (od(f).known ? od(f).catSafe : null), has: 'un extérieur sûr pour les chats', only: 'seul extérieur sûr pour les chats', proOnly: true }),
-      ...numeric(flats, env, { key: 'layout', dir: 'high', minGap: 4, scale: 12, value: f => { const m = ((f.l && f.l.layout) || {}).living_m2; return isNum(m) ? Math.round(m) : null; },
+      ...numeric(flats, env, { key: 'living', dir: 'high', minGap: 4, scale: 12, value: f => (isNum(lay(f).living_m2) ? Math.round(lay(f).living_m2) : null),
         pro: (g, v, c) => `le plus grand séjour (${v} m²), ${atLeast(c)}${g} m² de plus que ${others(c.n)}`, con: (g, v) => `le plus petit séjour (${v} m²)` }),
-      ...unique(flats, env, { key: 'layout', weight: (env.settings.weights.layout ?? 3) * 0.7, value: f => lay(f, 'office'), has: 'une pièce pour un bureau', hasNot: 'pas de pièce pour un bureau',
-        only: 'seul avec une pièce pour un bureau', onlyNot: 'seul sans pièce pour un bureau' }),
-      ...unique(flats, env, { key: 'layout', weight: (env.settings.weights.layout ?? 3) * 0.5, value: f => lay(f, 'wc'), has: 'des WC séparés', hasNot: 'pas de WC séparés', only: 'seul avec WC séparés', onlyNot: 'seul sans WC séparés' }),
+      ...unique(flats, env, { key: 'wc', weight: 2, value: f => (typeof lay(f).wc_separate === 'boolean' ? lay(f).wc_separate : null), has: 'des WC séparés', hasNot: 'pas de WC séparés', only: 'seul avec WC séparés', onlyNot: 'seul sans WC séparés' }),
       ...unique(flats, env, { key: 'cellar', weight: 2, value: f => (typeof f.l.cellar === 'boolean' ? f.l.cellar : null), has: 'une cave', hasNot: 'pas de cave', only: 'seul avec cave', onlyNot: 'seul sans cave' }),
-      ...unique(flats, env, { key: 'summer', value: f => ((f.l.summer || {}).ac === true ? true : (f.l.summer || {}).ac === false ? false : null), has: 'la climatisation', only: 'seul avec climatisation', proOnly: true }),
+      ...unique(flats, env, { key: 'ac', value: f => ((f.l.summer || {}).ac === true ? true : (f.l.summer || {}).ac === false ? false : null), has: 'la climatisation', only: 'seul avec climatisation', proOnly: true }),
     );
     flats.forEach((f, i) => {
       if (f.r.cut) found.push({ i, kind: 'con', text: `exclu par ${env.myName ? `les seuils de ${env.myName}` : 'vos seuils'} : ${f.r.cuts.join(' ; ')}`, strength: 1000 });

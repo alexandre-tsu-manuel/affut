@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { effective, defaultsFor, destDefaults, criteriaOf, groupsOf, isOff, DEFAULTS, CRITERIA, clone, mergeSettings, falling, rising, driveCurve, pick, capHint, hardCuts, subScores, score, rank, parisMinutes, GROUPS, bandWords, costOf, surfaceOf, outdoorOf, layoutChecks, roomOnlyFlag, migrateLayout, droppedSofaCut, BEDROOM_FACTOR } from '../static/js/scoring.js';
+import { effective, defaultsFor, destDefaults, criteriaOf, groupsOf, isOff, DEFAULTS, CRITERIA, clone, mergeSettings, falling, rising, driveCurve, pick, capHint, hardCuts, subScores, score, rank, parisMinutes, GROUPS, bandWords, costOf, surfaceOf, outdoorOf, roomOnlyFlag, clamp, featuresOf, LIKES, COST_FULL, COST_ZERO, SURFACE_FULL } from '../static/js/scoring.js';
 import { kaplanMeier, survivalAt } from '../static/js/survival.js';
-import { listings as corpus, formulas as corpusFormulas } from './scoring_corpus.mjs';
+import { listings as corpus, formulas as corpusFormulas, household as corpusHousehold } from './scoring_corpus.mjs';
 import * as await_km from '../static/js/survival.js';
 import { gloss, checkGloss, GLOSSARY, setGlossary, BASE_GLOSSARY } from '../static/js/gloss.js';
 
@@ -19,28 +19,33 @@ function listing(over = {}) {
     parking: 'yes', cellar: true, dpe: 'C', year_built: null,
     paris: paris(24, 20),
     drive: { mid: 10, lo: 10, hi: 10, method: 'valhalla+road_class', estimate: true },
-    summer: { ac: null, top_floor: null, through: null, shutters: null }, capped: { kind: null }, cap: null,
-    aesthetic: { score: null, parquet: null, renovated_or_recent: null }, ...over,
+    summer: { ac: null, top_floor: null, through: null, shutters: null }, capped: { kind: null }, cap: null, ...over,
   };
 }
 const S = () => clone(DEFAULTS);
+// A formula with a budget of its own (cost 1100 to 2200 €, surface 62 to 80 m², rent, surface and rooms cuts on): the
+// numbers of the tests below, set explicitly instead of read from the neutral defaults.
+const T = () => mergeSettings({ cost: { full: 1100, zero: 2200 }, surface: { zero: 62, full: 80 },
+  cuts: { rent: { on: true, max: 2000 }, surface: { on: true, min: 65 }, rooms: { on: true, min: 3 } } });
+const T0 = T();
 const AREA = { safety: { violence: { ratio: 0.3 }, property: { ratio: 0.4 } }, supermarket: { walk_min: 4, kind: 'supermarket' }, superette: null, pharmacy: { walk_min: 5 } };
-const sub = (l, key, s = DEFAULTS) => subScores(l, s)[key].sub;
+const sub = (l, key, s = T0) => subScores(l, s)[key].sub;
 
-test('defaults: weights out of 100, cuts and criteria of the brief', () => {
-  assert.deepEqual(DEFAULTS.weights, { drive: 17, paris: 18, cost: 17, surface: 7, layout: 6, parking: 6, summer: 7, outdoor: 3, aesthetic: 4, capped: 2, safety: 7, supermarket: 4, pharmacy: 2 });
-  assert.equal(Object.values(DEFAULTS.weights).reduce((a, b) => a + b, 0), 100);
-  assert.equal(DEFAULTS.cuts.rent.max, 2000); assert.equal(DEFAULTS.cuts.surface.min, 65); assert.equal(DEFAULTS.cuts.rooms.min, 3);
-  assert.equal(DEFAULTS.cuts.drive.max, 45); assert.equal(DEFAULTS.cuts.drive.margin, 5); assert.equal(DEFAULTS.range, 'pessimistic');
-  assert.deepEqual(CRITERIA.map(c => c[1]), ['Trajet en voiture', 'Transports en commun', 'Coût total', 'Surface utile', 'Agencement', 'Parking', "Confort d'été", 'Extérieur', 'Esthétique', 'Loyer plafonné', 'Sécurité', 'Supermarché', 'Pharmacie']);
+test('defaults: neutral round numbers, the same weight for every line, the cuts of a budget off without one', () => {
+  assert.deepEqual(DEFAULTS.weights, { drive: 10, paris: 10, cost: 10, surface: 10, parking: 10, outdoor: 10, capped: 10, safety: 10, supermarket: 10, pharmacy: 10 });
+  assert.deepEqual(Object.keys(DEFAULTS.weights).sort(), CRITERIA.map(c => c[0]).sort());
+  assert.deepEqual([DEFAULTS.cost.full, DEFAULTS.cost.zero, DEFAULTS.surface.zero, DEFAULTS.surface.full], [1000, 2000, 40, 80]);
+  assert.deepEqual(DEFAULTS.cuts.rent, { on: false, max: 1500 }); assert.deepEqual(DEFAULTS.cuts.surface, { on: false, min: 40 }); assert.deepEqual(DEFAULTS.cuts.rooms, { on: false, min: 2 });
+  assert.equal(DEFAULTS.cuts.drive.max, 45); assert.equal(DEFAULTS.cuts.drive.margin, 5); assert.equal(DEFAULTS.range, 'pessimistic'); assert.equal(DEFAULTS.version, 6);
+  assert.deepEqual(CRITERIA.map(c => c[1]), ['Trajet en voiture', 'Transports en commun', 'Coût total', 'Surface', 'Parking', 'Extérieur', 'Loyer plafonné', 'Sécurité', 'Supermarché', 'Pharmacie']);
   assert.deepEqual(GROUPS.map(g => g[0]), ['Trajets', 'Logement', 'Prix', 'Quartier']); assert.deepEqual(GROUPS.flatMap(g => g[1]).sort(), CRITERIA.map(c => c[0]).sort());
-  for (const gone of ['rent', 'bedrooms', 'cellar', 'life']) assert.ok(!(gone in DEFAULTS.weights) && !CRITERIA.some(c => c[0] === gone), gone);
-  for (const k of ['paris', 'parking', 'outdoor', 'wc', 'office', 'supermarket']) assert.equal(DEFAULTS.cuts[k].on, false, `optional cut ${k} is off by default`);
-  assert.equal(DEFAULTS.cuts.sofa, undefined); assert.equal(DEFAULTS.layout.sofa, undefined);                  // the 4 m sofa is gone (22/11/2026)
-  near(DEFAULTS.layout.bedroom + DEFAULTS.layout.office + DEFAULTS.layout.living + DEFAULTS.layout.wc, 1); assert.ok(DEFAULTS.layout.bedroom <= 0.1);
-  assert.equal(DEFAULTS.layout.bedroom_min, 9); assert.equal(DEFAULTS.layout.living_zero, 18); assert.equal(DEFAULTS.layout.living_full, 30);
+  for (const gone of ['rent', 'bedrooms', 'cellar', 'life', 'layout', 'summer']) assert.ok(!(gone in DEFAULTS.weights) && !CRITERIA.some(c => c[0] === gone), gone);
+  for (const gone of ['wc', 'office', 'sofa']) assert.equal(DEFAULTS.cuts[gone], undefined, gone);
+  for (const gone of ['layout', 'summer']) assert.equal(DEFAULTS[gone], undefined, gone);
+  for (const k of ['paris', 'parking', 'outdoor', 'supermarket']) assert.equal(DEFAULTS.cuts[k].on, false, `optional cut ${k} is off by default`);
+  assert.deepEqual(Object.keys(DEFAULTS.likes), LIKES.map(x => x[0])); assert.deepEqual(Object.keys(featuresOf(listing())), LIKES.map(x => x[0]));
+  assert.deepEqual(LIKES.map(x => x[0]), ['ground_floor', 'top_floor', 'high_floor', 'cellar']);
 });
-
 test('curves at their breakpoints', () => {
   assert.equal(falling(8, 8, 25), 1); assert.equal(falling(25, 8, 25), 0); near(falling(16.5, 8, 25), 0.5); assert.equal(falling(0, 8, 25), 1); assert.equal(falling(99, 8, 25), 0);
   assert.equal(rising(65, 65, 80), 0); assert.equal(rising(80, 65, 80), 1); near(rising(72.5, 65, 80), 0.5); assert.equal(rising(120, 65, 80), 1);
@@ -97,8 +102,8 @@ test('transports (graine, modèle des pôles): destination weights are recompute
   s.paris.hubs['Gare du Nord'] = 1; assert.equal(parisMinutes(l, s, 'walk'), null);   // a weighted destination that cannot be reached
   const e = S(); e.paris.full = 30; e.paris.zero = 50; near(sub(listing({ paris: paris(40, null) }), 'paris', e), 0.5);
 });
-test('coût total: the total monthly cost (rent + charges + estimated energy), 1 at 1100 or less, 0 at 2200; falls back on the rent CC', () => {
-  const at = (o) => subScores(listing(o), DEFAULTS).cost;
+test('coût total: the total monthly cost (rent + charges + estimated energy), 1 at full or less, 0 at zero; falls back on the rent CC', () => {
+  const at = (o) => subScores(listing(o), T0).cost;
   near(at({ rent: 1450, total_cost_month: 1650, energy_cost_month: 200, total_cost_complete: true }).sub, 0.5);
   assert.match(at({ rent: 1450, total_cost_month: 1650, energy_cost_month: 200 }).raw, /1650 € par mois, dont énergie estimée 200 €/);
   near(at({ rent: 1650 }).sub, 0.5); assert.match(at({ rent: 1650 }).raw, /1650 € charges comprises, énergie inconnue/); assert.ok(at({ rent: 1650 }).incomplete);
@@ -109,71 +114,34 @@ test('coût total: the total monthly cost (rent + charges + estimated energy), 1
   assert.deepEqual(costOf(listing({ rent: 1450, energy_cost_month: 120, total_cost_month: 1570, total_cost_complete: true })), { total: 1570, rent: 1450, energy: 120, basis: 'cc', complete: true });
   assert.equal(costOf(listing({ rent: 1450, energy_cost_month: 120, total_cost_month: 1570, total_cost_complete: false })).complete, false);
   assert.equal(costOf(listing({ rent: 1450 })).complete, false); assert.equal(costOf(listing({ rent: 1450 })).total, 1450);
+  near(subScores(listing({ rent: 1500 }), DEFAULTS).cost.sub, 0.5);                     // the neutral fallback: 1000 to 2000 €
 });
 test('the rent cut stays on the rent charges included, never on the total cost', () => {
-  assert.equal(hardCuts(listing({ rent: 1950, total_cost_month: 2150, energy_cost_month: 200 }), DEFAULTS).cuts.length, 0);
-  assert.equal(hardCuts(listing({ rent: 2050, total_cost_month: 2050 }), DEFAULTS).cuts.length, 1);
+  assert.equal(hardCuts(listing({ rent: 1950, total_cost_month: 2150, energy_cost_month: 200 }), T0).cuts.length, 0);
+  assert.equal(hardCuts(listing({ rent: 2050, total_cost_month: 2050 }), T0).cuts.length, 1);
+  assert.equal(hardCuts(listing({ rent: 2050 }), DEFAULTS).cuts.length, 0);                // no budget: the rent cut is off
 });
-test('surface utile: the effective surface when given, else the stated one; 0 at 62, 1 at 80; the cut stays on the stated surface', () => {
+test('surface: the stated one; 0 at zero and below, 1 at full and above; the cut on the stated surface too', () => {
   const at = v => sub(listing({ surface: v }), 'surface');
   assert.equal(at(62), 0); assert.equal(at(80), 1); near(at(71), 0.5); assert.equal(at(95), 1); assert.equal(at(50), 0);
-  const eff = subScores(listing({ surface: 82, surface_eff: 71 }), DEFAULTS).surface;
-  near(eff.sub, 0.5); assert.equal(eff.raw, '71 m² utiles sur 82 m²');
+  near(sub(listing({ surface: 60 }), 'surface', DEFAULTS), 0.5);                         // the neutral fallback: 40 to 80 m²
   assert.equal(subScores(listing({ surface: 82 }), DEFAULTS).surface.raw, '82 m² annoncés');
-  assert.deepEqual(surfaceOf(listing({ surface: 82, surface_eff: 78.4 })), { stated: 82, eff: 78.4, used: 78.4, differs: true });
-  assert.equal(surfaceOf(listing({ surface: 82, surface_eff: 82.2 })).differs, false);
-  assert.equal(hardCuts(listing({ surface: 66, surface_eff: 60 }), DEFAULTS).cuts.length, 0);       // 66 stated: kept, even with 60 effective
-  assert.equal(hardCuts(listing({ surface: 64, surface_eff: 70 }), DEFAULTS).cuts.length, 1);
-  assert.equal(subScores(listing({ surface: null }), DEFAULTS).surface.unknown, true);
+  assert.deepEqual(surfaceOf(listing({ surface: 82 })), { stated: 82, used: 82 });
+  assert.equal(hardCuts(listing({ surface: 65 }), T0).cuts.length, 0); assert.equal(hardCuts(listing({ surface: 64 }), T0).cuts.length, 1);
+  const s = T(); s.surface.curve = [[50, 0], [70, 0.8], [90, 1]]; near(sub(listing({ surface: 60 }), 'surface', s), 0.4);
+  const u = subScores(listing({ surface: null }), DEFAULTS).surface; assert.equal(u.unknown, true); assert.equal(u.sub, 0); assert.equal(u.raw, 'inconnue');
 });
-test('agencement: weighted checklist, an unknown point is neutral and never counted as a no', () => {
-  const lay = (layout, o = {}) => subScores(listing({ bedrooms: null, layout, ...o }), DEFAULTS).layout;
-  const L = DEFAULTS.layout, nc = L.no_cupboard;
-  const u = lay(null); near(u.sub, 0.5); assert.ok(u.unknown); assert.equal(u.raw, 'non précisé');
-  assert.equal(lay({}).sub, 0.5); assert.equal(lay({ main_bedroom_ok: false }).raw, 'non précisé');          // the bedroom alone presumed: still "non précisé"
-  near(lay({ main_bedroom_m2: 12, bedroom_cupboard: true, office_room: true, living_m2: 30, wc_separate: true }).sub, 1);
-  near(lay({ main_bedroom_m2: 7, office_room: false, living_m2: 18, wc_separate: false }).sub, 0);
-  const rest = 0.5 * (L.office + L.living);
-  near(lay({ wc_separate: true }).sub, L.bedroom * nc + rest + L.wc); near(lay({ wc_separate: false }).sub, L.bedroom * nc + rest);        // one known point moves only its share
-  near(lay({ main_bedroom_m2: 12, bedroom_cupboard: true, wc_separate: false }).sub, L.bedroom + rest);    // the cupboard: a small bonus when known
-  near(lay({ main_bedroom_m2: 12, bedroom_cupboard: false, wc_separate: false }).sub, L.bedroom * nc + rest);  // never less than unknown
-  const c = layoutChecks(listing({ layout: { main_bedroom_m2: 12.4, main_bedroom_ok: true, bedroom_cupboard: false, living_m2: 28, living_reason: 'mur de 4,5 m', living_fits_sofa: true, wc_count: 2 } }), DEFAULTS);
-  assert.deepEqual(c.map(x => x.key), ['bedroom', 'office', 'living', 'wc']); assert.deepEqual(c.map(x => x.state), [true, true, 'partial', null]);
-  assert.match(c[0].note, /12 m², sans placard/); assert.equal(c[2].note, 'séjour de 28 m²'); assert.equal(c[3].note, '2 WC');
-  near(c.reduce((a, x) => a + x.share, 0), 1);
-  // without the backend's layout the second room is deduced from the number of bedrooms
-  near(lay(null, { bedrooms: 2 }).sub, L.bedroom * nc + L.office + 0.5 * (L.living + L.wc)); near(lay({ office_room: false }, { bedrooms: 3 }).sub, L.bedroom * nc + 0.5 * (L.living + L.wc));
-  assert.equal(lay({ office_room: true, living_m2: 24 }).raw, '✓ chambre, ✓ bureau, ≈ séjour 24 m², ? WC séparés');
-});
-test('agencement: the bedroom is satisfied unless its stated area is under the threshold; the AI verdict alone never fails it', () => {
-  const bed = (layout, s = DEFAULTS) => layoutChecks(listing({ bedrooms: null, layout }), s)[0];
-  for (const y of [{}, { main_bedroom_ok: false }, { main_bedroom_ok: null }, { main_bedroom_ok: false, bedroom_cupboard: false }, { main_bedroom_m2: 9 }, { main_bedroom_m2: 15, main_bedroom_ok: false }])
-    assert.equal(bed(y).state, true, JSON.stringify(y));
-  assert.equal(bed({}).presumed, true); assert.equal(bed({ main_bedroom_m2: 11 }).presumed, false); assert.equal(bed({}).value, DEFAULTS.layout.no_cupboard);       // unknown: not 0.5 any more
-  assert.equal(bed({}).note, 'surface non précisée, comptée comme suffisante');
-  const small = bed({ main_bedroom_m2: 8.5, main_bedroom_ok: true, bedroom_cupboard: true }); assert.equal(small.state, false); assert.equal(small.value, 0); assert.equal(small.note, '8,5 m², moins de 9 m², avec placard');
-  const s = S(); s.layout.bedroom_min = 12; assert.equal(bed({ main_bedroom_m2: 11 }, s).state, false); assert.equal(bed({ main_bedroom_m2: 12 }, s).state, true);
-  assert.equal(bed({ main_bedroom_m2: 11 }, s).note, '11 m², moins de 12 m²');
-});
-test('agencement: "grand séjour" rises from living_zero to living_full; unknown is neutral; per formula', () => {
-  const liv = (m2, s = DEFAULTS) => layoutChecks(listing({ bedrooms: null, layout: m2 === undefined ? {} : { living_m2: m2 } }), s).find(k => k.key === 'living');
-  assert.equal(liv(10).value, 0); assert.equal(liv(18).value, 0); near(liv(24).value, 0.5); assert.equal(liv(30).value, 1); assert.equal(liv(45).value, 1);
-  assert.deepEqual([liv(18).state, liv(24).state, liv(30).state, liv(undefined).state], [false, 'partial', true, null]);
-  assert.equal(liv(undefined).value, 0.5); assert.equal(liv(null).value, 0.5); assert.equal(liv('29').value, 0.5); assert.equal(liv(29.4).note, 'séjour de 29 m²');
-  assert.ok(liv(26).value > liv(22).value);
-  const s = S(); s.layout.living_zero = 20; s.layout.living_full = 40; near(liv(30, s).value, 0.5); assert.equal(liv(40, s).state, true);
-  const t = S(); t.layout.unknown = 0.3; assert.equal(liv(undefined, t).value, 0.3);
-});
-test('extérieur: none 0, balcony 0.5, terrace 0.7, garden 0.8, enclosed and safe for a pet 1; a loggia alone is not an exterior; unknown is neutral-low', () => {
+test('extérieur: none 0, balcony 0.5, terrace 0.7, garden 0.8; a loggia alone is not an exterior; unknown is neutral-low', () => {
   const out = (outdoor, o = {}) => subScores(listing({ outdoor, ...o }), DEFAULTS).outdoor;
   assert.equal(out({ kind: null }).sub, 0); assert.equal(out({ kind: 'balcon' }).sub, 0.5); assert.equal(out({ kind: 'terrasse' }).sub, 0.7); assert.equal(out({ kind: 'jardin' }).sub, 0.8);
-  const cats = out({ kind: 'jardin', m2: 40, ground_floor: true, enclosed: true, cat_safe: true });
-  assert.equal(cats.sub, 1); assert.match(cats.raw, /jardin de 40 m² en rez-de-chaussée, clos et sûr pour un animal/); assert.ok(cats.catSafe);
-  const loggia = out({ kind: 'loggia', m2: 6, cat_safe: true }); assert.equal(loggia.sub, 0); assert.match(loggia.raw, /loggia seule, comptée dans la surface/);
+  const g = out({ kind: 'jardin', m2: 40, ground_floor: true, private: true }); assert.equal(g.sub, 0.8); assert.equal(g.raw, 'jardin de 40 m²');
+  const loggia = out({ kind: 'loggia', m2: 6 }); assert.equal(loggia.sub, 0); assert.match(loggia.raw, /loggia seule, comptée dans la surface/);
   const u = out(null); near(u.sub, 0.2); assert.ok(u.unknown); assert.equal(u.raw, 'non précisé');
   assert.equal(out(null, { terrace: true }).sub, 0.7); assert.equal(out(null, { balcony: true }).sub, 0.5); assert.equal(out(null, { balcony: false, terrace: false }).sub, 0);   // the listing's own fields meanwhile
   assert.equal(out(undefined, { balcony: false }).unknown, true);
-  assert.equal(outdoorOf(listing({ outdoor: { kind: 'balcon', cat_safe: false } })).catSafe, false);
+  // what an older payload says beyond the kind, the size, the floor and who uses it is not read
+  assert.deepEqual(outdoorOf(listing({ outdoor: { kind: 'balcon', m2: 4, private: true, enclosed: true } })), { known: true, kind: 'balcon', loggia: false, m2: 4, ground: false, private: true });
+  const s = S(); s.outdoor.garden = 0.6; assert.equal(subScores(listing({ outdoor: { kind: 'jardin' } }), s).outdoor.sub, 0.6);
 });
 test('parking: yes / optional / nearby / unknown / no', () => {
   assert.equal(sub(listing({ parking: 'yes' }), 'parking'), 1); assert.equal(sub(listing({ parking: null }), 'parking'), 0.4); assert.equal(sub(listing({ parking: 'no' }), 'parking'), 0);
@@ -186,16 +154,6 @@ test('"chambre en colocation ?" badge: room_only decides; a mere mention only co
   assert.equal(roomOnlyFlag({ room_only: null, flat_sharing: 'yes' }), true); assert.equal(roomOnlyFlag({ flat_sharing: 'yes' }), true);
   assert.equal(roomOnlyFlag({ room_only: null, flat_sharing: 'no' }), false); assert.equal(roomOnlyFlag({ room_only: null, flat_sharing: null }), false); assert.equal(roomOnlyFlag({}), false);
   assert.equal(roomOnlyFlag({ room_only: false, flat_sharing: 'yes' }), false);      // "idéal pour une famille ou une colocation": the whole dwelling is rented
-});
-test("confort d'été", () => {
-  const su = (o, dpe) => sub(listing({ dpe, summer: { ac: null, top_floor: null, through: null, shutters: null, ...o } }), 'summer');
-  assert.equal(su({ ac: true }, 'G'), 1);
-  for (const [k, v] of Object.entries({ A: 0.75, B: 0.65, C: 0.5, D: 0.35, E: 0.2, F: 0.1, G: 0.1 })) near(su({}, k), v);
-  near(su({}, null), 0.3);
-  near(su({ top_floor: true }, 'C'), 0.25); near(su({ through: true }, 'C'), 0.6); near(su({ shutters: true }, 'C'), 0.55);
-  near(su({ through: true, shutters: true }, 'A'), 0.85);          // 0.9 clamped to 0.85
-  assert.equal(su({ top_floor: true }, 'F'), 0);                    // -0.15 clamped to 0
-  near(su({ ac: false }, 'C'), 0.5);                                // "no air conditioning" is not a bonus
 });
 test('loyer plafonné and the cap hint (+3 %)', () => {
   const cap = { zone: 'A', max_hc: 1100.8 };
@@ -210,26 +168,6 @@ test('loyer plafonné and the cap hint (+3 %)', () => {
   assert.equal(capHint(listing({ cap: null, rent_hc: 500 }), DEFAULTS), false);
   assert.equal(sub(listing({ capped: { kind: 'social' } }), 'capped'), 0);
 });
-test('esthétique', () => {
-  const ae = (a, year) => subScores(listing({ year_built: year ?? null, aesthetic: { score: null, parquet: null, renovated_or_recent: null, ...a } }), DEFAULTS).aesthetic;
-  near(ae({}).sub, 0.4); assert.equal(ae({}).raw, 'non évalué');
-  near(ae({ score: 0.9, parquet: 'no' }, 1960).sub, 0.9);                    // the photo score wins when present
-  near(ae({ parquet: 'yes' }).sub, 0.65); near(ae({}, 2005).sub, 0.65); near(ae({ renovated_or_recent: 'yes' }).sub, 0.65);
-  near(ae({ parquet: 'yes' }, 2010).sub, 0.9); near(ae({ parquet: 'yes', renovated_or_recent: 'yes' }, 2010).sub, 0.9);
-  near(ae({}, 1970).sub, 0.25); near(ae({ renovated_or_recent: 'yes' }, 1970).sub, 0.65); near(ae({}, 1990).sub, 0.4);
-  assert.notEqual(ae({}, 1990).raw, 'non évalué'); assert.notEqual(ae({ parquet: 'no' }).raw, 'non évalué');
-  near(ae({ score: 3 }).sub, 1);
-  // no interior photo: the estimate is used as the note and marked as an estimate, with what it rests on
-  const t = ae({ score: 0.82, basis: 'texte' }); near(t.sub, 0.82); assert.equal(t.raw, "estimée d'après le texte, 82 %"); assert.equal(t.estimated, 'texte'); assert.ok(!t.unknown);
-  assert.match(ae({ score: 0.65, basis: 'partiel' }).raw, /^estimée d'après le texte \(aucune photo de l'intérieur\), 65 %$/);
-  const rg = ae({ score: 0.5, basis: 'regle' }, 1960); near(rg.sub, 0.5); assert.match(rg.raw, /^estimée d'après l'année, l'état et le DPE, 50 %$/);   // the backend rule, not the page's
-  // lots of one new-build programme: the note of the residence, said as such, not flagged as a text estimate
-  const pg = ae({ score: 0.72, basis: 'programme', lots: 3 }); near(pg.sub, 0.72); assert.equal(pg.raw, "d'après la résidence (3 lots), 72 %"); assert.equal(pg.how, "d'après la résidence (3 lots)"); assert.equal(pg.estimated, undefined);
-  assert.equal(ae({ score: 0.9 }).estimated, undefined); assert.equal(ae({ score: 0.9 }).raw, 'note photos 90 %');                          // interior photos: no basis
-  // without any estimate (older payload): the page's own rule; a laminate counts like a parquet (aesthetic.parquet is the wood-look notion)
-  assert.match(ae({ parquet: 'yes' }).raw, /parquet ou stratifié/); assert.match(ae({ parquet: 'no' }, 1990).raw, /ni parquet ni stratifié/);
-});
-
 test('sécurité: commune ratios to the regional average, violence 0.75 and property 0.25, words not numbers', () => {
   const sf = (v, p) => subScores(listing({ area: { safety: { violence: v == null ? null : { ratio: v }, property: p == null ? null : { ratio: p } } } }), DEFAULTS).safety;
   assert.equal(sf(0.4, 0.4).sub, 1); assert.equal(sf(1.4, 1.4).sub, 0); near(sf(0.9, 0.9).sub, 0.5); assert.equal(sf(0.2, 0.1).sub, 1); assert.equal(sf(3, 3).sub, 0);
@@ -258,32 +196,35 @@ test('supermarché and pharmacie: 1 within 5 min on foot, 0 at 20; a supérette 
 });
 
 test('hard cuts, each one and each switch', () => {
-  const cuts = (o, s = DEFAULTS) => hardCuts(listing(o), s).cuts.length;
+  const cuts = (o, s = T0) => hardCuts(listing(o), s).cuts.length;
   assert.equal(cuts({}), 0);
   assert.equal(cuts({ rent: 2000 }), 0); assert.equal(cuts({ rent: 2001 }), 1);
   assert.equal(cuts({ surface: 65 }), 0); assert.equal(cuts({ surface: 64 }), 1);
   assert.equal(cuts({ rooms: 3 }), 0); assert.equal(cuts({ rooms: 2 }), 1);
   assert.equal(cuts({ furnished: true }), 1); assert.equal(cuts({ furnished: false }), 0);
   assert.equal(cuts({ rent: 2500, surface: 40, rooms: 1, furnished: true, drive: { mid: 80, estimate: true } }), 5);
+  assert.equal(cuts({ rent: 2500, surface: 40, rooms: 1 }, DEFAULTS), 0);              // no budget: no rent, surface or rooms cut
   // the optional cuts: off by default, and an unknown value never cuts
-  const worst = { parking: 'no', outdoor: { kind: null }, layout: { wc_separate: false, living_fits_sofa: false, living_m2: 12, office_room: false }, paris: paris(50, null), area: { supermarket: { walk_min: 18, kind: 'supermarket' } } };
+  const worst = { parking: 'no', outdoor: { kind: null }, layout: { wc_separate: false, living_m2: 12 }, paris: paris(50, null), area: { supermarket: { walk_min: 18, kind: 'supermarket' } } };
   assert.equal(cuts(worst), 0);
-  for (const k of ['paris', 'parking', 'outdoor', 'wc', 'office', 'supermarket']) {
-    const s = S(); s.cuts[k].on = true;
+  for (const k of ['paris', 'parking', 'outdoor', 'supermarket']) {
+    const s = T(); s.cuts[k].on = true;
     assert.equal(cuts(worst, s), 1, k); assert.equal(cuts({ parking: null, outdoor: null, layout: null, paris: null, area: {}, bedrooms: null }, s), 0, `${k}: unknown`);
   }
-  { const s = S(); s.cuts.paris.on = true; assert.equal(cuts({ paris: paris(44, null) }, s), 0); assert.equal(cuts({ paris: paris(null, null) }, s), 1); }
-  { const s = S(); s.cuts.outdoor.on = true; assert.equal(cuts({ outdoor: { kind: 'loggia' } }, s), 1); assert.equal(cuts({ outdoor: { kind: 'balcon' } }, s), 0); }
+  // a cut of an older formula (separate WC, a room for an office) is not read
+  assert.equal(cuts(worst, mergeSettings({ cuts: { wc: { on: true }, office: { on: true } } })), 0);
+  { const s = T(); s.cuts.paris.on = true; assert.equal(cuts({ paris: paris(44, null) }, s), 0); assert.equal(cuts({ paris: paris(null, null) }, s), 1); }
+  { const s = T(); s.cuts.outdoor.on = true; assert.equal(cuts({ outdoor: { kind: 'loggia' } }, s), 1); assert.equal(cuts({ outdoor: { kind: 'balcon' } }, s), 0); }
   assert.equal(cuts({ rent: 690, surface: 80 }), 1); assert.equal(cuts({ rent: 720, surface: 80 }), 0);        // under 9 €/m²: a room, not a flat
-  { const s = S(); s.cuts.ppm.on = false; assert.equal(cuts({ rent: 690, surface: 80 }, s), 0); }
+  { const s = T(); s.cuts.ppm.on = false; assert.equal(cuts({ rent: 690, surface: 80 }, s), 0); }
   for (const k of ['rent', 'surface', 'rooms', 'furnished', 'drive']) {
-    const s = S(); s.cuts[k].on = false;
+    const s = T(); s.cuts[k].on = false;
     assert.equal(cuts({ rent: 2500, surface: 40, rooms: 1, furnished: true, drive: { mid: 80, estimate: true } }, s), 4, k);
   }
-  const s = S(); s.cuts.rent.max = 1300; assert.equal(cuts({}, s), 1);
+  const s = T(); s.cuts.rent.max = 1300; assert.equal(cuts({}, s), 1);
 });
 test('unknown values never cut', () => {
-  const r = score(listing({ rent: null, surface: null, rooms: null, furnished: null, drive: null, paris: null, bedrooms: null, parking: null, cellar: null, dpe: null, outdoor: null, layout: null, energy_cost_month: null, total_cost_month: null, surface_eff: null }), DEFAULTS);
+  const r = score(listing({ rent: null, surface: null, rooms: null, furnished: null, drive: null, paris: null, bedrooms: null, parking: null, cellar: null, dpe: null, outdoor: null, layout: null, energy_cost_month: null, total_cost_month: null }), DEFAULTS);
   assert.equal(r.cut, false); assert.deepEqual(r.flags, []);
   assert.ok(r.score > 0 && r.score < 30);
 });
@@ -305,27 +246,28 @@ test('driving cut at 45 min: an estimate within 5 min is kept and flagged "traje
 
 test('score is the weighted mean on 0-100, with one breakdown line per criterion', () => {
   const r = score(listing(), DEFAULTS);
-  assert.equal(r.lines.length, 13);
+  assert.equal(r.lines.length, 10); assert.deepEqual(r.lines.map(x => x.key), CRITERIA.map(c => c[0]));
   near(r.lines.reduce((a, l) => a + l.contribution, 0), r.score);
-  // drive 1, paris 1, cost (1400 CC) 8/11, surface 1, layout (2 bedrooms: office ✓, the bedroom presumed without a cupboard, rest unknown) 0.735, parking 1, summer C 0.5, outdoor unknown 0.2,
-  // aesthetic 0.4, capped 0, the three neighbourhood criteria not evaluated: neutral 0.5
-  const expected = 17 + 18 + 17 * 8 / 11 + 7 + 6 * 0.735 + 6 + 7 * 0.5 + 3 * 0.2 + 4 * 0.4 + 0 + (7 + 4 + 2) * 0.5;
+  // drive 1, paris 1, cost (1400 CC on 1000 to 2000) 0.6, surface 1, parking 1, outdoor unknown 0.2, capped 0,
+  // the three neighbourhood criteria not evaluated: neutral 0.5; every weight 10
+  const expected = 10 * (1 + 1 + 0.6 + 1 + 1 + 0.2 + 0 + 3 * 0.5);
   near(r.score, expected);
   const pl = r.lines.find(l => l.key === 'paris');
-  near(pl.contribution, 18); assert.equal(pl.weight, 18); assert.equal(pl.sub, 1); assert.match(pl.raw, /Châtelet en 24 min à pied/);
-  const perfect = score(listing({ rent: 900, summer: { ac: true }, capped: { kind: 'intermediate' }, aesthetic: { score: 1 }, area: AREA,
-    outdoor: { kind: 'terrasse', ground_floor: true, cat_safe: true }, layout: { main_bedroom_ok: true, bedroom_cupboard: true, office_room: true, living_m2: 32, wc_separate: true } }), DEFAULTS);
-  near(perfect.score, 100);
-  const s = S(); for (const k of Object.keys(s.weights)) s.weights[k] = 0;
+  near(pl.contribution, 10); assert.equal(pl.weight, 10); assert.equal(pl.sub, 1); assert.match(pl.raw, /Châtelet en 24 min à pied/);
+  const best = score(listing({ rent: 900, capped: { kind: 'intermediate' }, area: AREA, outdoor: { kind: 'jardin', ground_floor: true } }), DEFAULTS);
+  near(best.score, 100 - 10 * (1 - DEFAULTS.outdoor.garden));                          // a garden is the best exterior, 0.8
+  const s = S(); s.weights.outdoor = 0; near(score(listing({ rent: 900, capped: { kind: 'intermediate' }, area: AREA }), s).score, 100);
+  for (const k of Object.keys(s.weights)) s.weights[k] = 0;
   assert.equal(score(listing(), s).score, 0);
 });
 test('every new backend field null (today) or filled: the score is defined either way, and filling them moves it', () => {
-  const bare = score(listing({ energy_cost_month: null, total_cost_month: null, total_cost_complete: null, surface_eff: null, outdoor: null, layout: null }), DEFAULTS);
+  const bare = score(listing({ energy_cost_month: null, total_cost_month: null, total_cost_complete: null, outdoor: null, layout: null }), DEFAULTS);
   assert.ok(Number.isFinite(bare.score) && !bare.cut); near(bare.score, score(listing(), DEFAULTS).score);
-  const full = score(listing({ energy_cost_month: 130, total_cost_month: 1530, total_cost_complete: true, surface_eff: 74, outdoor: { kind: 'balcon', m2: 5 },
-    layout: { main_bedroom_ok: true, bedroom_cupboard: true, office_room: true, living_fits_sofa: false, wc_separate: true, wc_count: 1, bedroom_count: 2 } }), DEFAULTS);
+  const full = score(listing({ energy_cost_month: 130, total_cost_month: 1530, total_cost_complete: true, outdoor: { kind: 'balcon', m2: 5 },
+    layout: { main_bedroom_m2: 12, living_m2: 25, wc_separate: true, wc_count: 1, bedroom_count: 2 } }), DEFAULTS);
   assert.ok(Number.isFinite(full.score) && full.score !== bare.score);
-  assert.ok(full.subs.cost.sub < bare.subs.cost.sub && full.subs.surface.sub < bare.subs.surface.sub && full.subs.outdoor.sub > bare.subs.outdoor.sub);
+  assert.ok(full.subs.cost.sub < bare.subs.cost.sub && full.subs.outdoor.sub > bare.subs.outdoor.sub);
+  near(full.subs.surface.sub, bare.subs.surface.sub);                                     // the layout facts are shown, never scored
 });
 test('changing a weight changes the order', () => {
   const cheapFar = listing({ key: 'cheap-far', rent: 1000, drive: { mid: 30, estimate: true } });
@@ -342,38 +284,38 @@ test('rank: cut listings last, ties stable by key', () => {
 });
 test('saved settings are merged over the defaults; the weights of an older formula are dropped', () => {
   const m = mergeSettings({ weights: { drive: 33, unknown_key: 9 }, cuts: { drive: { max: 40 } }, range: 'central', cost: { full: 'x' } });
-  assert.equal(m.weights.drive, 33); assert.equal(m.weights.aesthetic, 4); assert.equal(m.cuts.drive.max, 40); assert.equal(m.cuts.drive.on, true);
-  assert.equal(m.range, 'central'); assert.equal(m.cost.full, 1100); assert.equal(m.weights.unknown_key, undefined);
+  assert.equal(m.weights.drive, 33); assert.equal(m.weights.surface, 10); assert.equal(m.cuts.drive.max, 40); assert.equal(m.cuts.drive.on, true);
+  assert.equal(m.range, 'central'); assert.equal(m.cost.full, 1000); assert.equal(m.weights.unknown_key, undefined);
   assert.deepEqual(mergeSettings(null), clone(DEFAULTS));
-  // what the live database holds today: version 2, with Loyer / Chambres / Cave
-  const old = mergeSettings({ version: 2, weights: { drive: 20, paris: 20, rent: 20, surface: 8, bedrooms: 5, parking: 8, cellar: 2, summer: 10, capped: 2, aesthetic: 6 }, cuts: { rent: { on: true, max: 1900 } }, rent: { full: 1000, zero: 2000 } });
+  // what the live database held in version 2, with Loyer / Chambres / Cave
+  const old = mergeSettings({ version: 2, weights: { drive: 20, paris: 20, rent: 20, surface: 8, bedrooms: 5, parking: 8, cellar: 2, summer: 10, capped: 2 }, cuts: { rent: { on: true, max: 1900 } }, rent: { full: 1000, zero: 2000 } });
   assert.deepEqual(old.weights, DEFAULTS.weights); assert.equal(old.cuts.rent.max, 1900); assert.equal(old.version, DEFAULTS.version); assert.equal(old.cuts.parking.on, false);
   assert.equal(mergeSettings({ version: 4, weights: { cost: 44.5 } }).weights.cost, 44.5);
 });
-test('a formula of before 22/11/2026: the sofa share goes to the living room, the bedroom keeps a third, the sofa cut is dropped; idempotent', () => {
+test('a formula stored before the removal of the tastes loads: its removed lines, likes, cuts and settings are ignored, never rewritten', () => {
   // two stored formulas of that time (Alice, Bruno)
-  const alice = { version: 4, weights: { layout: 15 }, layout: { bedroom: 0.3382, office: 0.3432, sofa: 0.2389, wc: 0.0798, unknown: 0.5, no_cupboard: 0.7701 }, cuts: { sofa: { on: false } } };
-  const bruno = { version: 4, weights: { layout: 0 }, layout: { bedroom: 0, office: 0, sofa: 0, wc: 1, unknown: 0.5, no_cupboard: 0.7707 } };
-  const m = mergeSettings(alice), L = m.layout;
-  assert.equal(L.sofa, undefined); assert.equal(m.cuts.sofa, undefined); assert.equal(m.weights.layout, 15); assert.equal(L.no_cupboard, 0.7701);
-  near(L.bedroom, 0.3382 * BEDROOM_FACTOR, 1e-4); near(L.bedroom + L.office + L.living + L.wc, 1, 1e-3);
-  near(L.living / L.office, 0.2389 / 0.3432, 1e-3); near(L.wc / L.office, 0.0798 / 0.3432, 1e-3);              // the freed share in the proportions of the others
-  assert.equal(L.bedroom_min, 9); assert.equal(L.living_zero, 18); assert.equal(L.living_full, 30);
-  assert.deepEqual(mergeSettings(m), m); assert.deepEqual(mergeSettings(JSON.parse(JSON.stringify(m))), m);       // idempotent
-  const c = mergeSettings(bruno).layout; assert.deepEqual([c.bedroom, c.office, c.living, c.wc], [0, 0, 0, 1]);
-  // the sofa cut: dropped, and said when it was on
-  assert.equal(droppedSofaCut({ cuts: { sofa: { on: true } } }), true); assert.equal(droppedSofaCut(alice), false); assert.equal(droppedSofaCut(null), false); assert.equal(droppedSofaCut(m), false);
-  assert.equal(mergeSettings({ cuts: { sofa: { on: true } } }).cuts.sofa, undefined);
-  // odd stored values: never NaN
-  for (const lay of [{ sofa: null }, { sofa: 'x', bedroom: -1 }, { sofa: 0, bedroom: 0, office: 0, wc: 0 }, { sofa: 0.5 }, { sofa: 0.2, living: 0.4 }]) {
-    const x = mergeSettings({ layout: lay }).layout;
-    for (const k of ['bedroom', 'office', 'living', 'wc']) assert.ok(Number.isFinite(x[k]), `${JSON.stringify(lay)} ${k}`);
-    assert.equal(x.sofa, undefined);
-    const sc = score(listing({ layout: { living_m2: 25, wc_separate: true } }), mergeSettings({ layout: lay })).score; assert.ok(Number.isFinite(sc), JSON.stringify(lay));
+  const alice = { version: 5, weights: { drive: 17, cost: 17, layout: 15, summer: 7, parking: 6 }, likes: { cellar: 2, tiles: -4 },
+    layout: { bedroom: 0.3, office: 0.3, living: 0.2, wc: 0.2, unknown: 0.5 }, summer: { top_floor: -0.4 },
+    cuts: { wc: { on: true }, office: { on: true }, sofa: { on: true }, rent: { on: true, max: 1700 } }, outdoor: { garden: 0.6, enclosed: 1 } };
+  const bruno = { version: 4, weights: { layout: 0 }, layout: { bedroom: 0, office: 0, sofa: 0, wc: 1 } };
+  const frozen = JSON.stringify(alice);
+  const m = mergeSettings(alice);
+  assert.equal(JSON.stringify(alice), frozen);                                           // the stored formula is not modified
+  assert.deepEqual(Object.keys(m.weights).sort(), Object.keys(DEFAULTS.weights).sort());
+  assert.equal(m.weights.drive, 17); assert.equal(m.weights.parking, 6); assert.equal(m.likes.cellar, 2); assert.equal(m.likes.tiles, undefined);
+  assert.equal(m.layout, undefined); assert.equal(m.summer, undefined); assert.equal(m.outdoor.garden, 0.6); assert.equal(m.outdoor.enclosed, undefined);
+  for (const k of ['wc', 'office', 'sofa']) assert.equal(m.cuts[k], undefined, k);
+  assert.deepEqual(m.cuts.rent, { on: true, max: 1700 }); assert.equal(m.version, DEFAULTS.version);
+  assert.deepEqual(mergeSettings(m), m);                                                  // idempotent
+  const l = listing({ layout: { living_m2: 12, wc_separate: false }, floor: 2 });
+  for (const f of [alice, bruno]) {
+    const r = score(l, mergeSettings(f));
+    assert.ok(Number.isFinite(r.score)); assert.ok(!r.lines.some(x => ['layout', 'summer'].includes(x.key))); assert.equal(r.cuts.length, 0);
   }
-  assert.deepEqual(migrateLayout({ office: 1 }), { office: 1 }); assert.equal(migrateLayout(null), null);
+  // through a household too: the same lines, nothing taken from the old keys
+  const e = effective(alice, seedHousehold());
+  assert.ok(!criteriaOf(e).some(c => ['layout', 'summer'].includes(c[0]))); assert.equal(e.cuts.wc, undefined);
 });
-
 test('Kaplan-Meier: still-online listings are censored, not counted as removed', () => {
   const km = kaplanMeier([{ days: 2, removed: true }, { days: 3, removed: false }, { days: 4, removed: true }, { days: 5, removed: false }, { days: 6, removed: false }]);
   assert.equal(km.n, 5); assert.equal(km.events, 2);
@@ -459,9 +401,29 @@ function seedHousehold({ off = [], dests = [DRIVE_D, TRANSIT_D], thresholds = {}
   };
 }
 
-test('non-regression: with the seed household, effective() gives exactly the notes of the version before', () => {
-  const snap = JSON.parse(readFileSync(new URL('./data/scoring-v5.json', import.meta.url), 'utf8'));
-  const ls = new Map(corpus().map(l => [l.id, l])), fs = corpusFormulas(), hh = seedHousehold();
+test('continuity: the lines the removal kept give exactly the notes of v5, read with the v5 parameters (scoring-v5-core.json)', () => {
+  const core = JSON.parse(readFileSync(new URL('./data/scoring-v5-core.json', import.meta.url), 'utf8'));
+  const ls = new Map(corpus().map(l => [l.id, l])), fs = corpusFormulas(), base = mergeSettings(core.base);
+  assert.deepEqual(core.keys, ['drive', 'paris', 'cost', 'surface', 'parking', 'outdoor', 'capped', 'safety', 'supermarket', 'pharmacy']);
+  assert.equal(core.results.length, fs.length * ls.size);
+  assert.notDeepEqual([base.cost.full, base.surface.zero], [DEFAULTS.cost.full, DEFAULTS.surface.zero]);   // v5's own parameters, not the neutral ones
+  const left = { surface: new Set(core.excluded.surface), outdoor: new Set(core.excluded.outdoor) };
+  let n = 0;
+  for (const [fi, id, subs0] of core.results) {
+    const subs = subScores(ls.get(id), mergeSettings(fs[fi], base));
+    core.keys.forEach((k, i) => {
+      const where = `formula ${fi}, listing ${id}, ${k}`;
+      assert.equal(subs0[i] == null, !!(left[k] && left[k].has(id)), where);
+      if (subs0[i] == null) return;
+      assert.equal(clamp(subs[k].sub ?? 0), subs0[i], where); n++;
+    });
+  }
+  assert.equal(n, fs.length * (ls.size * core.keys.length - left.surface.size - left.outdoor.size));
+});
+
+test('snapshot v6: with the frozen household of the corpus, effective() gives exactly the notes of scoring-v6.json', () => {
+  const snap = JSON.parse(readFileSync(new URL('./data/scoring-v6.json', import.meta.url), 'utf8'));
+  const ls = new Map(corpus().map(l => [l.id, l])), fs = corpusFormulas(), hh = corpusHousehold();
   assert.equal(snap.results.length, fs.length * ls.size);
   let n = 0;
   for (const [fi, id, score0, base0, cut0, ncuts, nflags, subs0, weights0] of snap.results) {
@@ -473,48 +435,66 @@ test('non-regression: with the seed household, effective() gives exactly the not
     n++;
   }
   assert.ok(n >= 900);
+  assert.ok(!snap.keys.includes('parking'));                                              // the household turned parking off
   // and the formula without household reads the same way
   const l = ls.get(7), r0 = score(l, mergeSettings(fs[3])), r1 = score(l, effective(fs[3], null));
   assert.equal(r1.score, r0.score);
 });
 
+test('neutral defaults derived from the budget: cost from rent_max, surface from surface_min, weights from the registry', () => {
+  assert.deepEqual([COST_FULL, COST_ZERO, SURFACE_FULL], [0.5, 1.1, 1.25]);
+  const d = defaultsFor({ thresholds: { rent_max: 1500, surface_min: 50 }, criteria: [], destinations: [] });
+  assert.deepEqual([d.cost.full, d.cost.zero], [750, 1650]); assert.deepEqual([d.surface.zero, d.surface.full], [50, 63]);
+  assert.deepEqual(d.cuts.rent, { on: true, max: 1500 }); assert.deepEqual(d.cuts.surface, { on: true, min: 50 });
+  const odd = defaultsFor({ thresholds: { rent_max: 1234, surface_min: 33 } });
+  assert.deepEqual([odd.cost.full, odd.cost.zero, odd.surface.zero, odd.surface.full], [620, 1360, 33, 41]);      // rounded to 10 € and to 1 m²
+  for (const t of [{}, { rent_max: null, surface_min: null }, { rent_max: 0 }]) {
+    const n = defaultsFor({ thresholds: t });
+    assert.deepEqual([n.cost.full, n.cost.zero, n.surface.zero, n.surface.full], [1000, 2000, 40, 80], JSON.stringify(t));
+  }
+  // the weights: the household's registry (criteria[].weight), a key the page has no line for is not taken
+  const w = defaultsFor({ criteria: [{ id: 'cost', weight_key: 'cost', weight: 25 }, { id: 'surface', weight_key: 'surface', weight: 0 }, { id: 'layout', weight_key: 'layout', weight: 6 },
+    { id: 'floors', weight_key: null, weight: null }] }).weights;
+  assert.equal(w.cost, 25); assert.equal(w.surface, 0); assert.equal(w.parking, 10); assert.equal(w.layout, undefined);
+  assert.equal(defaultsFor({ criteria: [{ id: 'cost', weight_key: 'cost', weight: 25 }], default_weights: { cost: 30, summer: 7 } }).weights.cost, 30); assert.equal(defaultsFor({ default_weights: { summer: 7 } }).weights.summer, undefined);
+  // and the formula of such a household scores them
+  const s = effective({}, { thresholds: { rent_max: 1500, surface_min: 50 }, criteria: [], destinations: [] });
+  near(subScores(listing({ rent: 1200 }), s).cost.sub, (1650 - 1200) / (1650 - 750)); assert.equal(subScores(listing({ surface: 63 }), s).surface.sub, 1);
+});
+
 test('effective: the stored formula is never modified; the seed lines carry the destinations\' labels', () => {
-  const saved = { weights: { parking: 9 }, cuts: { office: { on: true } }, layout: { office: 0.4 } }, before = JSON.stringify(saved);
-  const s = effective(saved, seedHousehold({ off: ['parking', 'office'] }));
+  const saved = { weights: { parking: 9 }, cuts: { parking: { on: true } }, outdoor: { garden: 0.6 } }, before = JSON.stringify(saved);
+  const s = effective(saved, seedHousehold({ off: ['parking'] }));
   assert.equal(JSON.stringify(saved), before);
   assert.deepEqual(criteriaOf(s).slice(0, 2), [['drive', 'Travail en voiture'], ['paris', 'Gare-Exemple en transports']]);
   assert.deepEqual(groupsOf(s)[0], ['Trajets', ['drive', 'paris']]);
   // turned back on: the formula as it was
   const back = effective(saved, seedHousehold());
-  assert.equal(back.weights.parking, 9); assert.equal(back.cuts.office.on, true); assert.equal(back.layout.office, 0.4);
+  assert.equal(back.weights.parking, 9); assert.equal(back.cuts.parking.on, true); assert.equal(back.outdoor.garden, 0.6);
   assert.ok(criteriaOf(back).some(c => c[0] === 'parking'));
 });
 
-test('a criterion off: its weight removed and the others renormalised, its cut inoperative, its share in its parent redistributed', () => {
-  const l = listing({ parking: 'no', area: AREA, layout: { office_room: false, wc_separate: true, living_m2: 30, bedroom_cupboard: true } });
-  const saved = { cuts: { parking: { on: true }, office: { on: true } } };
+test('a criterion off: its weight removed and the others renormalised, its cut inoperative', () => {
+  const l = listing({ parking: 'no', area: AREA });
+  const saved = { cuts: { parking: { on: true } } };
   const on = score(l, effective(saved, seedHousehold()));
-  assert.ok(on.cuts.includes('pas de parking')); assert.ok(on.cuts.includes('pas de pièce pour un bureau'));
-  const s = effective(saved, seedHousehold({ off: ['parking', 'office'] })), off = score(l, s);
-  assert.ok(isOff(s, 'parking') && isOff(s, 'office'));
+  assert.ok(on.cuts.includes('pas de parking'));
+  const s = effective(saved, seedHousehold({ off: ['parking'] })), off = score(l, s);
+  assert.ok(isOff(s, 'parking'));
   assert.ok(!off.lines.some(x => x.key === 'parking'));
-  assert.ok(!off.cuts.includes('pas de parking')); assert.ok(!off.cuts.includes('pas de pièce pour un bureau'));
+  assert.ok(!off.cuts.includes('pas de parking'));
   near(off.lines.reduce((a, x) => a + x.weight * 100, 0) / off.lines.reduce((a, x) => a + x.weight, 0), 100);
   // renormalised: a listing perfect on every remaining criterion still reaches its maximum share
   const wsum = off.lines.reduce((a, x) => a + x.weight, 0);
   for (const x of off.lines) near(x.contribution, x.weight * x.sub / wsum * 100);
-  // office off: the layout note is the bedroom, the living room and the WC only
-  const lay = off.lines.find(x => x.key === 'layout');
-  assert.ok(!lay.raw.includes('bureau')); near(lay.sub, 1);
-  assert.ok(on.lines.find(x => x.key === 'layout').sub < 1);
+  assert.ok(off.score > on.score);
 });
-
-test('criteria off: pets (enclosed outdoor), energy_cost (cost = rent + charges), rent_cap, employer_reserved and its param', () => {
-  const l = listing({ outdoor: { kind: 'jardin', cat_safe: true }, energy_cost_month: 150, total_cost_month: 1550, employer_scheme: 'reserved' });
+test('criteria off: energy_cost (cost = rent + charges), rent_cap, employer_reserved and its param', () => {
+  const l = listing({ outdoor: { kind: 'jardin' }, energy_cost_month: 150, total_cost_month: 1550, employer_scheme: 'reserved' });
   const all = effective({}, seedHousehold());
-  assert.equal(subScores(l, all).outdoor.sub, 1); assert.equal(subScores(l, all).cost.raw.includes('énergie'), true);
+  assert.equal(subScores(l, all).outdoor.sub, DEFAULTS.outdoor.garden); assert.equal(subScores(l, all).cost.raw.includes('énergie'), true);
   assert.ok(hardCuts(l, all).cuts.length >= 1);
-  const s = effective({}, seedHousehold({ off: ['pets', 'energy_cost', 'rent_cap', 'employer_reserved'] }));
+  const s = effective({}, seedHousehold({ off: ['energy_cost', 'rent_cap', 'employer_reserved'] }));
   assert.equal(subScores(l, s).outdoor.sub, DEFAULTS.outdoor.garden);
   assert.equal(costOf(l, s).total, 1400); assert.equal(costOf(l).total, 1550);
   assert.ok(!criteriaOf(s).some(c => c[0] === 'capped'));
@@ -524,7 +504,6 @@ test('criteria off: pets (enclosed outdoor), energy_cost (cost = rent + charges)
   assert.equal(el.cuts.employer.on, false); assert.equal(el.cuts.employer_probable.on, false);
   assert.ok(!hardCuts(l, el).cuts.length);
 });
-
 test('thresholds of the household are the default cuts; a null key cuts nothing', () => {
   const d = defaultsFor(seedHousehold({ thresholds: { rent_max: 1500, surface_min: null, furnished: true } }));
   assert.deepEqual(d.cuts.rent, { on: true, max: 1500 }); assert.equal(d.cuts.surface.on, false); assert.equal(d.cuts.furnished.on, false);
@@ -585,7 +564,7 @@ test('H2 rent: the buy keys are never read, the cuts added to DEFAULTS change no
   odd.cuts.price = { on: true, max: 10 }; odd.cuts.price_m2 = { on: true, max: 1 };
   const s = effective(odd, hh), r = score(l, s);
   assert.equal(r.score, base.score); assert.deepEqual(r.cuts, base.cuts); assert.equal(s._kind, undefined);
-  assert.equal(s.cuts.rent.on, true); assert.ok(r.lines.some(x => x.key === 'capped')); assert.equal(r.lines.find(x => x.key === 'cost').label, 'Coût total');
+  assert.deepEqual(s.cuts.rent, DEFAULTS.cuts.rent); assert.ok(r.lines.some(x => x.key === 'capped'));   // in rent: the stored rent cut, as it is assert.equal(r.lines.find(x => x.key === 'cost').label, 'Coût total');
   assert.match(subScores(l, s).cost.raw, /charges comprises/);
 });
 

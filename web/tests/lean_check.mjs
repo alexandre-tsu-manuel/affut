@@ -29,14 +29,14 @@ const same = (a, b) => {
 };
 const shown = new Map();                       // group -> the publication its card shows, when the server names exactly one
 for (const l of d.legacy) if (l.dup_group && l.dup && l.dup.primary) shown.set(l.dup_group, shown.has(l.dup_group) ? null : l);
-const tight = new Set(d.legacy.filter(l => l.layout && l.layout.living_fits_sofa === false).map(l => l.dup_group || l.key));      // flats whose sofa does not fit, for one publication at least
 let trimmed = { photos: 0, thumbnail: 0, reason: 0, summary: 0, hubs: 0 };
 for (const o of d.legacy) {
   const l = byKey.get(o.key); if (!l) { err(`${o.key}: missing`); continue; }
   const want = { ...o }; delete want.slim;
   if (o.photos.length > 3) { want.photos = o.photos.slice(0, 3); trimmed.photos++; }
   if (o.thumbnail_url && o.photos.length && !want.photos.includes(o.thumbnail_url)) { want.thumbnail_url = null; trimmed.thumbnail++; }
-  if (o.layout && o.layout.living_reason && !tight.has(o.dup_group || o.key)) { want.layout = { ...o.layout, living_reason: null }; trimmed.reason++; }
+  // the reason given for the living room: a text the page no longer reads (lot K); the lean list may leave it out
+  if (o.layout && o.layout.living_reason && l.layout && l.layout.living_reason == null) { want.layout = { ...o.layout, living_reason: null }; trimmed.reason++; }
   if (o.drive) { want.drive = { ...o.drive }; delete want.drive.method; delete want.drive.loc_basis; }
   const p = o.dup_group ? shown.get(o.dup_group) : null;
   if (p && p !== o && p.ai && p.ai.summary && o.ai) { want.ai = null; trimmed.summary++; }
@@ -63,12 +63,8 @@ for (const a of G0) {
   for (const [i, s] of formulas.entries()) {
     const ra = score(a.l, s), rb = score(b.l, s);
     if (ra.score !== rb.score || ra.cuts.join('|') !== rb.cuts.join('|') || ra.flags.join('|') !== rb.flags.join('|')) err(`group ${a.key}, formula ${i}: ${rb.score} [${rb.cuts}] instead of ${ra.score} [${ra.cuts}]`);
-    // the words of the score breakdown (shown in the detail, which keeps the result scored on the list); the one
-    // text the list no longer carries is the reason of a sofa that fits or is unknown: the detail and the comparison
-    // read it on the full listing (cards.js, compare.js)
+    // the words of the score breakdown (shown in the detail, which keeps the result scored on the list)
     for (const k of Object.keys(ra.subs)) if (ra.subs[k].raw !== rb.subs[k].raw || ra.subs[k].sub !== rb.subs[k].sub) err(`group ${a.key}, formula ${i}: ${k} « ${rb.subs[k].raw} » instead of « ${ra.subs[k].raw} »`);
-    const notes = r => (r.subs.layout.checks || []).map(c => (c.key === 'sofa' && c.state !== false ? String(c.note || '').split(', ')[0].replace(/^(?!\d+ m²$).*$/, '') : c.note || '')).join('|');
-    if (notes(ra) !== notes(rb)) err(`group ${a.key}, formula ${i}: layout notes « ${notes(rb)} » instead of « ${notes(ra)} »`);
   }
 }
 // the second part: whole flats, withdrawn or excluded for every stored formula

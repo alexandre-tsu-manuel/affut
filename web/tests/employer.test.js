@@ -7,7 +7,7 @@ import { DEFAULTS, clone, mergeSettings, hardCuts, score, employerCut, employerL
 import { cutsOf, cutSides } from '../static/js/duo.js';
 
 const base = { key: 'k', rent: 1400, rent_basis: 'cc', surface: 80, rooms: 4, furnished: false, parking: 'yes', dpe: 'C',
-  drive: { mid: 10, lo: 10, hi: 10, estimate: false }, summer: {}, capped: { kind: null }, cap: null, aesthetic: {} };
+  drive: { mid: 10, lo: 10, hi: 10, estimate: false }, summer: {}, capped: { kind: null }, cap: null };
 const RES = { employer_scheme: 'reserved', employer_scheme_reason: "« vous devez être employé par une entreprise participant au dispositif du 1% logement »" };
 const FON = { employer_scheme: 'probable', employer_scheme_reason: '« LOGEMENT SOUMIS AU BARÊME FONCIÈRE LOGEMENT »' };
 const L = o => ({ ...base, ...o });

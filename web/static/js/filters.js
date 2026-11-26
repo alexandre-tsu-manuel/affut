@@ -4,7 +4,7 @@
 // Functions read a group {l, result, other, firstSeen, members, status} and a context {settings, now, stateOf, baseline}.
 // result: the group scored with the active profile's formula; other: with the other profile's own (duo.js), for the
 // "score de l'autre" and "écart" sort keys and filters only.
-import { CRITERIA, DEFAULTS, destsOf, criteriaOf, costOf, surfaceOf, outdoorOf, layoutChecks, parisMinutes, rentCCOf } from './scoring.js';
+import { CRITERIA, DEFAULTS, destsOf, criteriaOf, costOf, surfaceOf, outdoorOf, parisMinutes, rentCCOf } from './scoring.js';
 import { otherScore, scoreGap } from './duo.js';
 import { doorOf } from './journey.js';
 import * as deal from './deal.js';
@@ -79,7 +79,6 @@ export const VALUES = {
   scoreGap: g => scoreGap(g),
   cost: (g, ctx) => { const c = costOf(g.l, ctx && ctx.settings); return c.total ?? rentCC(g.l); },
   rent: g => rentCC(g.l),
-  surfEff: g => surfaceOf(g.l).used,
   surface: g => (isNum(g.l.surface) ? g.l.surface : null),
   ppm: g => { const r = rentCC(g.l), s = surfaceOf(g.l).used; return r != null && s > 0 ? r / s : null; },
   rooms: g => (isNum(g.l.rooms) ? g.l.rooms : null),
@@ -110,9 +109,8 @@ const R = (id, group, label, short, unit, lo, hi, step, bounds, more = {}) => ({
 export const RANGES = [
   R('cost', 'prix', 'Coût total par mois', 'Coût total', '€', 800, 3000, 25, ['max'], { hint: 'loyer, charges et énergie estimée' }),
   R('rent', 'prix', 'Loyer charges comprises', 'Loyer CC', '€', 600, 2500, 25, ['max']),
-  R('ppm', 'prix', 'Prix au m² utile', 'Prix au m² utile', '€/m²', 10, 40, 0.5, ['max'], { digits: 1, hint: 'loyer CC divisé par la surface utile' }),
-  R('surfEff', 'logement', 'Surface utile', 'Surface utile', 'm²', 40, 130, 1, ['min'], { hint: 'sans les espaces perdus' }),
-  R('surface', 'logement', 'Surface annoncée', 'Surface annoncée', 'm²', 40, 130, 1, ['min']),
+  R('ppm', 'prix', 'Prix au m²', 'Prix au m²', '€/m²', 10, 40, 0.5, ['max'], { digits: 1, hint: 'loyer CC divisé par la surface annoncée' }),
+  R('surface', 'logement', 'Surface annoncée', 'Surface annoncée', 'm²', 15, 150, 1, ['min']),
   R('rooms', 'logement', 'Pièces', 'pièces', '', 1, 8, 1, ['min'], { choices: [2, 3, 4, 5] }),
   R('bedrooms', 'logement', 'Chambres', 'chambres', '', 0, 6, 1, ['min'], { choices: [1, 2, 3, 4] }),
   R('drive', 'trajets', '{trajet voiture}, en pointe', '{voiture}', 'min', 0, 60, 1, ['min', 'max'], { hint: 'estimation, destination principale en voiture' }),
@@ -127,19 +125,13 @@ export const RANGES = [
 ];
 const RANGE = Object.fromEntries(RANGES.map(r => [r.id, r]));
 
-export function livingMin(s) { const v = s && s.layout && s.layout.living_full; return isNum(v) ? v : DEFAULTS.layout.living_full; }
 // ---- yes/no chips. tri(g, ctx): true / false / null (not stated). `exact`: the answer is always known.
 const triOf = v => (v === true ? true : v === false ? false : null);
 export const FLAGS = [
   { id: 'capped', group: 'prix', label: 'Loyer plafonné', exact: true, tri: g => { const k = g.l.capped ? g.l.capped.kind : null; return k === 'intermediate' || k === 'mention' || !!(g.result && g.result.capHint); } },
   { id: 'parking', group: 'logement', label: 'Parking', tri: g => ({ yes: true, optional: true, no: false, nearby: false }[g.l.parking] ?? null) },
   { id: 'outdoor', group: 'logement', label: 'Extérieur', tri: g => { const o = outdoorOf(g.l); return o.known ? !!o.kind : null; } },
-  { id: 'catsafe', group: 'logement', label: 'Extérieur sûr pour les chats', tri: g => { const o = outdoorOf(g.l); return !o.known ? null : !o.kind ? false : triOf(g.l.outdoor && g.l.outdoor.cat_safe); } },
   { id: 'wc', group: 'logement', label: 'WC séparés', tri: g => triOf((g.l.layout || {}).wc_separate) },
-  // the living room from the area where its note is full (layout.living_full of the formula in force); replaces the
-  // "Canapé de 4 m" chip (22/11/2026). label: a function of the settings (flagLabel)
-  { id: 'living', group: 'logement', label: s => `Grand séjour (≥ ${livingMin(s)} m²)`, tri: (g, ctx) => { const m = (g.l.layout || {}).living_m2; return isNum(m) ? m >= livingMin(ctx && ctx.settings) : null; } },
-  { id: 'office', group: 'logement', label: 'Pièce bureau', tri: (g, ctx) => layoutChecks(g.l, (ctx && ctx.settings) || DEFAULTS).find(k => k.key === 'office').state },
   { id: 'complete', group: 'logement', label: 'Fiche complète', exact: true, tri: g => !incompleteFlat(g) },
   { id: 'photos', group: 'logement', label: 'Avec photos', exact: true, tri: g => realPhotos(g.l).length > 0 },
   { id: 'plan', group: 'logement', label: 'Avec plan', exact: true, tri: g => !!g.l.plan },      // the gallery opens on the dwelling's floor plan
@@ -256,8 +248,8 @@ export const SORTS = [
   { key: 'scoreGap', label: 'Écart entre nos deux scores', dir: 'desc', group: 'Score et critères' },
   { key: 'cost', label: 'Coût total', dir: 'asc', group: 'Valeurs' },
   { key: 'rent', label: 'Loyer CC', dir: 'asc', group: 'Valeurs' },
-  { key: 'surfEff', label: 'Surface utile', dir: 'desc', group: 'Valeurs' },
-  { key: 'ppm', label: 'Prix au m² utile', dir: 'asc', group: 'Valeurs' },
+  { key: 'surface', label: 'Surface annoncée', dir: 'desc', group: 'Valeurs' },
+  { key: 'ppm', label: 'Prix au m²', dir: 'asc', group: 'Valeurs' },
   { key: 'drive', label: 'Temps en voiture', dir: 'asc', group: 'Valeurs' },
   { key: 'paris', label: 'Temps vers {transports}', dir: 'asc', group: 'Valeurs' },
   { key: 'dpe', label: 'DPE', dir: 'asc', group: 'Valeurs' },
@@ -267,10 +259,10 @@ export const SORTS = [
   { key: 'statusAt', label: 'Date de passage au statut', dir: 'desc', group: 'Valeurs' },
   { key: 'rating', label: 'Note de contact', dir: 'desc', group: 'Valeurs' },
 ];
-// A note often saturates (every flat under 1 100 € has 100 % on the cost, every "parking: oui" has 100 %): flats with
+// A note often saturates (every flat under the full mark has 100 % on the cost, every "parking: oui" has 100 %): flats with
 // the same note are then ordered by the measure behind it, best first, before falling back on the global score.
 // [raw key, its "best first" direction]
-const BEHIND = { 'c:cost': ['cost', 'asc'], 'c:surface': ['surfEff', 'desc'], 'c:summer': ['dpe', 'asc'] };
+const BEHIND = { 'c:cost': ['cost', 'asc'], 'c:surface': ['surface', 'desc'] };
 const behindOf = key => BEHIND[key] || (key.startsWith('c:') && LINES.dests.includes(key.slice(2)) ? [`d:${key.slice(2)}`, 'asc'] : null);
 const SORT = Object.fromEntries(SORTS.map(s => [s.key, s]));
 
@@ -321,7 +313,7 @@ export const sortDef = key => {
 };
 // Words for the two directions of a key: "du moins cher au plus cher" ...
 export function dirWords(key, dir) {
-  const w = { cost: ['moins cher', 'plus cher'], rent: ['moins cher', 'plus cher'], ppm: ['moins cher', 'plus cher'], price: ['moins cher', 'plus cher'], price_m2: ['moins cher', 'plus cher'], surfEff: ['plus petit', 'plus grand'],
+  const w = { cost: ['moins cher', 'plus cher'], rent: ['moins cher', 'plus cher'], ppm: ['moins cher', 'plus cher'], price: ['moins cher', 'plus cher'], price_m2: ['moins cher', 'plus cher'], surface: ['plus petit', 'plus grand'],
     drive: ['plus court', 'plus long'], paris: ['plus court', 'plus long'], scoreGap: ['plus petit', 'plus grand'], dpe: ['A', 'G'], firstSeen: ['plus ancien', 'plus récent'], statusAt: ['plus ancien', 'plus récent'], status: ['plus avancé', 'moins avancé'], rating: ['moins bien noté', 'mieux noté'] }[key] || ['moins bon', 'meilleur'];
   return dir === 'asc' ? `du ${w[0]} au ${w[1]}` : `du ${w[1]} au ${w[0]}`;
 }
@@ -364,7 +356,7 @@ export function sortNote(key, g, ctx, names = {}) {
   }
   if (v == null) return `${def.label} : inconnu`;
   if (v === Infinity) return `${def.label} : aucune gare à portée`;
-  const text = { cost: () => `${fr(v)} € par mois`, rent: () => `${fr(v)} €`, price: () => `${fr(v)} €`, price_m2: () => `${fr(v)} €/m²`, surfEff: () => `${fr(v, 1)} m²`, ppm: () => `${fr(v, 1)} €/m²`, drive: () => `${fr(v)} min`, paris: () => `${fr(v)} min`,
+  const text = { cost: () => `${fr(v)} € par mois`, rent: () => `${fr(v)} €`, price: () => `${fr(v)} €`, price_m2: () => `${fr(v)} €/m²`, surface: () => `${fr(v, 1)} m²`, ppm: () => `${fr(v, 1)} €/m²`, drive: () => `${fr(v)} min`, paris: () => `${fr(v)} min`,
     dpe: () => DPE_CLASSES[v - 1], firstSeen: () => dayTime(new Date(v)) }[def.key];
   return `${def.label} : ${text ? text() : v}`;
 }
@@ -401,7 +393,7 @@ export function sanitizeView(raw, ctx = {}) {
   }
   if (raw.dpe && DPE_CLASSES.includes(raw.dpe.worst)) v.dpe = { worst: raw.dpe.worst, unk: raw.dpe.unk !== false };
   const strs = a => (Array.isArray(a) ? [...new Set(a.filter(s => typeof s === 'string' && s))] : []);
-  v.flags = [...new Set(strs(raw.flags).map(id => (id === 'sofa' ? 'living' : id)))].filter(id => FLAG[id]);      // the former sofa chip is the living-room one
+  v.flags = strs(raw.flags).filter(id => FLAG[id]);      // a chip of a removed taste (lot K) is dropped
   v.flagsUnk = raw.flagsUnk !== false;
   // the former "Nouveautés (moins de 48 h)" chip is now the detection-date filter: the last 2 days
   const was48 = Array.isArray(raw.flags) && raw.flags.includes('fresh');

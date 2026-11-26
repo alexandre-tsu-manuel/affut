@@ -67,7 +67,7 @@ export function curveSides(a = DEFAULTS, b = DEFAULTS) {
 const CUT_TEXT = {
   rent: c => `loyer charges comprises au plus ${c.max} €`, surface: c => `surface annoncée d'au moins ${c.min} m²`, rooms: c => `au moins ${c.min} pièces`, furnished: () => 'pas de meublé',
   ppm: c => `loyer d'au moins ${String(c.min).replace('.', ',')} €/m²`, supermarket: c => `supermarché à ${c.max} min à pied au plus`,
-  parking: () => 'un parking', outdoor: () => 'un extérieur', wc: () => 'des WC séparés', office: () => 'une pièce pour un bureau',
+  parking: () => 'un parking', outdoor: () => 'un extérieur',
   ground_floor: () => 'pas de rez-de-chaussée sans jardin', top_floor: () => 'pas de dernier étage', high_floor: () => "pas d'étage élevé (4e ou plus)",
   employer: () => 'pas de logement réservé Action Logement', employer_probable: () => 'pas de barème Foncière Logement',
 };

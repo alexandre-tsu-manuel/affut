@@ -31,8 +31,7 @@
   --band-0: #a9a5f4; --band-1: #9692dd; --band-2: #8380c7; --band-3: #706eb1; --band-4: #5e5d9b; --band-5: #4d4c86; --band-6: #3c3b72; --band-7: #2c2c5e; --band-8: #1e1c4b; --band-9: #100d38;
   /* contribution bar: one colour per criterion, taken from the brand's indigo, amber, teal and zone hues */
   --c-drive: var(--score-4); --c-paris: var(--score-2); --c-cost: var(--accent); --c-capped: var(--accent-ink);
-  --c-surface: var(--good); --c-layout: #5aa9bb; --c-parking: var(--info); --c-outdoor: #8fb2ff;
-  --c-summer: var(--zone-3); --c-aesthetic: var(--zone-4);
+  --c-surface: var(--good); --c-parking: var(--info); --c-outdoor: #8fb2ff;
   --c-safety: var(--brand-ink); --c-supermarket: var(--medium); --c-pharmacy: #2e8f57;
   --scrim: rgba(15, 15, 40, 0.5); --on-photo-bg: rgba(15, 15, 40, 0.72); --on-photo: #ffffff;
   --tap: 40px;

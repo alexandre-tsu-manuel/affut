@@ -1,6 +1,6 @@
 // Listing cards, compact rows and the detail view. Listing text comes from the web: text nodes only.
 import { h, isNum, fmt0, fmt1, euro, pct, range, parseDate, ago, dayFmt, dateFmt, sourceName, debounce } from './util.js';
-import { parisOption, destsOf, bandWords, costOf, rentCCOf, surfaceOf, outdoorOf, layoutChecks, roomOnlyFlag, wantedSuspect, WANTED_BADGE, employerLabel, employerCut } from './scoring.js';
+import { parisOption, destsOf, bandWords, costOf, rentCCOf, surfaceOf, outdoorOf, roomOnlyFlag, wantedSuspect, WANTED_BADGE, employerLabel, employerCut } from './scoring.js';
 import { S, STATUS_LABELS, stateOf, setStatus, setFav, addNote, deleteNote, isNew, on, profileName, initial, pubsText, priceGap, floorName, photoNotes, fullOf, photoCount, galleryExtra, looseText, enteredOfGroup, canWrite, canDeleteNote, memberClass, scorers, statusChanges } from './store.js';
 import { whenWords } from './contact.js';
 import { historyText, fullStamp } from './statuslog.js';                 // who put the flat in its status, and when
@@ -63,8 +63,8 @@ export function destLines(g, short = false) {
 }
 // kept for the callers of before: the first line of the car destinations
 export const driveLine = g => destLines(g).find(el => el && el.dataset && el.dataset.dest && destsOf(S.settings).some(d => d.id === el.dataset.dest && d.mode === 'drive')) || h('div', { text: 'Trajet en voiture : inconnu' });
-// "82 m² · 78 utiles": the stated surface, and the effective one when it differs
-export const surfaceText = l => { const s = surfaceOf(l); return s.stated == null ? (s.eff != null ? `${fmt0(s.eff)} m² utiles` : 'surface ?') : `${fmt0(s.stated)} m²${s.differs ? ` · ${fmt0(s.eff)} utiles` : ''}`; };
+// "82 m²": the stated surface
+export const surfaceText = l => { const s = surfaceOf(l); return s.stated == null ? 'surface ?' : `${fmt0(s.stated)} m²`; };
 export const factsText = l => [surfaceText(l), isNum(l.rooms) ? `${l.rooms} pièces` : 'pièces ?',
   isNum(l.bedrooms) ? `${l.bedrooms} chambre${l.bedrooms > 1 ? 's' : ''}` : 'chambres ?'];
 // rent without charges + charges shown apart only when they really add up to the rent charges included
@@ -132,19 +132,15 @@ function badges(g) {
   else if (l.parking === 'nearby') add('parking dans la rue', '');
   else add('parking ?', 'unknown');
   const od = outdoorOf(l);
-  if (od.kind) add(od.catSafe ? `${od.kind} sûr pour les chats` : `${od.kind}${od.m2 != null ? ` ${fmt0(od.m2)} m²` : ''}`, 'good', od.catSafe ? 'Extérieur en rez-de-chaussée où les chats peuvent sortir sans danger' : undefined);
+  if (od.kind) add(`${od.kind}${od.m2 != null ? ` ${fmt0(od.m2)} m²` : ''}`, 'good');
   const lay = l.layout || {};
   if (lay.wc_separate === true) add('WC séparés', 'good');
-  // the living room by its area ("grand séjour"; the 4 m sofa is no longer looked at, 22/11/2026)
-  if (isNum(lay.living_m2)) { const lp = S.settings.layout, big = lay.living_m2 >= lp.living_full, tiny = lay.living_m2 <= lp.living_zero;
-    add(`séjour de ${fmt0(lay.living_m2)} m²`, big ? 'good' : tiny ? 'warn' : '', `Séjour, cuisine ouverte comprise quand elle l'est : ${big ? 'grand' : tiny ? 'petit' : 'moyen'} (note pleine à partir de ${lp.living_full} m²)`); }
+  // the living room by its area: a fact, no judgement (lot K)
+  if (isNum(lay.living_m2)) add(`séjour de ${fmt0(lay.living_m2)} m²`, '');
   if (l.dpe) add(`DPE ${l.dpe}`, 'ABC'.includes(l.dpe) ? 'good' : 'FG'.includes(l.dpe) ? 'bad' : ''); else add('DPE ?', 'unknown');
   if (l.summer.ac === true) add(l.summer.ac_kind === 'pac_reversible' ? 'PAC réversible' : 'climatisation', 'good');
-  else add(`été ${pct(r.subs.summer.sub)}`, r.subs.summer.sub >= 0.5 ? 'good' : r.subs.summer.sub < 0.3 ? 'bad' : '', `Confort d'été : ${r.subs.summer.raw}`);
   if (l.summer.top_floor === true) add('dernier étage', 'warn');
   if (l.summer.through === true) add('traversant', 'good');
-  if (l.aesthetic.parquet === 'yes') add('parquet ou stratifié', 'good', FLOOR_WORDS[l.aesthetic.floor] ? `Sol des pièces de vie : ${FLOOR_WORDS[l.aesthetic.floor]}` : undefined);
-  if (l.aesthetic.renovated_or_recent === 'yes' || (isNum(l.year_built) && l.year_built >= S.settings.aesthetic.recent_year)) add(isNum(l.year_built) ? `récent (${l.year_built})` : 'récent ou rénové', 'good');
   const ar = l.area || {}, sv = bandWords((ar.safety || {}).violence);
   if (sv && sv.includes('parmi les plus calmes')) add('commune parmi les plus calmes', 'good', 'Violences aux personnes, chiffres de la commune : voir le détail');
   else if (sv && sv.includes('parmi les plus exposées')) add('commune parmi les plus exposées', 'warn', 'Violences aux personnes, chiffres de la commune : voir le détail');
@@ -436,7 +432,7 @@ export function buildCard(g, ctx) {
 const PARKING = { yes: 'oui', no: 'non', optional: 'en option ou en supplément', nearby: 'dans la rue seulement' };
 export function buildFavCard(g, ctx) {
   const l = g.l, ring = makeRing(), contrib = makeContrib(ctx.unfold && ctx.unfold('fav', g.key)), omark = markBox(), sc = stateControls(g, { thread: 'short' });
-  const dd = () => h('dd'), rows = { surface: dd(), trips: dd(), parking: dd(), summer: dd() };
+  const dd = () => h('dd'), rows = { surface: dd(), trips: dd(), parking: dd(), comfort: dd() };
   const flag = h('div', { class: 'badges' });
   const stale = staleNote(() => el, sc.fav);
   const el = h('article', { class: 'fcard', 'data-key': g.key }, photoBrowser(g),
@@ -444,7 +440,7 @@ export function buildFavCard(g, ctx) {
       h('div', { class: 'head' }, ring.el, h('div', { class: 'head-txt' }, priceEl(l), h('div', { class: 'facts-line' }, h('span', { class: 'city', text: [l.city, l.postal_code].filter(Boolean).join(' ') || 'Ville ?' })), omark.el)),
       contrib.btn, contrib.legend, flag, titleEl(g), pubsEl(g),
       h('dl', { class: 'cmp' }, h('dt', { text: 'Surface' }), rows.surface, h('dt', { text: 'Trajets' }), rows.trips,
-        h('dt', { text: 'Parking' }), rows.parking, h('dt', { text: "Confort d'été" }), rows.summer),
+        h('dt', { text: 'Parking' }), rows.parking, h('dt', { text: 'Confort' }), rows.comfort),
       h('label', { class: 'field' }, h('span', { text: 'Statut de suivi' }), sc.sel, sc.by),
       h('div', { class: 'field' }, h('span', { text: 'Notes' }), sc.notes),
       h('div', { class: 'actions' }, sc.fav, sc.who, ratingControl(g), sourceButtons(g), shareButton(g), h('button', { class: 'btn', text: 'Détail', onclick: () => ctx.openDetails(g) }), compareToggle(g)),
@@ -461,7 +457,10 @@ export function buildFavCard(g, ctx) {
     rows.surface.replaceChildren(factsText(l)[0], h('small', { text: factsText(l).slice(1).join(', ') }));
     rows.trips.replaceChildren(...destLines(g, true));
     rows.parking.replaceChildren(PARKING[l.parking] || 'inconnu', h('small', { text: `extérieur : ${r.subs.outdoor.raw}` }));
-    rows.summer.replaceChildren(pct(r.subs.summer.sub), h('small', { text: r.subs.summer.raw }));
+    // comfort facts only: air conditioning, through flat, shutters, DPE (no note, lot K)
+    const su = l.summer || {}, cf = [su.ac === true ? (su.ac_kind === 'pac_reversible' ? 'PAC réversible' : 'climatisation') : su.ac === false ? 'sans climatisation' : null,
+      su.through === true ? 'traversant' : null, su.shutters === true ? 'volets' : null].filter(Boolean);
+    rows.comfort.replaceChildren(l.dpe ? `DPE ${l.dpe}` : 'DPE inconnu', h('small', { text: cf.join(', ') || 'climatisation non précisée' }));
   };
   card.update();
   return card;
@@ -583,7 +582,6 @@ function facts(g) {
   add('Traversant, volets', `${yn(l.summer.through)}, ${yn(l.summer.shutters)}`);
   add('Exposition', l.exposure);
   add('Année de construction', l.year_built || 'inconnue');
-  add('Parquet ou stratifié', (FLOOR_WORDS[l.aesthetic.floor] ? `${yn(l.aesthetic.parquet)} (${FLOOR_WORDS[l.aesthetic.floor]})` : yn(l.aesthetic.parquet)) + (l.floor_note ? `. ${l.floor_note}` : ''));
   add('Chauffage', l.heating);
   add('Disponible', l.available_at ? dateFmt(parseDate(l.available_at)) : null);
   add('Agence', l.agency);
@@ -647,8 +645,7 @@ function areaSection(g) {
   return kids.length ? h('section', { class: 'area' }, h('h3', { text: 'Le quartier' }), kids) : null;
 }
 
-// Cost, effective surface and layout in the detail: the figures behind the price and behind two criteria, with how
-// they were obtained. Each block is left out when there is nothing to say (today's backend gives none of them).
+// Cost and layout in the detail: the figures behind the price, with how they were obtained, and the layout facts. Each block is left out when there is nothing to say (today's backend gives none of them).
 // The monthly cost of a sale, part by part (deal.priceBlock), or why it is not computed.
 function saleCost(pb) {
   const rows = [], row = (k, v, cls) => rows.push(h('tr', { class: cls }, h('td', { text: k }), h('td', { class: 'num', text: v })));
@@ -661,7 +658,6 @@ function saleCost(pb) {
   return out;
 }
 const METHOD = { annonce: "le montant indiqué dans l'annonce", dpe_valeur: 'la consommation chiffrée du DPE', dpe_classe: 'la classe du DPE et la surface', periode: 'la période de construction et la surface (estimation grossière)' };
-const MARK = { true: ['✓', 'yes', 'oui'], false: ['✗', 'no', 'non'], partial: ['≈', 'part', 'en partie'], null: ['?', 'unk', 'non précisé'] };      // glyph, class, word for screen readers and unknowns
 function costSection(g) {
   const l = g.l, c = costOf(l, S.settings), d = l.energy_cost_detail, kids = [];
   const pb = deal.priceBlock(l, S.settings, S.household);
@@ -683,26 +679,17 @@ function costSection(g) {
         d.assumptions.length ? h('ul', { class: 'ai-list assumptions' }, d.assumptions.map(a => h('li', { text: a }))) : null);
     } else if (c.energy == null) kids.push(h('p', { class: 'dim', text: "Énergie non estimée pour cette annonce : le coût affiché est le loyer seul." }));
   }
-  const s = surfaceOf(l), sd = l.surface_eff_detail || [];
-  if (s.eff != null && (s.differs || sd.length)) {
-    const sign = v => `${v > 0 ? '+' : '−'}${fmt1(Math.abs(v))} m²`;
-    kids.push(h('h4', { text: 'Surface utile' }), h('p', { id: 'surface-how', text: `${fmt0(s.eff)} m² utiles${s.stated != null ? ` pour ${fmt0(s.stated)} m² annoncés` : ''}.` }),
-      sd.length ? h('dl', { class: 'facts' }, sd.map(i => [h('dt', { text: i.label + (i.assumed ? ' (supposé)' : '') }), h('dd', { text: isNum(i.m2_delta) ? sign(i.m2_delta) : '' })])) : null,
-      h('p', { class: 'dim', text: "La place perdue est retirée (2e WC, moitié de l'entrée) ; les surfaces dégradées ne comptent qu'en partie (cave, loggia, chambre au-delà de deux)." }));
-  }
-  // read on the listing of this sheet (the full one): the list does not carry the reason behind every figure
-  const checks = layoutChecks(l, S.settings);
-  kids.push(h('h4', { text: 'Agencement' }), h('ul', { class: 'checks', id: 'layout-checks' }, checks.map(k => { const m = MARK[String(k.state)];
-    return h('li', { class: m[1] }, h('b', { title: m[2], text: m[0] }), h('span', {}, k.label, h('small', { text: [k.state === null ? m[2] : null, k.note].filter(Boolean).join(', ') }))); })));
+  // the layout as the listing states it (facts, no note): main bedroom and living room areas, kitchen, WC
+  const y = (l.layout && typeof l.layout === 'object') ? l.layout : {}, m2 = v => (isNum(v) ? `${fmt0(v)} m²` : null), yesNo = v => (v === true ? 'oui' : v === false ? 'non' : null);
+  const lf = [['Chambre principale', m2(y.main_bedroom_m2)], ['Séjour', m2(y.living_m2)], ['Cuisine ouverte', yesNo(y.kitchen_open)], ['WC séparés', yesNo(y.wc_separate)],
+    ['Nombre de WC', isNum(y.wc_count) ? String(y.wc_count) : null], ['Chambres', isNum(y.bedroom_count) ? String(y.bedroom_count) : null]].filter(([, v]) => v != null);
+  if (lf.length) kids.push(h('h4', { text: 'Agencement' }), h('dl', { class: 'facts', id: 'layout-facts' }, lf.map(([k, v]) => [h('dt', { text: k }), h('dd', { text: v })])));
   const od = outdoorOf(l);
-  if (od.kind || od.loggia) kids.push(h('p', { id: 'outdoor-how', class: od.catSafe ? 'cats' : '', text: `Extérieur : ${g.result.subs.outdoor.raw}${od.private ? ', privatif' : ''}${od.enclosed && !od.catSafe ? ', clos' : ''}.${od.catSafe ? ' Les chats pourraient s\'y promener sans danger.' : ''}` }));
+  if (od.kind || od.loggia) kids.push(h('p', { id: 'outdoor-how', text: `Extérieur : ${g.result.subs.outdoor.raw}${od.private ? ', privatif' : ''}.` }));
   return h('section', { class: 'cost-sec' }, h('h3', { text: 'Coût, surface et agencement' }), kids);
 }
 
-// floor of the living areas (aesthetic.floor); parquet, laminate and wood-look vinyl count alike
-const FLOOR_WORDS = { parquet: 'parquet', stratifie: 'stratifié', vinyle_bois: 'vinyle imitation bois', carrelage: 'carrelage', moquette: 'moquette', lino: 'lino', beton: 'béton', autre: 'autre sol' };
-const AI_WORDS = { parquet: 'parquet', tiles: 'carrelage', lino: 'lino', carpet: 'moquette', mixed: 'sols mixtes', sizeable: 'séjour spacieux', average: 'séjour moyen', small: 'petit séjour',
-  open: 'cuisine ouverte', semi_open: 'cuisine semi-ouverte', closed: 'cuisine fermée' };
+const AI_WORDS = { open: 'cuisine ouverte', semi_open: 'cuisine semi-ouverte', closed: 'cuisine fermée' };
 // One column, in reading order: photos, description (AI summary above it), key facts, score, transport with the
 // mini-map, rent history, sources, notes and status.
 export function buildDetails(g) {
@@ -723,7 +710,7 @@ export function buildDetails(g) {
   const ev = Object.entries(l.evidence || {});
   const EV = { parking: 'Parking', cellar: 'Cave', cooling: 'Climatisation', top_floor: 'Dernier étage', through: 'Traversant', shutters: 'Volets', rent_cap: 'Loyer plafonné', furnished: 'Meublé' };
   const sec = (title, ...kids) => h('section', {}, h('h3', { text: title }), kids);
-  const aiTags = ai ? [ai.flooring, ai.living_room, ai.kitchen].map(v => AI_WORDS[v]).filter(Boolean) : [];
+  const aiTags = ai ? [ai.kitchen].map(v => AI_WORDS[v]).filter(Boolean) : [];
   const mapBox = h('div', { class: 'mini-map' });
   const badgeBox = h('div', { class: 'badges' });
   // the custom criteria of the formula, line by line, and those not evaluated yet (customview.detail); empty otherwise
@@ -740,7 +727,6 @@ export function buildDetails(g) {
       ai && ai.summary ? h('p', { class: 'dim ai-by', text: "Résumé rédigé par une IA à partir du texte et des photos, à vérifier." }) : null,
       h('div', { class: 'desc', text: l.description || 'Pas de description.' })),
     sec("L'essentiel", badgeBox, aiTags.length ? h('div', { class: 'badges' }, aiTags.map(t => h('span', { class: 'badge', text: t }))) : null, facts(g),
-      ai && ai.aesthetic_note ? h('p', { class: 'ai-note', text: `Esthétique${g.result.subs.aesthetic.how ? ` ${g.result.subs.aesthetic.how}` : ''}${isNum(l.aesthetic.score) ? ` ${pct(l.aesthetic.score)}` : ''}, avis de l'IA : ${ai.aesthetic_note}` }) : null,
       ai && ai.red_flags.length ? [h('h4', { text: "Points d'attention relevés par l'IA" }), h('ul', { class: 'ai-list' }, ai.red_flags.map(r => h('li', {}, h('strong', { text: r.flag }), r.evidence ? ` (${r.evidence})` : '')))] : null,
       ai && ai.questions.length ? [h('h4', { text: 'Questions à poser à la visite' }), h('ul', { class: 'ai-list' }, ai.questions.map(q => h('li', { text: q })))] : null,
       ev.length ? [h('h4', { text: 'Ce que dit le texte' }), h('dl', { class: 'facts' }, ev.map(([k, v]) => [h('dt', { text: EV[k] || k }), h('dd', { text: `« ${v} »` })]))] : null),

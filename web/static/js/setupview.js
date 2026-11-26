@@ -91,7 +91,9 @@ export async function mount(root, { household = null, me = null, reload = null, 
       }
     } else if (sid === 'criteres') {
       const ed = criteriaEditor(ctx, ctx.settings);
-      add(card, el('p', { text: 'Des critères à ajouter aux critères de base (coût, surface, trajets, calme…). Facultatif.' }), ed.el);
+      // the optional core criteria of the registry (api/household); a household's own tastes are its custom criteria
+      add(card, el('p', { text: 'Des critères facultatifs à ajouter aux critères de base (coût, surface, trajets, calme…).' }), ed.el,
+        el('p', { class: 'set-hint', id: 'setup-own-criteria', text: 'Ce qui compte en plus pour votre foyer s’ajoute ensuite dans les Réglages, bloc « Vos critères » : vous le décrivez avec vos mots.' }));
       apply = ed.apply;
     } else {
       add(card, el('p', { text: 'Voici ce qui est réglé. « Terminer » ouvre l’application ; tout reste modifiable dans les Réglages.' }),

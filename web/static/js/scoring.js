@@ -1,7 +1,10 @@
 // Scoring of a listing: ONE pure module shared by the page and by the tests (node --test).
 // No DOM, no network, no dates: score(listing, settings) -> {score, cut, cuts, flags, lines, capHint}.
-// Fields the backend does not give yet (energy cost, effective surface, outdoor, layout) are null: every reader
-// here falls back on what is known and never treats an unknown as a "no".
+// Fields the backend does not give yet (energy cost, outdoor) are null: every reader here falls back on what is known
+// and never treats an unknown as a "no".
+// No taste of any household lives here (docs/ARCHITECTURE-K.md §12.1 C): the scored lines are facts (cost, surface,
+// journeys, parking, outdoor, neighbourhood) read through curves each member sets. A household's own criteria come
+// from custom.js. The defaults below are neutral round numbers; defaultsFor() derives them from the household's budget.
 // A listing has the dashboard shape produced by dash/adapter.py.
 // The household (GET api/household: destinations, thresholds, criteria registry) shapes the formula through
 // effective(settings, household): one criterion per destination (docs/ARCHITECTURE.md §6.4), the criteria the household
@@ -12,13 +15,17 @@ import { doorOf, doorFrom, doorOption } from './journey.js';
 // Neutral while the household has no custom criterion and rents: the notes stay those of before, exactly.
 import * as custom from './custom.js';
 import * as deal from './deal.js';                   // used by H2: cost, cuts and words by kind
+// Neutral fallback of a formula without household: plain round numbers, no household's figures. With a household,
+// defaultsFor() replaces the rent, surface and rooms cuts and the cost and surface notes by what its budget says, and
+// the weights by those of its criteria registry (api/household).
 export const DEFAULTS = Object.freeze({
-  version: 5,
+  version: 6,
   range: 'pessimistic',            // which end of a min/max range of minutes: pessimistic | central | optimistic
   cuts: {
-    rent: { on: true, max: 2000 },   // rent charges included (never the total cost: the energy part is an estimate)
-    surface: { on: true, min: 65 },  // stated surface (never the effective one)
-    rooms: { on: true, min: 3 },
+    // off without a budget: rent charges included (never the total cost: the energy part is an estimate), stated surface
+    rent: { on: false, max: 1500 },
+    surface: { on: false, min: 40 },
+    rooms: { on: false, min: 2 },
     furnished: { on: true },
     drive: { on: true, max: 45, margin: 5 },
     ppm: { on: true, min: 9 },       // rent per m² too low to be a whole flat (room in a shared flat, data error)
@@ -28,16 +35,16 @@ export const DEFAULTS = Object.freeze({
     employer: { on: true }, employer_probable: { on: true },
     // Off by default. The Questions page proposes them when an answer is "indispensable"; never switched on alone.
     // `drive` and `paris` are the cuts of the two destinations of the seed (§6.4: one cut per destination, `cuts[<id>]`).
-    paris: { on: false, max: 45 }, parking: { on: false }, outdoor: { on: false }, wc: { on: false },
-    office: { on: false }, supermarket: { on: false, max: 15 },
+    paris: { on: false, max: 45 }, parking: { on: false }, outdoor: { on: false }, supermarket: { on: false, max: 15 },
     ground_floor: { on: false }, top_floor: { on: false }, high_floor: { on: false },
     // Lot H, buy (docs/ARCHITECTURE-H.md §11.2.1): read for a SALE only (l.deal 'buy'), never for a rental, so a formula
     // that rents scores as before. max 0 = no amount yet: in buy, effective() takes thresholds.price_max. sale_kind on
     // by default: viager, vendu loué, nue-propriété, enchères and ventes de parts are cut (a plain or unknown kind passes).
     price: { on: false, max: 0 }, price_m2: { on: false, max: 0 }, sale_kind: { on: true },
   },
-  // Out of 100. Replaced by the weights derived from the answers of the Questions page once they exist.
-  weights: { drive: 17, paris: 18, cost: 17, surface: 7, layout: 6, parking: 6, summer: 7, outdoor: 3, aesthetic: 4, capped: 2, safety: 7, supermarket: 4, pharmacy: 2 },
+  // Out of 100, the same for every line (neutral). With a household: the weights of its registry (defaultsFor); then
+  // the weights derived from the answers of the Questions page once they exist.
+  weights: { drive: 10, paris: 10, cost: 10, surface: 10, parking: 10, outdoor: 10, capped: 10, safety: 10, supermarket: 10, pharmacy: 10 },
   // `curve` (optional, on drive, paris, surface, supermarket and pharmacy): [[x, note 0..1], ...] by increasing x, straight lines
   // between the points, flat outside. Set by the Questions page from the answers; null = the parameters beside it.
   drive: { plateau: 10, exponent: 2, curve: null },
@@ -55,25 +62,18 @@ export const DEFAULTS = Object.freeze({
     hubs: { 'Châtelet-les-Halles': 1, 'La Défense': 0, 'Charles de Gaulle-Étoile': 0, 'Auber/Saint-Lazare': 0, 'Gare du Nord': 0 } },
   // Coût total = rent + charges + estimated energy, per month. Linear between the two amounts: inside that range
   // one euro is always worth the same share of the note, which makes this criterion the currency of the Questions page.
-  cost: { full: 1100, zero: 2200, curve: null },
+  // Fallback 1000 to 2000 €; with a budget: COST_FULL and COST_ZERO times its rent_max (defaultsFor).
+  cost: { full: 1000, zero: 2000, curve: null },
   // Likes and dislikes: points added to (or, negative, taken from) the note out of 100 of a listing that has the
   // feature (featuresOf). 0 = no effect. Set by the Questions page; an unknown feature never counts.
-  likes: { ground_floor: 0, top_floor: 0, high_floor: 0, cellar: 0, tiles: 0 },
-  // Surface utile (effective surface; the stated one when the backend gives no effective surface)
-  surface: { zero: 62, full: 80, curve: null },
-  // Agencement: share of each point of the checklist; an unknown point is neutral, never counted as "no".
-  // Owner's decision (22/11/2026): a double bed always fits in practice, so the bedroom counts as satisfied unless its
-  // stated area is under `bedroom_min` m² (the AI's doubts were noise); its share is small since it rarely tells flats
-  // apart. A cupboard known to be there is a small bonus (`no_cupboard`: the note of the bedroom without one known).
-  // The 4 m sofa is no longer scored: "grand séjour" is the living-room area (open kitchen included when the sheet
-  // says so), 0 at `living_zero` m² and below, 1 at `living_full` and above, straight in between; unknown = `unknown`.
-  layout: { bedroom: 0.1, office: 0.4, living: 0.3, wc: 0.2, unknown: 0.5, no_cupboard: 0.85, bedroom_min: 9, living_zero: 18, living_full: 30 },
+  likes: { ground_floor: 0, top_floor: 0, high_floor: 0, cellar: 0 },
+  // Surface: the stated one. 0 at `zero` m² and below, 1 at `full` and above. Fallback 40 to 80 m²; with a budget: 0 at
+  // its surface_min, 1 at SURFACE_FULL times it (defaultsFor).
+  surface: { zero: 40, full: 80, curve: null },
   parking: { unknown: 0.4, optional: 0.7, nearby: 0.2 },
-  summer: { dpe: { A: 0.75, B: 0.65, C: 0.5, D: 0.35, E: 0.2, F: 0.1, G: 0.1, unknown: 0.3 }, top_floor: -0.25, through: 0.1, shutters: 0.05, max: 0.85 },
   // Extérieur: a small bonus. A loggia alone is not an exterior (it is counted in the surface).
-  outdoor: { balcony: 0.5, terrace: 0.7, garden: 0.8, cat_safe: 1, unknown: 0.2 },
+  outdoor: { balcony: 0.5, terrace: 0.7, garden: 0.8, unknown: 0.2 },
   capped: { hint: 0.5, tolerance_pct: 3 },
-  aesthetic: { base: 0.4, parquet: 0.25, recent: 0.25, old: -0.15, recent_year: 2005, old_year: 1975 },
   // Quartier. Sécurité: commune-level ratios to the regional average (1.0 = average), mostly violence against persons.
   safety: { good: 0.4, bad: 1.4, w_violence: 0.75, unknown: 0.5 },
   supermarket: { full: 5, zero: 20, curve: null, superette: 0.5, unknown: 0.5 },
@@ -83,15 +83,14 @@ export const DEFAULTS = Object.freeze({
 // The criteria of a formula without household (the seed's two destinations first). With a household, criteriaOf(s)
 // gives the lines of the effective formula: its destinations, then these keys, less the criteria turned off.
 export const CRITERIA = [
-  ['drive', 'Trajet en voiture'], ['paris', 'Transports en commun'], ['cost', 'Coût total'], ['surface', 'Surface utile'],
-  ['layout', 'Agencement'], ['parking', 'Parking'], ['summer', "Confort d'été"], ['outdoor', 'Extérieur'],
-  ['aesthetic', 'Esthétique'], ['capped', 'Loyer plafonné'],
+  ['drive', 'Trajet en voiture'], ['paris', 'Transports en commun'], ['cost', 'Coût total'], ['surface', 'Surface'],
+  ['parking', 'Parking'], ['outdoor', 'Extérieur'], ['capped', 'Loyer plafonné'],
   ['safety', 'Sécurité'], ['supermarket', 'Supermarché'], ['pharmacy', 'Pharmacie'],
 ];
 // Headings of the settings panel.
-export const GROUPS = [['Trajets', ['drive', 'paris']], ['Logement', ['surface', 'layout', 'parking', 'summer', 'outdoor', 'aesthetic']],
+export const GROUPS = [['Trajets', ['drive', 'paris']], ['Logement', ['surface', 'parking', 'outdoor']],
   ['Prix', ['cost', 'capped']], ['Quartier', ['safety', 'supermarket', 'pharmacy']]];
-const BASE_KEYS = ['cost', 'surface', 'layout', 'parking', 'summer', 'outdoor', 'aesthetic', 'capped', 'safety', 'supermarket', 'pharmacy'];
+const BASE_KEYS = ['cost', 'surface', 'parking', 'outdoor', 'capped', 'safety', 'supermarket', 'pharmacy'];
 const LABEL = Object.fromEntries(CRITERIA);
 
 // ---- destinations (§6.4) ------------------------------------------------------
@@ -134,8 +133,15 @@ export function groupsOf(s) {
 }
 
 // ---- household → formula (§5.3, §6.4, §7) ----------------------------------------
-// The defaults of a new formula for this household: its thresholds (display usage) as cuts (a null key cuts nothing),
-// its weights (default_weights, else the registry's), one weight, cut and settings entry per destination.
+// The notes of the cost and of the surface, derived from the budget (docs/ARCHITECTURE-K.md, open question 5):
+// cost: 100 % at COST_FULL x rent_max (half of the budget, as the buy scale of deal.costScale), 0 at COST_ZERO x
+// rent_max (a tenth above the budget: the rent cut leaves a margin for the charges and the energy). Rounded to 10 €.
+// surface: 0 at surface_min (the smallest surface the household accepts), 100 % at SURFACE_FULL x surface_min (a
+// quarter more). Rounded to 1 m².
+export const COST_FULL = 0.5, COST_ZERO = 1.1, SURFACE_FULL = 1.25;
+// The defaults of a new formula for this household: its thresholds (display usage) as cuts (a null key cuts nothing)
+// and as the scales of the cost and surface notes, its weights (default_weights, else the registry's: only the keys of
+// a line of the page, a destination or a custom criterion), one weight, cut and settings entry per destination.
 export function defaultsFor(hh) {
   const d = clone(DEFAULTS);
   if (!hh || typeof hh !== 'object') return d;
@@ -144,14 +150,19 @@ export function defaultsFor(hh) {
   cut('rent', 'max', t.rent_max); cut('surface', 'min', t.surface_min); cut('rooms', 'min', t.rooms_min); cut('ppm', 'min', t.ppm_min);
   if (typeof t.furnished === 'boolean') d.cuts.furnished.on = !t.furnished;
   if (deal.kindOf(hh) === 'buy' && t.price_max !== undefined) cut('price', 'max', isNum(t.price_max) && t.price_max > 0 ? t.price_max : null);
+  if (isNum(t.rent_max) && t.rent_max > 0) d.cost = { ...d.cost, full: Math.round(t.rent_max * COST_FULL / 10) * 10, zero: Math.round(t.rent_max * COST_ZERO / 10) * 10 };
+  if (isNum(t.surface_min) && t.surface_min > 0) d.surface = { ...d.surface, zero: t.surface_min, full: Math.round(t.surface_min * SURFACE_FULL) };
   const dw = (hh.default_weights && typeof hh.default_weights === 'object') ? hh.default_weights : {};
+  const destIds = new Set((Array.isArray(hh.destinations) ? hh.destinations : []).map(x => x && x.id));
+  // a weight key the page has no line for (a criterion an older registry still lists) is not taken into the formula
+  const known = k => k in DEFAULTS.weights || destIds.has(k) || k.startsWith('d_') || custom.keepKey(k);
   for (const c of Array.isArray(hh.criteria) ? hh.criteria : []) {
     const k = c && c.weight_key !== undefined ? c.weight_key : (c && c.kind === 'destination' ? c.id : null);
-    if (!k) continue;
+    if (!k || !known(k)) continue;
     const w = isNum(dw[k]) ? dw[k] : isNum(c.weight) ? c.weight : null;
     if (w != null) d.weights[k] = w;
   }
-  for (const [k, w] of Object.entries(dw)) if (isNum(w) && !(k in d.weights)) d.weights[k] = w;
+  for (const [k, w] of Object.entries(dw)) if (isNum(w) && !(k in d.weights) && known(k)) d.weights[k] = w;
   const margin = isNum(t.estimate_margin_min) ? t.estimate_margin_min : DEFAULTS.cuts.drive.margin;
   const mm = (t.max_minutes && typeof t.max_minutes === 'object') ? t.max_minutes : {};
   for (const x of Array.isArray(hh.destinations) ? hh.destinations : []) {
@@ -181,7 +192,6 @@ export function effective(saved, hh) {
     if (c.weight_key) offWeights.add(c.weight_key);
     for (const k of Array.isArray(c.cuts) ? c.cuts : []) if (s.cuts[k]) s.cuts[k] = { ...s.cuts[k], on: false };
   }
-  if (off.includes('office') && s.layout) s.layout.office = 0;                   // its share goes to the other points
   const emp = crit.find(c => c && c.id === 'employer_reserved');
   if (emp && emp.params && emp.params.eligible === true) for (const k of ['employer', 'employer_probable']) if (s.cuts[k]) s.cuts[k] = { ...s.cuts[k], on: false };
   if (deal.kindOf(hh) === 'buy') buyBranch(s, saved, hh, off, offWeights);
@@ -234,28 +244,10 @@ const isNum = v => typeof v === 'number' && Number.isFinite(v);
 export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 export const clone = o => JSON.parse(JSON.stringify(o));
 
-// A formula stored before the layout change of 22/11/2026 (layout.sofa, no layout.living): the share of the sofa goes
-// to "grand séjour" as it is, the share of the bedroom is cut to BEDROOM_FACTOR of what it was and what it frees goes to
-// the other points in their proportions (the shares keep their sum). The sofa cut is gone from DEFAULTS, so it is
-// dropped by the merge (droppedSofaCut tells the page to say so). A formula already migrated has no layout.sofa: idempotent.
-export const BEDROOM_FACTOR = 1 / 3;
-const r4 = x => Math.round(x * 1e4) / 1e4;
-export function migrateLayout(lay) {
-  if (!lay || typeof lay !== 'object' || !('sofa' in lay) || 'living' in lay) return lay;
-  const { sofa, ...out } = lay, n = v => (isNum(v) && v > 0 ? v : 0);
-  out.living = isNum(sofa) ? sofa : DEFAULTS.layout.living;
-  const bed = n(out.bedroom), others = n(out.office) + n(out.living) + n(out.wc);
-  if (bed > 0 && others > 0) {
-    const cut = bed * BEDROOM_FACTOR, f = (others + bed - cut) / others;
-    out.bedroom = r4(cut); for (const k of ['office', 'living', 'wc']) if (isNum(out[k])) out[k] = r4(n(out[k]) * f);
-  }
-  return out;
-}
-export const droppedSofaCut = saved => !!(saved && saved.cuts && saved.cuts.sofa && saved.cuts.sofa.on === true);
-// Saved settings merged over the defaults, key by key, so a parameter added later gets its default.
+// Saved settings merged over the defaults, key by key, so a parameter added later gets its default. A key the defaults
+// do not know is dropped (a formula stored before the removal of the tastes keeps them in the database, never read).
 export function mergeSettings(saved, base = DEFAULTS) {
   const out = clone(base);
-  if (saved && typeof saved === 'object' && saved.layout && 'sofa' in saved.layout) saved = { ...saved, layout: migrateLayout(saved.layout) };
   const walk = (dst, src) => {
     if (!src || typeof src !== 'object') return;
     for (const k of Object.keys(dst)) {
@@ -358,10 +350,10 @@ export function costOf(l, s) {
   return { total, rent, energy, basis: l.rent_basis || null,
     complete: total != null && energy != null && l.rent_basis !== 'hc' && l.total_cost_complete !== false };
 }
-// Stated and effective surface; `used` is what the Surface criterion reads.
+// The surface the Surface criterion reads: the stated one (`used` is kept for the readers of the map and the comparison).
 export function surfaceOf(l) {
-  const stated = isNum(l.surface) ? l.surface : null, eff = isNum(l.surface_eff) ? l.surface_eff : null;
-  return { stated, eff, used: eff ?? stated, differs: eff != null && stated != null && Math.round(eff) !== Math.round(stated) };
+  const stated = isNum(l.surface) ? l.surface : null;
+  return { stated, used: stated };
 }
 // Outdoor space. The backend object when present, else the listing's own balcony / terrace fields.
 // known=false: nothing says whether there is one (no backend object, no listing field). The backend's object with
@@ -370,56 +362,20 @@ export function outdoorOf(l) {
   const o = l.outdoor;
   if (o && typeof o === 'object') {
     const kind = ['jardin', 'terrasse', 'balcon'].includes(o.kind) ? o.kind : o.kind == null && l.terrace === true ? 'terrasse' : o.kind == null && l.balcony === true ? 'balcon' : null;
-    return { known: true, kind, loggia: o.kind === 'loggia', m2: isNum(o.m2) ? o.m2 : null, ground: o.ground_floor === true,
-      private: o.private === true, enclosed: o.enclosed === true, catSafe: !!kind && o.cat_safe === true };
+    return { known: true, kind, loggia: o.kind === 'loggia', m2: isNum(o.m2) ? o.m2 : null, ground: o.ground_floor === true, private: o.private === true };
   }
-  const base = { loggia: false, m2: null, ground: false, private: false, enclosed: false, catSafe: false };
+  const base = { loggia: false, m2: null, ground: false, private: false };
   if (l.terrace === true) return { known: true, kind: 'terrasse', ...base };
   if (l.balcony === true) return { known: true, kind: 'balcon', ...base };
   if (l.terrace === false && l.balcony === false) return { known: true, kind: null, ...base };
   return { known: false, kind: null, ...base };
 }
-// Room layout as a checklist: state true (✓) / false (✗) / null (non précisé), the value counted and its share.
-export function layoutChecks(l, s) {
-  const y = (l.layout && typeof l.layout === 'object') ? l.layout : {}, p = s.layout;
-  const tri = v => (v === true ? true : v === false ? false : null);
-  const val = st => (st === true ? 1 : st === false ? 0 : p.unknown);
-  const m2 = v => (isNum(v) ? `${Math.round(v)} m²` : null);
-  const beds = isNum(y.bedroom_count) ? y.bedroom_count : isNum(l.bedrooms) ? l.bedrooms : null;
-  // the bedroom: satisfied unless its stated area is under the threshold (main_bedroom_ok from the AI is not read: noise)
-  const bm2 = isNum(y.main_bedroom_m2) ? y.main_bedroom_m2 : null, minB = isNum(p.bedroom_min) ? p.bedroom_min : DEFAULTS.layout.bedroom_min;
-  const small = bm2 != null && bm2 < minB, cupboard = tri(y.bedroom_cupboard);
-  // the living room: a note that rises with its area; unknown = neutral
-  const lm2 = isNum(y.living_m2) ? y.living_m2 : null, lz = isNum(p.living_zero) ? p.living_zero : DEFAULTS.layout.living_zero, lf = isNum(p.living_full) ? p.living_full : DEFAULTS.layout.living_full;
-  const unk = isNum(p.unknown) ? p.unknown : DEFAULTS.layout.unknown;
-  let office = tri(y.office_room), officeNote = null;
-  if (office === null && beds !== null) { office = beds >= 2; officeNote = `déduit du nombre de chambres (${beds})`; }
-  const wc = tri(y.wc_separate), lv = lm2 == null ? unk : rising(lm2, lz, lf);
-  const nb = v => String(v).replace('.', ',');
-  const noOffice = isOff(s, 'office');                 // criterion off: the point is left out, its share goes to the others
-  return [
-    // presumed: nothing known about the bedroom (counted as satisfied all the same)
-    { key: 'bedroom', short: 'chambre', label: 'Chambre principale', state: !small, presumed: bm2 == null && cupboard === null, share: p.bedroom,
-      value: small ? 0 : cupboard === true ? 1 : p.no_cupboard,
-      note: [small ? `${nb(Math.round(bm2 * 10) / 10)} m², moins de ${nb(minB)} m²` : bm2 != null ? m2(bm2) : 'surface non précisée, comptée comme suffisante',
-        cupboard === true ? 'avec placard' : cupboard === false ? 'sans placard' : null].filter(Boolean).join(', ') },
-    noOffice ? null : { key: 'office', short: 'bureau', label: 'Deuxième pièce pour un bureau', state: office, share: p.office, value: val(office), note: officeNote },
-    // state: true from living_full m², false up to living_zero, 'partial' in between (its note rises with the area)
-    { key: 'living', short: 'séjour', label: 'Grand séjour', state: lm2 == null ? null : lm2 >= lf ? true : lm2 <= lz ? false : 'partial', share: p.living, value: lv,
-      m2: lm2, note: lm2 != null ? `séjour de ${Math.round(lm2)} m²` : null },
-    { key: 'wc', short: 'WC séparés', label: 'WC séparés de la salle de bain', state: wc, share: p.wc, value: val(wc),
-      note: isNum(y.wc_count) && y.wc_count > 1 ? `${y.wc_count} WC` : null },
-  ].filter(Boolean);
-}
 
-// Esthétique without a note of interior photos (aesthetic.basis): what the estimate rests on, as shown beside the note
-export const AESTHETIC_BASIS = { partiel: "estimée d'après le texte (aucune photo de l'intérieur)", texte: "estimée d'après le texte", regle: "estimée d'après l'année, l'état et le DPE" };
 // Features a like or a dislike can bear on: true / false, null when the listing does not say.
-export const LIKES = [['ground_floor', 'rez-de-chaussée sans jardin'], ['top_floor', 'dernier étage'], ['high_floor', 'étage élevé (4e ou plus)'], ['cellar', 'cave'], ['tiles', 'carrelage dans les pièces de vie']];
+export const LIKES = [['ground_floor', 'rez-de-chaussée sans jardin'], ['top_floor', 'dernier étage'], ['high_floor', 'étage élevé (4e ou plus)'], ['cellar', 'cave']];
 export function featuresOf(l) {
-  const floor = isNum(l.floor) ? l.floor : null, od = outdoorOf(l), ae = l.aesthetic || {};
-  // tiles: the floor of the living areas (aesthetic.floor); a wood-look floor known without its kind is not tiles
-  return { tiles: ae.floor ? ae.floor === 'carrelage' : ae.parquet === 'yes' ? false : null, ground_floor: floor == null ? null : floor === 0 && od.kind !== 'jardin', top_floor: l.summer && typeof l.summer.top_floor === 'boolean' ? l.summer.top_floor : null,
+  const floor = isNum(l.floor) ? l.floor : null, od = outdoorOf(l);
+  return { ground_floor: floor == null ? null : floor === 0 && od.kind !== 'jardin', top_floor: l.summer && typeof l.summer.top_floor === 'boolean' ? l.summer.top_floor : null,
     high_floor: floor == null ? null : floor >= 4, cellar: typeof l.cellar === 'boolean' ? l.cellar : null };
 }
 
@@ -465,10 +421,6 @@ export function hardCuts(l, s) {
   // optional cuts (off by default), proposed by the Questions page; an unknown value never cuts
   if (c.parking && c.parking.on && l.parking === 'no') cuts.push('pas de parking');
   if (c.outdoor && c.outdoor.on) { const o = outdoorOf(l); if (o.known && !o.kind) cuts.push("pas d'extérieur mentionné"); }
-  const y = l.layout || {};
-  if (c.wc && c.wc.on && y.wc_separate === false) cuts.push('WC non séparés');
-  const officeCheck = c.office && c.office.on ? layoutChecks(l, s).find(k => k.key === 'office') : null;
-  if (officeCheck && officeCheck.state === false) cuts.push('pas de pièce pour un bureau');
   const sm = l.area && l.area.supermarket;
   if (c.supermarket && c.supermarket.on && sm && sm.kind !== 'superette' && isNum(sm.walk_min) && sm.walk_min > c.supermarket.max) cuts.push(`supermarché à ${Math.round(sm.walk_min)} min > ${c.supermarket.max} min`);
   const ft = featuresOf(l);
@@ -597,40 +549,21 @@ export function subScores(l, s) {
       : `${e(co.total)} ${rentCCOf(l).estimated ? 'avec des charges estimées, énergie inconnue' : co.basis === 'hc' ? 'hors charges, charges et énergie inconnues' : 'charges comprises, énergie inconnue'}`;
     r.cost = { sub: curveAt(s.cost.curve, co.total) ?? falling(co.total, s.cost.full, s.cost.zero), raw, incomplete: !co.complete };
   }
-  // Surface utile
+  // Surface: the stated one
   const sf0 = surfaceOf(l);
   r.surface = sf0.used != null
-    ? { sub: curveAt(s.surface.curve, sf0.used) ?? rising(sf0.used, s.surface.zero, s.surface.full), raw: sf0.differs ? `${Math.round(sf0.eff)} m² utiles sur ${Math.round(sf0.stated)} m²` : sf0.eff != null ? `${Math.round(sf0.eff)} m² utiles` : `${sf0.stated} m² annoncés` }
+    ? { sub: curveAt(s.surface.curve, sf0.used) ?? rising(sf0.used, s.surface.zero, s.surface.full), raw: `${sf0.stated} m² annoncés` }
     : { sub: 0, raw: 'inconnue', unknown: true };
-  // Agencement: weighted checklist, unknown points neutral; nothing known at all (the bedroom only presumed) = neutral note
-  const checks = layoutChecks(l, s), share = c => (isNum(c.share) ? Math.max(0, c.share) : 0), shares = checks.reduce((a, c) => a + share(c), 0);
-  const allUnknown = checks.every(c => c.state === null || c.presumed), lu = isNum(s.layout.unknown) ? s.layout.unknown : DEFAULTS.layout.unknown;
-  const mark = c => (c.state === true ? '✓' : c.state === false ? '✗' : c.state === 'partial' ? '≈' : '?');
-  r.layout = { sub: allUnknown ? lu : shares > 0 ? checks.reduce((a, c) => a + share(c) * c.value, 0) / shares : 0,
-    raw: allUnknown ? 'non précisé' : checks.map(c => `${mark(c)} ${c.key === 'living' && c.m2 != null ? `séjour ${Math.round(c.m2)} m²` : c.short}`).join(', '), unknown: allUnknown, checks };
   // Parking
   const pk = { yes: [1, 'oui'], no: [0, 'non'], optional: [s.parking.optional, 'en option / supplément'], nearby: [s.parking.nearby, 'dans la rue seulement'] }[l.parking];
   r.parking = pk ? { sub: pk[0], raw: pk[1] } : { sub: s.parking.unknown, raw: 'inconnu', unknown: true };
-  // Confort d'été
-  const su = l.summer || {}, sp = s.summer;
-  if (su.ac === true) r.summer = { sub: 1, raw: su.ac_kind === 'pac_reversible' ? 'PAC réversible' : 'climatisation' };
-  else {
-    const letter = l.dpe && sp.dpe[l.dpe] != null ? l.dpe : null;
-    let v = letter ? sp.dpe[letter] : sp.dpe.unknown;
-    const parts = [letter ? `DPE ${letter}` : 'DPE inconnu'];
-    if (su.top_floor === true) { v += sp.top_floor; parts.push('dernier étage'); }
-    if (su.through === true) { v += sp.through; parts.push('traversant'); }
-    if (su.shutters === true) { v += sp.shutters; parts.push('volets'); }
-    r.summer = { sub: clamp(v, 0, sp.max), raw: parts.join(', '), unknown: !letter };
-  }
   // Extérieur
   const od = outdoorOf(l), op = s.outdoor;
   if (!od.known) r.outdoor = { sub: op.unknown, raw: 'non précisé', unknown: true };
   else if (!od.kind) r.outdoor = { sub: 0, raw: od.loggia ? 'loggia seule, comptée dans la surface' : 'aucun mentionné' };
   else {
     const size = od.m2 != null ? ` de ${Math.round(od.m2)} m²` : '';
-    r.outdoor = od.catSafe && !isOff(s, 'pets') ? { sub: op.cat_safe, raw: `${od.kind}${size}${od.ground ? ' en rez-de-chaussée' : ''}, clos et sûr pour un animal`, catSafe: true }
-      : { sub: { jardin: op.garden, terrasse: op.terrace, balcon: op.balcony }[od.kind], raw: `${od.kind}${size}` };
+    r.outdoor = { sub: { jardin: op.garden, terrasse: op.terrace, balcon: op.balcony }[od.kind], raw: `${od.kind}${size}` };
   }
   // Loyer plafonné (never for a sale: the line is dropped)
   const kind = l.capped ? l.capped.kind : null;
@@ -639,25 +572,6 @@ export function subScores(l, s) {
   else if (kind === 'intermediate' || kind === 'mention') r.capped = { sub: 1, raw: kind === 'intermediate' ? 'logement intermédiaire' : 'mention dans le texte' };
   else if (hint) r.capped = { sub: s.capped.hint, raw: 'loyer sous le plafond (indice)' };
   else r.capped = { sub: 0, raw: l.cap ? 'non' : 'non (zone ou surface inconnue)' };
-  // Esthétique: the note of the interior photos, or (aesthetic.basis) an estimate made without them: by the AI from
-  // the text / the exterior pictures, or by the backend rule (year, state, DPE) for a listing the AI has not read
-  const a = l.aesthetic || {}, ap = s.aesthetic, yr = l.year_built;
-  // basis 'programme': the note of the residence, shared by the lots of one new-build programme (aesthetic.lots of them)
-  if (isNum(a.score) && a.basis === 'programme') { const how = `d'après la résidence (${isNum(a.lots) ? a.lots : 2} lots)`; r.aesthetic = { sub: clamp(a.score), raw: `${how}, ${Math.round(a.score * 100)} %`, how, programme: true }; }
-  else if (isNum(a.score)) r.aesthetic = AESTHETIC_BASIS[a.basis] ? { sub: clamp(a.score), raw: `${AESTHETIC_BASIS[a.basis]}, ${Math.round(a.score * 100)} %`, estimated: a.basis, how: AESTHETIC_BASIS[a.basis] }
-    : { sub: clamp(a.score), raw: `note photos ${Math.round(a.score * 100)} %` };
-  else {
-    const reno = a.renovated_or_recent === 'yes';
-    const known = a.parquet != null || a.renovated_or_recent != null || isNum(yr);
-    let v = ap.base; const parts = [];
-    if (a.parquet === 'yes') { v += ap.parquet; parts.push('parquet ou stratifié'); }
-    if ((isNum(yr) && yr >= ap.recent_year) || reno) { v += ap.recent; parts.push(reno ? 'rénové ou récent' : `construit en ${yr}`); }
-    else if (isNum(yr) && yr < ap.old_year) { v += ap.old; parts.push(`construit en ${yr}`); }
-    else if (isNum(yr)) parts.push(`construit en ${yr}`);
-    if (a.parquet === 'no') parts.push('ni parquet ni stratifié');
-    r.aesthetic = known ? { sub: clamp(v), raw: parts.join(', ') || 'rien de notable' }
-      : { sub: ap.base, raw: 'non évalué', unknown: true };
-  }
   // Quartier: sécurité, supermarché, pharmacie ("non évalué" = neutral note while the data is missing)
   const ar = l.area || {}, sf = ar.safety || {}, ss = s.safety;
   const ratioSub = c => (c && isNum(c.ratio) ? falling(c.ratio, ss.good, ss.bad) : null);

@@ -55,7 +55,8 @@ test('sections: a table another lot extends', () => {
   assert.equal(SECTIONS.at(-1).title, 'Essai 2');
   SECTIONS.pop();
   assert.throws(() => registerSection({ id: 'x' }));
-  for (const id of ['parking', 'office', 'pets', 'energy_cost', 'rent_cap', 'employer_reserved']) assert.ok(CRITERION_TEXT[id]);
+  for (const id of ['parking', 'energy_cost', 'rent_cap', 'employer_reserved']) assert.ok(CRITERION_TEXT[id]);
+  for (const id of ['office', 'pets']) assert.equal(CRITERION_TEXT[id], undefined, id);      // tastes of the first household, removed (lot K)
   assert.match(AUTOPILOT_TEXT, /^Je déclare disposer de l'autorisation de ce site/);
 });
 
