@@ -1,0 +1,18 @@
+# Text and photos answers are given by each case. When the text is known, the photos question is not asked:
+# the case says it is unknown.
+[[case]]
+name = "le texte dit vue dégagée"
+answers = { texte = { known = true, value = true, evidence = "« vue dégagée, sans vis-à-vis »" }, vue = { known = false, reason = "unknown" } }
+expect = "yes"
+
+[[case]]
+name = "texte muet, photos avec vis-à-vis"
+listing = { photos = ["photo", "photo"] }
+answers = { texte = { known = false, reason = "unknown" }, vue = { known = true, value = false, evidence = "photo 2 : immeuble à quelques mètres" } }
+expect = "no"
+
+[[case]]
+name = "ni texte ni vue"
+listing = { photos = ["photo"] }
+answers = { texte = { known = false, reason = "unknown" }, vue = { known = false, reason = "unknown" } }
+expect = "unknown"

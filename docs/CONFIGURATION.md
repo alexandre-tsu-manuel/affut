@@ -109,8 +109,10 @@ The table below is generated from the schema and the defaults of the code
 | `sources.mail.env_file` | path | — |  | Deprecated `KEY=value` file of the credentials (accepted, with a warning; the variables take precedence). |
 | **`[enrich]`** | table |  |  | Completion of the listing sheets by an AI model (optional: Affût works fully without one). |
 | `enrich.enabled` | boolean | `false` |  | False: no command calls a model. |
-| `enrich.backend` | text | `"cli"` | `"cli"` \| `"api"` | `cli`: the `claude` binary without interface. `api`: the Anthropic API with `ANTHROPIC_API_KEY`. `openai`: any OpenAI-compatible chat-completions endpoint (`base_url`, key in the variable named by `api_key_env`). |
-| `enrich.model` | text | `"sonnet"` with `cli` |  | Model. Required with `api` (full id). |
+| `enrich.backend` | text | `"cli"` | `"cli"` \| `"api"` \| `"openai"` \| `"openai_compatible"` | `cli`: the `claude` binary without interface. `api`: the Anthropic API with `ANTHROPIC_API_KEY`. `openai`: any OpenAI-compatible chat-completions endpoint (`base_url`, key in the variable named by `api_key_env`), a local Ollama, vLLM or LM Studio server included; `openai_compatible` is the same. |
+| `enrich.model` | text | `"sonnet"` with `cli` |  | Model. Required with `api` and `openai` (full id). |
+| `enrich.base_url` | text | `"https://api.openai.com/v1"` |  | Server of the `openai` backend; requests go to `<base_url>/chat/completions`. |
+| `enrich.api_key_env` | text | `"OPENAI_API_KEY"` | `^[A-Z_][A-Z0-9_]*$` | Name of the environment variable holding the key of the `openai` backend. Without a key, no `Authorization` header (local server); required with the default address. |
 | `enrich.claude_bin` | text | `"claude"` |  | Binary of the `cli` backend, looked up in the `PATH`. |
 | `enrich.per_run_cap` | integer | `20` | ≥ 0 | Listings per run. |
 | `enrich.timeout_seconds` | integer | `300` | ≥ 1 | Delay of one call. |

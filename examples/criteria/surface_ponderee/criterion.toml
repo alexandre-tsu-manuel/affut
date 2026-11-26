@@ -1,0 +1,36 @@
+# A number computed by a module from two fields: the surface, plus the private outdoor space counted at a
+# reduced rate. The coefficients are in [params]: neutral placeholders, set your own.
+schema = 1
+label = "Surface pondérée"
+description = "La surface habitable plus une part de l'extérieur privatif."
+group = "Logement"
+answer = "number"
+unit = "m²"
+polarity = "good"
+mode = "weight"
+weight = 4
+state = "off"
+
+[curve]
+zero = 30
+full = 80
+unknown = 0.5
+
+[params]                # set your own
+coef_surface = 1.0      # each m² of living space counts this much
+coef_exterieur = 0.5    # each m² of balcony, terrace or garden counts this much
+
+[[ask]]
+id = "surface"
+analyzer = "field"
+path = "surface"        # a column of the listing
+answer = "number"
+
+[[ask]]
+id = "exterieur"
+analyzer = "field"
+path = "home.outdoor.m2"
+answer = "number"
+
+[value]
+module = "evaluate.py"

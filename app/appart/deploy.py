@@ -56,7 +56,7 @@ PATH_ENV = {"db": ("AFFUT_DB", "APPART_DB"), "data_dir": ("AFFUT_DATA_DIR", "APP
             "capture_config": ("AFFUT_CAPTURE_CONFIG", "APPART_CAPTURE_CONFIG"),
             "criteria_dir": ("AFFUT_CRITERIA_DIR",)}
 SECRET_VARS = ("AFFUT_SECRET_KEY", "AFFUT_SERVICE_TOKEN", "AFFUT_LEGACY_PROXY_SECRET", "AFFUT_JINKA_TOKEN",
-               "AFFUT_IMAP_USER", "AFFUT_IMAP_PASSWORD", "ANTHROPIC_API_KEY")
+               "AFFUT_IMAP_USER", "AFFUT_IMAP_PASSWORD", "ANTHROPIC_API_KEY", "OPENAI_API_KEY")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 SOURCES = ("bienici", "inli", "cdchabitat", "jinka", "mail", "captures")
 SERVICES = ("enrich", "routing", "journeys", "context")
@@ -354,8 +354,9 @@ def _semantic_errors(doc: Mapping, use_jsonschema: bool | None = None) -> list[d
         if "tenant" in p and p.get("preset") != "microsoft":
             errs.append(_err(base + ["tenant"], "réservé au préréglage microsoft"))
     enr = doc.get("enrich", {})
-    if enr.get("backend") == "api" and not enr.get("model"):
-        errs.append(_err(["enrich", "model"], "obligatoire avec backend = \"api\" (identifiant complet du modèle)"))
+    if enr.get("backend") in ("api", "openai", "openai_compatible") and not enr.get("model"):
+        errs.append(_err(["enrich", "model"],
+                         f"obligatoire avec backend = \"{enr['backend']}\" (identifiant complet du modèle)"))
     reg = doc.get("region", {})
     preset = reg.get("preset", DEFAULTS["region"]["preset"])
     if preset == "custom":
@@ -624,7 +625,7 @@ def _fingerprint(env: Mapping[str, str]) -> tuple:
     except OSError:
         stamp = None
     keys = tuple(sorted((k, v) for k, v in env.items()
-                        if k.startswith(("AFFUT_", "APPART_")) or k == "ANTHROPIC_API_KEY"))
+                        if k.startswith(("AFFUT_", "APPART_")) or k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY")))
     return (str(p) if p else None, str(p.resolve()) if p else None, stamp, keys)
 
 
@@ -661,6 +662,9 @@ def show(d: Deploy) -> dict:
                             "note": "graine copiée en base au premier démarrage, ignorée ensuite"}
     names = list(SECRET_VARS) + [f"AFFUT_AUTH_{k.upper()}_{s}" for k in providers
                                  for s in ("CLIENT_SECRET", "PRIVATE_KEY")]
+    key_env = (d.raw.get("enrich") or {}).get("api_key_env")         # [enrich] backend openai: the key's variable
+    if key_env and key_env not in names:
+        names.append(key_env)
     return {"file": str(d.config_path) if d.config_path else None, "legacy": d.legacy,
             "public_url": d.public_url, "prefix": d.prefix, "origin": d.origin, "internal_url": d.internal_url,
             "config": raw, "secrets": {n: "défini" if d.secret(n) else "absent" for n in names}}

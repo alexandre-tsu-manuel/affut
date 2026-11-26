@@ -1,0 +1,19 @@
+# Cases replay `evaluate` only (consolidate needs the whole stock). With answer = "scale", expect is the score,
+# or "yes" / "no" for a score at least / under 0.5.
+[[case]]
+name = "intérieur refait"
+listing = { photos = ["photo", "photo", "photo"] }
+answers = { soin = { known = true, value = 0.9, evidence = "photo 2 : peintures et sols neufs" } }
+expect = 0.9
+
+[[case]]
+name = "travaux à prévoir"
+listing = { photos = ["photo"] }
+answers = { soin = { known = true, value = 0.2, evidence = "photo 1 : papier peint décollé" } }
+expect = "no"
+
+[[case]]
+name = "aucune photo d'intérieur"
+listing = { photos = ["situation"] }
+answers = { soin = { known = false, reason = "no_photo" } }
+expect = "unknown"

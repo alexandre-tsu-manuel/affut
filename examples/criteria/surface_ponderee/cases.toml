@@ -1,0 +1,21 @@
+# Field questions are computed from the case's listing: columns in `listing.fields`, home fields in `listing.home`.
+# Expected values use the default coefficients of criterion.toml (1.0 and 0.5).
+[[case]]
+name = "50 m² et 10 m² de terrasse"
+listing = { fields = { surface = 50 }, home = { outdoor = { kind = "terrasse", m2 = 10 } } }
+expect = 55
+
+[[case]]
+name = "50 m² sans extérieur connu"
+listing = { fields = { surface = 50 } }
+expect = 50
+
+[[case]]
+name = "surface lue sur le plan"
+listing = { plan = { surface = 42 } }
+expect = 42
+
+[[case]]
+name = "surface inconnue"
+listing = { home = { outdoor = { kind = "balcon", m2 = 4 } } }
+expect = "unknown"

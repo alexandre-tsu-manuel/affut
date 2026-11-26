@@ -1,0 +1,16 @@
+# Every question is computed from the case's listing (keyword: title and description; field: listing.fields).
+# Expected scores use the default points of criterion.toml.
+[[case]]
+name = "traversant et climatisé"
+listing = { title = "Trois pièces", description = "Appartement traversant, climatisé, au 2e étage.", fields = { floor = 2, floors_in_building = 5 } }
+expect = 1.0
+
+[[case]]
+name = "sous les toits, rien d'autre"
+listing = { description = "Studio lumineux.", fields = { floor = 5, floors_in_building = 5 } }
+expect = 0.25
+
+[[case]]
+name = "aucun indice"
+listing = { description = "Deux pièces proche des commerces." }
+expect = "unknown"

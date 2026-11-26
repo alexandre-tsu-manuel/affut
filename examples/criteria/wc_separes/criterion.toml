@@ -1,0 +1,17 @@
+# A yes/no read from a field of the enrichment sheet, no model call. No module: the single [[ask]] gives the value.
+schema = 1
+label = "WC séparés"
+description = "Au moins un WC dans une pièce à part, hors de la salle de bains."
+group = "Logement"
+answer = "tri"
+polarity = "good"
+mode = "weight"
+weight = 2
+state = "off"
+
+[[ask]]
+id = "wc"
+analyzer = "field"
+path = "home.wc_separate"     # one of customcrit.FIELD_PATHS
+op = "=="
+value = true

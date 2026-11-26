@@ -1,0 +1,15 @@
+# A number read from a field. Without [curve], the page shows the value and lets members filter on it.
+schema = 1
+label = "Chambre principale"
+description = "La surface de la plus grande chambre."
+group = "Logement"
+answer = "number"
+unit = "m²"
+polarity = "good"
+mode = "info"           # shown and filterable, outside the score
+state = "off"
+
+[[ask]]
+id = "chambre"
+analyzer = "field"
+path = "home.main_bedroom_m2"

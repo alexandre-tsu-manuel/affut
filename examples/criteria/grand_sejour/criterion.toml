@@ -1,0 +1,21 @@
+# A number read from a field, turned into a note by a curve. No module: the single [[ask]] gives the value.
+schema = 1
+label = "Grand séjour"
+description = "La surface du séjour, cuisine comprise quand elle est ouverte."
+group = "Logement"
+answer = "number"
+unit = "m²"
+polarity = "good"
+mode = "weight"
+weight = 4
+state = "off"
+
+[curve]                 # note 0 at `zero`, 1 at `full`, a straight line between; each member can set their own
+zero = 18
+full = 30
+unknown = 0.5           # note of a listing whose value is unknown
+
+[[ask]]
+id = "sejour"
+analyzer = "field"
+path = "home.living_m2"

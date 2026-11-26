@@ -1,0 +1,15 @@
+# `criteria check` has no place grid: a poi answer is given by each case.
+[[case]]
+name = "boulangerie à 6 min"
+answers = { boulangerie = { known = true, value = true, evidence = "boulangerie à environ 6 min à pied (estimation)" } }
+expect = "yes"
+
+[[case]]
+name = "boulangerie à 18 min"
+answers = { boulangerie = { known = true, value = false, evidence = "boulangerie à environ 18 min à pied (estimation)" } }
+expect = "no"
+
+[[case]]
+name = "position trop imprécise"
+answers = { boulangerie = { known = false, reason = "unknown" } }
+expect = "unknown"

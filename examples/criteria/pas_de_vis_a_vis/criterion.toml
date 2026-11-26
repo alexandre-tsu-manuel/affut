@@ -1,0 +1,30 @@
+# The text first, the photos only when the text did not answer (`unless_known`): a photo call costs as much as an
+# enrichment, a text question is shared by five listings.
+schema = 1
+label = "Pas de vis-à-vis"
+description = "Une vue dégagée, sans immeuble proche en face des fenêtres principales."
+group = "Logement"
+answer = "tri"
+polarity = "good"
+mode = "weight"
+weight = 3
+state = "off"
+
+[[ask]]
+id = "texte"
+analyzer = "text"
+question = "L'annonce dit que le logement est sans vis-à-vis ou a une vue dégagée, ou au contraire qu'il a un vis-à-vis proche."
+answer = "tri"
+
+[[ask]]
+id = "vue"
+analyzer = "photos"
+question = "La vue depuis les fenêtres visibles sur les photos est dégagée, sans immeuble proche en face."
+guidance = "Ne juger que les photos prises vers l'extérieur. Aucune vue visible : inconnu."
+answer = "tri"
+select = "photos"
+max_photos = 4
+unless_known = ["texte"]    # not asked when the text question has a known answer
+
+[value]
+module = "evaluate.py"

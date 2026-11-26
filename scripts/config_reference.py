@@ -96,8 +96,12 @@ ROLES = {
     "enrich.enabled": "False: no command calls a model.",
     "enrich.backend": "`cli`: the `claude` binary without interface. `api`: the Anthropic API with "
                       "`ANTHROPIC_API_KEY`. `openai`: any OpenAI-compatible chat-completions endpoint "
-                      "(`base_url`, key in the variable named by `api_key_env`).",
-    "enrich.model": "Model. Required with `api` (full id).",
+                      "(`base_url`, key in the variable named by `api_key_env`), a local Ollama, vLLM or LM "
+                      "Studio server included; `openai_compatible` is the same.",
+    "enrich.model": "Model. Required with `api` and `openai` (full id).",
+    "enrich.base_url": "Server of the `openai` backend; requests go to `<base_url>/chat/completions`.",
+    "enrich.api_key_env": "Name of the environment variable holding the key of the `openai` backend. Without a "
+                          "key, no `Authorization` header (local server); required with the default address.",
     "enrich.claude_bin": "Binary of the `cli` backend, looked up in the `PATH`.",
     "enrich.per_run_cap": "Listings per run.",
     "enrich.timeout_seconds": "Delay of one call.",
@@ -141,6 +145,8 @@ DERIVED = {
     "region.timezone": "that of the preset",
     "enrich.model": "`\"sonnet\"` with `cli`",
     "sources.jinka.api": "`\"https://api.jinka.fr/apiv2\"`",
+    "enrich.base_url": "`\"https://api.openai.com/v1\"`",
+    "enrich.api_key_env": "`\"OPENAI_API_KEY\"`",
     "paths.criteria_dir": "`criteria/` next to `affut.toml`",
 }
 for _k, _v in deploy.read_toml(deploy.DEFAULTS_FILE)["criteria"].items():           # layer 1, overridable here
