@@ -17,7 +17,7 @@ region, a fix, a test) are the easiest to take in. For a larger change, please o
 
 ## Running the tests
 
-Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 20+.
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 22+.
 
 ```sh
 cd app && uv run pytest
@@ -30,7 +30,7 @@ Their configuration and geography are a fictional demo installation built by `sc
 `scripts/demo/legacy_config.toml` (a former single-file config.toml) and `scripts/demo/reference.json`; neither is a
 configuration to copy.
 Continuous integration (`.github/workflows/tests.yml`) runs these four suites, the Python ones on 3.12, 3.14 and 3.15
-and the JavaScript ones on Node.js 20 and 24, and starts the demo (`scripts/run_demo.sh`) to check `GET /healthz`. The
+and the JavaScript ones on Node.js 22 and 24, and starts the demo (`scripts/run_demo.sh`) to check `GET /healthz`. The
 `web/` tests build the demo data in the environment of `app/`, offline: run `uv sync` in `app/` first.
 
 Demo data set (fictional listings, no real data) to see the page without installing anything else: see the
