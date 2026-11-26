@@ -41,6 +41,8 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 from bs4 import BeautifulSoup
 
+from . import deal as deal_mod
+from . import sale_rules
 from .communes import canonicalize
 from .config import Config
 from .db import utcnow
@@ -383,14 +385,18 @@ def _valid_cp(cp: str) -> bool:
     return 1 <= int(cp[:2]) <= 95 or cp[:2] in ("97", "98")
 
 
-def extract_fields(lines: list[str]) -> dict:
-    """Price, surface, rooms, bedrooms, city, postal code, property type found in the text lines of one ad."""
+def extract_fields(lines: list[str], sale: bool = False) -> dict:
+    """Price, surface, rooms, bedrooms, city, postal code, property type found in the text lines of one ad.
+    `sale`: the ad is a sale (sale_rules.mail_deal): its price is looked for within the sale bounds."""
     out: dict = {}
     text = " \n ".join(lines)
+    lo, hi = (sale_rules.SALE_MIN, sale_rules.SALE_MAX) if sale else (100, 30000)
     for m in PRICE_RE.finditer(text):
         value = float(re.sub(r"[ .]", "", m.group(1)) + ("." + m.group(2) if m.group(2) else ""))
-        if 100 <= value <= 30000:
+        if lo <= value <= hi:
             out["price"] = value
+            if sale:
+                break
             after = text[m.end():m.end() + 30]
             out["price_basis"] = ("hc" if re.match(r"\s*(?:/\s*mois\s*)?\(?\s*(?:HC\b|H\.C|hors charges)", after, re.I) else
                                   "cc" if re.match(r"\s*(?:/\s*mois\s*)?\(?\s*(?:CC\b|C\.C|charges comprises)", after, re.I)
@@ -453,9 +459,20 @@ class ListingDraft:
     snippet: str | None = None
     district: str | None = None         # neighbourhood named by the e-mail (-> `address`)
     agency: str | None = None           # advertiser, when the e-mail names it (-> `agency_name`)
+    deal: str | None = None             # "buy": a sale (sale_rules.mail_deal); None: a rental, as before
 
     def record(self) -> dict:
-        """Normalized listing fields (only what is known)."""
+        """Normalized listing fields (only what is known). A sale: `deal`, `price` (bounded) and the sale fields
+        its lines state; never a rent column."""
+        if self.deal == "buy":
+            rec = {"url": self.url, "title": self.title, "surface": self.surface, "rooms": self.rooms,
+                   "bedrooms": self.bedrooms, "city": self.city, "postal_code": self.postal_code,
+                   "property_type": self.property_type, "thumbnail_url": self.thumbnail, "description": self.snippet,
+                   "address": self.district, "agency_name": self.agency, "deal": "buy", "price_kind": "sale",
+                   "price": sale_rules.bounded("price", self.price)}
+            for k, v in sale_rules.text_fields(self.site, " \n ".join(x for x in (self.title, self.snippet) if x)).items():
+                rec.setdefault(k, v)
+            return {k: v for k, v in rec.items() if v is not None}
         rec = {"url": self.url, "title": self.title, "surface": self.surface, "rooms": self.rooms,
                "bedrooms": self.bedrooms, "city": self.city, "postal_code": self.postal_code,
                "property_type": self.property_type, "thumbnail_url": self.thumbnail, "description": self.snippet,
@@ -494,8 +511,10 @@ def _thumbnail(block: Block) -> str | None:
 
 
 def draft_from_block(block: Block) -> ListingDraft:
-    f = extract_fields(block.lines)
-    d = ListingDraft(block.ref.site, block.ref.id, block.ref.url, title=_title(block), price=f.get("price"),
+    kind = sale_rules.mail_deal(block.ref.site, block.ref.url, " \n ".join(block.lines))
+    f = extract_fields(block.lines, sale=kind == "buy")
+    d = ListingDraft(block.ref.site, block.ref.id, block.ref.url, deal="buy" if kind == "buy" else None,
+                     title=_title(block), price=f.get("price"),
                      price_basis=f.get("price_basis"), surface=f.get("surface"), rooms=f.get("rooms"),
                      bedrooms=f.get("bedrooms"), city=f.get("city"), postal_code=f.get("postal_code"),
                      property_type=f.get("property_type"), thumbnail=_thumbnail(block),
@@ -520,8 +539,8 @@ def parse_generic(site: Site, msg) -> ParseResult:
     drafts = [draft_from_block(b) for b in blocks]
     if len(drafts) == 1:
         # an alert about a single ad often says the essentials in its subject
-        f = extract_fields(_lines([_hdr(msg, "Subject")]))
         d = drafts[0]
+        f = extract_fields(_lines([_hdr(msg, "Subject")]), sale=d.deal == "buy")
         for k in ("price", "surface", "rooms", "bedrooms", "city", "postal_code", "property_type"):
             if getattr(d, k) is None and f.get(k) is not None:
                 setattr(d, k, f[k])
@@ -599,9 +618,15 @@ def parse_seloger(msg) -> ParseResult:
             continue
         d = ListingDraft("seloger", ext_id, url, thumbnail=thumb, agency=agency.group(1).strip() if agency else None)
         price_text = parts.get("price") or ""
+        kind = sale_rules.mail_deal("seloger", ref.url if ref is not None else None,
+                                    " \n ".join(str(parts.get(k) or "") for k in ("type", "price", "criteria")))
+        if kind == "buy":
+            d.deal = "buy"
         m = re.search(r"(\d[\d \u00a0\u202f.]*)(?:,(\d{1,2}))?\s*€", price_text)
         if m:
             d.price = float(re.sub(r"[ .\u00a0\u202f]", "", m.group(1)) + ("." + m.group(2) if m.group(2) else ""))
+            if d.deal == "buy":
+                d.price = sale_rules.bounded("price", d.price)
             low = price_text.lower()
             d.price_basis = "cc" if "charges comprises" in low or re.search(r"\bcc\b", low) else (
                 "hc" if re.search(r"hors charges|plus charges|\bhc\b|\+ ?ch", low) else None)
@@ -654,6 +679,8 @@ def resolve_placeholder(conn, site: str, external_id: str) -> str:
 # never read. Text part: the same four lines and the link.
 PAP_PHOTO_RE = re.compile(r"^https://(?:cdn|static)\.pap\.fr/photos/[^\s?#]+\.(?:jpe?g|png|webp)$", re.I)
 PAP_KIND_RE = re.compile(r"\bLocation\s+(appartement|maison|studio|duplex|loft)\b", re.I)
+# a sale alert (HYPOTHESIS, sale_rules.PAP "mail"): "Vente appartement · Poissy (78300)", "250.000 €"
+PAP_SALE_KIND_RE = re.compile(r"\bVente\s+(appartement|maison|studio|duplex|loft)\b", re.I)
 
 
 PAP_PER_MONTH_RE = re.compile(r"(€|euros?|EUR)\s*/\s*mois\b", re.I)
@@ -661,17 +688,19 @@ PAP_PER_MONTH_RE = re.compile(r"(€|euros?|EUR)\s*/\s*mois\b", re.I)
 
 def _pap_draft(ref: AdRef, lines: list[str], thumbnail: str | None) -> ListingDraft | None:
     # "1.850 € / mois": PRICE_RE refuses an amount followed by "/ m…" (a price per m²); a rent per month is the price
-    f = extract_fields([PAP_PER_MONTH_RE.sub(r"\1", l) for l in lines])
+    sale = sale_rules.mail_deal("pap", ref.url, " \n ".join(lines)) == "buy"
+    f = extract_fields([PAP_PER_MONTH_RE.sub(r"\1", l) for l in lines], sale=sale)
     if f.get("price") is None and f.get("surface") is None and f.get("city") is None:
         return None
-    m = PAP_KIND_RE.search(" \n ".join(lines))
+    m = (PAP_SALE_KIND_RE if sale else PAP_KIND_RE).search(" \n ".join(lines))
     kind = m.group(1).capitalize() if m else None
     if kind:
         f["property_type"] = "house" if kind == "Maison" else "flat"
     title = None
     if kind and f.get("rooms") and f.get("surface"):
         title = f"{kind} {f['rooms']} pièces {f['surface']:g} m²"      # same wording as a result card (capture_parsers)
-    return ListingDraft(ref.site, ref.id, ref.url, title=title, price=f.get("price"), price_basis=f.get("price_basis"),
+    return ListingDraft(ref.site, ref.id, ref.url, deal="buy" if sale else None, title=title, price=f.get("price"),
+                        price_basis=None if sale else f.get("price_basis"),
                         surface=f.get("surface"), rooms=f.get("rooms"), bedrooms=f.get("bedrooms"), city=f.get("city"),
                         postal_code=f.get("postal_code"), property_type=f.get("property_type"), thumbnail=thumbnail)
 
@@ -713,7 +742,8 @@ def parse_pap(msg) -> ParseResult:
                     continue
                 # the ad's own block starts with a line that is nothing but "Location <kind>" (the sentence above
                 # it quotes the criteria of the SEARCH, prices and surfaces included)
-                prev = next((x for x in reversed(blocks[:i]) if PAP_KIND_RE.fullmatch(x.strip().split("\n")[0].strip())), "")
+                prev = next((x for x in reversed(blocks[:i]) if PAP_KIND_RE.fullmatch(x.strip().split("\n")[0].strip())
+                             or PAP_SALE_KIND_RE.fullmatch(x.strip().split("\n")[0].strip())), "")
                 if PAP_PER_MONTH_RE.search(prev) or PRICE_RE.search(prev):
                     d = _pap_draft(ref, _lines(prev.split("\n")), None)
                     if d is not None:
@@ -1031,18 +1061,27 @@ def _process(conn, cfg: Config, rows, run_ids: dict, reparse: bool, now_fn) -> d
                 rec.pop("thumbnail_url", None)
             sig = signature(rec)
             row = get_listing(conn, site, sid)
+            if row is not None and deal_mod.of(row) != deal_mod.of(rec):
+                # the same ad id, named as the other kind (rent / sale): the stored row is left as it is
+                conn.execute("INSERT OR REPLACE INTO scope_skips(source, source_id, search_sig, reason, decided_at) "
+                             "VALUES (?,?,?,?,?)", (site, sid, sig, f"deal:{deal_mod.of(rec)}", now))
+                c["n_out_of_scope"] += 1
+                conn.commit()
+                continue
             if row is not None and "capture" in (row["raw_json"] or ""):
                 # the listing is also known from a browser capture, which says more than an e-mail: the e-mail
-                # only brings what changes (the rent) and never replaces a full text by its own line
-                rec = {k: v for k, v in rec.items() if k in ("rent_cc", "rent_hc")}
+                # only brings what changes (the rent, or the price of a sale) and never replaces a full text by its own line
+                rec = {k: v for k, v in rec.items() if k in (("price",) if rec.get("deal") == "buy" else ("rent_cc", "rent_hc"))}
                 if row["rent_hc"] is None and row["rent_cc"] is not None:
                     # the capture gave one rent, as "with charges" (often its assumption): an e-mail rent labelled
                     # "plus charges" is not written next to it (the pair would read as charges = 0)
                     rec.pop("rent_hc", None)
             if row is None:
-                skip = conn.execute("SELECT search_sig FROM scope_skips WHERE source=? AND source_id=?",
+                skip = conn.execute("SELECT search_sig, reason FROM scope_skips WHERE source=? AND source_id=?",
                                     (site, sid)).fetchone()
-                scope, reason = (False, None) if skip and skip[0] == sig else scope_check(cfg, rec)
+                # a `deal:` verdict depends on the kind searched, not on the ad: decided again
+                same = skip and skip[0] == sig and not str(skip[1] or "").startswith("deal:")
+                scope, reason = (False, None) if same else scope_check(cfg, rec)
                 if scope is False:                       # unknown commune / rooms / surface (None) is stored
                     if reason:
                         conn.execute("INSERT OR REPLACE INTO scope_skips(source, source_id, search_sig, reason, "
@@ -1060,7 +1099,8 @@ def _process(conn, cfg: Config, rows, run_ids: dict, reparse: bool, now_fn) -> d
             # first sight during a reparse: the listing was detected when its e-mail was fetched
             when = m["first_fetched"] if (reparse and row is None) else now
             lid, state = upsert_listing(conn, run_ids[site], when, site, sid, canonicalize(cfg.commune_index, rec),
-                                        {"mail": {"mail_ids": mails, "draft": asdict(m["draft"])}}, sig,
+                                        {"mail": {"mail_ids": mails, "draft": {k: v for k, v in asdict(m["draft"]).items()
+                                                                                   if k != "deal" or v is not None}}}, sig,
                                         seen=not reparse)
             conn.commit()
             stored.add(key)

@@ -39,6 +39,8 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 from . import capture_parsers as cp
+from . import deal as deal_mod
+from . import sale_rules
 from .communes import canonicalize
 from .config import Config
 from .db import utcnow
@@ -108,8 +110,21 @@ def pending(conn, cfg: Config, reprocess: bool = False, site: str | None = None)
         rows = [r for r in rows if r["site"] == site]
     if reprocess:
         return rows
-    done = {r["capture_id"]: r["parser_version"] for r in conn.execute("SELECT capture_id, parser_version FROM capture_log")}
-    return [r for r in rows if done.get(r["id"], -1) < cp.PARSER_VERSION]
+    done = {r["capture_id"]: r for r in conn.execute(
+        "SELECT capture_id, parser_version, deal_kind, household_kind, sale_rules FROM capture_log")}
+    kind = getattr(cfg, "deal", "rent")
+
+    def again(r) -> bool:
+        d = done.get(r["id"])
+        if d is None or d["parser_version"] < cp.PARSER_VERSION:
+            return True
+        # a sale page read with other sale rules than today's (sale_rules.fingerprint): read again, it may now be
+        # understood; a page of the household's kind processed while the household searched the other kind (its
+        # ads were set aside as `deal:<kind>`): read again for the kind searched now
+        if d["deal_kind"] == "buy" and d["sale_rules"] != sale_rules.fingerprint(r["site"]):
+            return True
+        return bool(d["household_kind"]) and d["household_kind"] != kind and d["deal_kind"] == kind
+    return [r for r in rows if again(r)]
 
 
 def read_capture(cfg: Config, row: dict) -> dict:
@@ -251,6 +266,9 @@ def combine(search: dict | None, ad: dict | None) -> tuple[dict, dict, dict]:
                 else:
                     rec[other] = None                    # the split of the ad page no longer adds up
                 break
+    if rec.get("deal") == "buy" and search and ad and (search.get("received_at") or "") > (ad.get("received_at") or "") \
+            and s_rec.get("price") is not None and a_rec.get("price") is not None and abs(s_rec["price"] - a_rec["price"]) >= 1:
+        rec["price"], extra["price_from"] = s_rec["price"], "newer search page"      # a sale: the headline price
     if extra.get("price_basis") == "hc" and rec.get("rent_cc") is None and rec.get("rent_hc") is not None:
         rec["rent_cc"] = None        # written as unknown: the column may still hold the price once ASSUMED with charges
     if ad and (ad.get("record") or {}).get("photos"):
@@ -340,6 +358,12 @@ def apply(conn, cfg: Config, run_id: int, s: Seen, too_far: dict | None = None) 
     d = s.draft
     _adopt_placeholder(conn, s)
     row = get_listing(conn, d.site, d.external_id)
+    if row is not None and deal_mod.of(row) != deal_mod.of(d.record):
+        # the same ad id, read as the other kind (rent / sale): the stored row is never turned into the other kind,
+        # nor mixed with it (a sale price never in a rent column); the draft is set aside
+        conn.execute("INSERT OR REPLACE INTO scope_skips(source, source_id, search_sig, reason, decided_at) VALUES (?,?,?,?,?)",
+                     (d.site, d.external_id, signature(d.record), f"deal:{deal_mod.of(d.record)}", s.received_at))
+        return "out_of_scope", None
     raw = _raw_of(row)
     state = dict(raw.get("capture") or {})
     before = state.get(d.kind) or {}
@@ -356,10 +380,11 @@ def apply(conn, cfg: Config, run_id: int, s: Seen, too_far: dict | None = None) 
     rec = canonicalize(cfg.commune_index, rec)
     if row is None:
         sig = signature({k: v for k, v in rec.items() if k not in ("photos", "thumbnail_url", "site_updated_at")})
-        skip = conn.execute("SELECT search_sig FROM scope_skips WHERE source=? AND source_id=?",
+        skip = conn.execute("SELECT search_sig, reason FROM scope_skips WHERE source=? AND source_id=?",
                             (d.site, d.external_id)).fetchone()
         reason = None
-        if skip is not None and skip[0] == sig:
+        # a `deal:` verdict depends on the kind the household searches, not on the ad: always decided again
+        if skip is not None and skip[0] == sig and not str(skip[1] or "").startswith("deal:"):
             return "out_of_scope", None
         scope, reason = scope_of(cfg, rec, facts, d.site)
         if scope is not False and too_far and (d.site, d.external_id) in too_far:
@@ -519,7 +544,9 @@ def owner_searches(cfg: Config, conn=None) -> dict[str, set[str]]:
         doc = json.loads(path.read_text(encoding="utf-8"))
         for s in doc.get("sites") or []:
             if isinstance(s, dict) and isinstance(s.get("autopilot"), dict):
-                add(s.get("id"), s["autopilot"].get("start_search"))
+                ap = s["autopilot"]
+                add(s.get("id"), ap.get("start_search_buy") if getattr(cfg, "deal", "rent") == "buy" and ap.get("start_search_buy")
+                    else ap.get("start_search"))
         from_file = {k: sorted(v) for k, v in out.items()}
     except FileNotFoundError:
         from_file = {}                                   # no configuration at all: nothing declared by it
@@ -953,8 +980,10 @@ def scope_recheck(conn, cfg: Config, apply: bool = False, sites=None, run_for=No
                if not foreign_search(owned, r["site"], r["signature"])}
     hold = not cfg.raw.get("captures", {}).get("scope_recheck_members", False)
     now = now or utcnow()
+    # only the rows of the kind searched (rent / sale): the other kind is not served, never closed by this check
     rows = conn.execute(f"SELECT * FROM listings WHERE source IN ({','.join('?' * len(sites))}) AND (status IN ('active','missing') "
-                        "OR (status='removed' AND removal_evidence=?)) ORDER BY id", [*sites, OUT_OF_SCOPE]).fetchall()
+                        "OR (status='removed' AND removal_evidence=?)) AND COALESCE(deal, 'rent')=? ORDER BY id",
+                        [*sites, OUT_OF_SCOPE, getattr(cfg, "deal", "rent")]).fetchall()
     for row in rows:
         verdict = scope_verdict(cfg, row, row["id"] in members)
         item = {"listing_id": row["id"], "source": row["source"], "source_id": row["source_id"], "status": row["status"],
@@ -1122,28 +1151,31 @@ def run(conn, cfg: Config, reprocess: bool = False, now_fn=utcnow, with_features
     """Process the pending captures, then the walks and `gone` events (`apply_absences`). Returns {"captures",
     "drafts", "sites": {site: counts}, "skip_reasons", "errors": [...], "runs": [<runs rows>], "touched": [listing
     ids], "photos": {...}, "absences": {"walks", "gone", "deferred"}}. Idempotent.
-    A household that BUYS (lot H §11.2): the captures only read rentals in this version; nothing is processed, marked
-    or deleted (they wait, untouched, for a return to a rental search), and `stopped` says "location seulement"."""
-    buying = getattr(cfg, "deal", "rent") == "buy"
-    rows = [] if buying else pending(conn, cfg, reprocess, site)[:MAX_CAPTURES_PER_RUN]
+    Rent or sale (sale_rules): every page is read; a draft of the other kind than the household's search is set
+    aside (`deal:<kind>`, scope_skips). A household that buys gets the NOT VALIDATED warning of each site
+    (`sale_unvalidated`): the sale tables are hypotheses until docs/SOURCES.md's validation is done."""
+    kind = getattr(cfg, "deal", "rent")
+    rows = pending(conn, cfg, reprocess, site)[:MAX_CAPTURES_PER_RUN]
     out = {"captures": 0, "drafts": 0, "errors": [], "runs": [], "touched": [], "photos": {},
            "absences": {"walks": [], "gone": [], "deferred": 0}, "scope_recheck": {"out": [], "held": [], "back": [], "applied": True},
            "sites": defaultdict(lambda: dict(captures=0, ad_pages=0, search_pages=0, drafts=0, ads=0, n_new=0,
                                              n_changed=0, n_same=0, n_out_of_scope=0, errors=0, n_missing=0,
                                              n_removed=0)),
            "skip_reasons": Counter()}
-    if buying:
-        log.info("captures skipped: location seulement")
-        out["stopped"] = "location seulement"
-        return out
+    if kind == "buy":
+        out["sale_unvalidated"] = [x for x in sale_rules.unvalidated(cp.SITES) if sale_rules.warn_once(x, log)]
     parsed: list[tuple[dict, list[Seen] | None, str | None]] = []
+    page_kind: dict[str, str | None] = {}
     for row in rows:
         try:
             doc = read_capture(cfg, row)
             doc.setdefault("site", row["site"])
             doc.setdefault("page_type", row["page_type"])
             doc.setdefault("url", row["url"])
+            page_kind[row["id"]] = sale_rules.page_deal(row["site"], doc)
             drafts = cp.parse(doc)
+            if page_kind[row["id"]] is None and any(d.record.get("deal") == "buy" for d in drafts):
+                page_kind[row["id"]] = "buy"
             parsed.append((row, [Seen(d, row["id"], row["received_at"], row["path"]) for d in drafts], None))
         except cp.ParseProblem as e:
             parsed.append((row, None, str(e)[:500]))
@@ -1220,10 +1252,12 @@ def run(conn, cfg: Config, reprocess: bool = False, now_fn=utcnow, with_features
             ok_ids.append(row["id"])
         conn.execute(
             "INSERT OR REPLACE INTO capture_log(capture_id, site, page_type, received_at, processed_at, parser_version, "
-            "n_drafts, n_stored, n_out_of_scope, error, signature, search_role) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "n_drafts, n_stored, n_out_of_scope, error, signature, search_role, deal_kind, household_kind, sale_rules) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (row["id"], site, row["page_type"], row["received_at"], now_fn(), cp.PARSER_VERSION,
              len(seens) if seens is not None else None, n_stored, n_skip, error, sig,
-             None if not sig or site not in owned else "foreign" if foreign else "owner"))
+             None if not sig or site not in owned else "foreign" if foreign else "owner",
+             page_kind.get(row["id"]), kind, sale_rules.fingerprint(site)))
         conn.commit()
     try:
         _mark_processed(cfg, ok_ids, now_fn())
@@ -1312,11 +1346,46 @@ def run(conn, cfg: Config, reprocess: bool = False, now_fn=utcnow, with_features
     return out
 
 
+def diagnose(cfg: Config, site: str | None = None, limit: int = 20, every: bool = False) -> list[dict]:
+    """What the sale rules (sale_rules) read in the latest captures: per capture {capture_id, site, page_type, url,
+    page_kind, page_rule, error, drafts: [{id, kind, rule, price, found: {sale field: value}, missing, rent_keys}]}.
+    Only the pages recognised as sale pages, unless `every`. Reads the stored captures only: no database write, no
+    network (docs/SOURCES.md, "Validating the sale mode of a site")."""
+    rows = [r for r in capture_rows(cfg) if site is None or r["site"] == site]
+    out = []
+    for row in reversed(rows):
+        if len(out) >= limit:
+            break
+        item = {"capture_id": row["id"], "site": row["site"], "page_type": row["page_type"], "url": row.get("url"),
+                "page_kind": None, "page_rule": None, "error": None, "drafts": []}
+        try:
+            doc = read_capture(cfg, row)
+            doc.setdefault("site", row["site"])
+            doc.setdefault("page_type", row["page_type"])
+            doc.setdefault("url", row["url"])
+            item["page_kind"], item["page_rule"] = sale_rules.page_deal_why(row["site"], doc)
+            drafts = cp.parse(doc)
+        except (cp.ParseProblem, OSError, ValueError) as e:
+            item["error"] = f"{type(e).__name__}: {e}"[:300]
+            drafts = []
+        for d in drafts:
+            kind, rule = sale_rules.draft_deal_why(d.site, d, item["page_kind"])
+            sale = d.extra.get("sale") or {}
+            item["drafts"].append({"id": d.external_id, "kind": d.record.get("deal") or "rent", "rule": rule,
+                                   "price": d.record.get("price"),
+                                   "found": {k: d.record[k] for k in sale_rules.SALE_FIELDS if d.record.get(k) is not None},
+                                   "missing": sale.get("missing", []), "nature_hint": sale.get("nature_hint"),
+                                   "rent_keys": [k for k in sale_rules.RENT_RECORD_KEYS if k in d.record]})
+        if every or item["page_kind"] == "buy" or any(x["kind"] == "buy" for x in item["drafts"]):
+            out.append(item)
+    return out
+
+
 def status(conn, cfg: Config) -> dict:
     """For `status`: captures received / waiting / in error."""
     rows = capture_rows(cfg)
     log_rows = {r["capture_id"]: r for r in conn.execute("SELECT * FROM capture_log")}
-    waiting = [r for r in rows if log_rows.get(r["id"]) is None or log_rows[r["id"]]["parser_version"] < cp.PARSER_VERSION]
+    waiting = pending(conn, cfg)
     errors = [dict(r) for r in log_rows.values() if r["error"]]
     walks = [dict(r) for r in conn.execute("SELECT * FROM walk_log ORDER BY walk_at, processed_at")]
     last = {}                                            # per (site, search): its last complete walk
@@ -1335,4 +1404,7 @@ def status(conn, cfg: Config) -> dict:
                       "suspect": [w for w in last.values() if w["outcome"] == "suspect"],
                       # pap: the newest walk of a search held fewer exact results than the site announced
                       "short": [w for w in {(x["site"], x["signature"]): x for x in walks}.values() if w["outcome"] == "short"]},
-            "gone": gone}
+            "gone": gone,
+            # a household that buys: the sites whose sale reading is not validated (sale_rules.SALE_VALIDATED)
+            "sale_unvalidated": sale_rules.unvalidated(cp.SITES) if getattr(cfg, "deal", "rent") == "buy" else [],
+            "sale_pages": dict(Counter(r["site"] for r in log_rows.values() if r["deal_kind"] == "buy"))}

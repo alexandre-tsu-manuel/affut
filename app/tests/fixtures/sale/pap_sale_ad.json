@@ -1,0 +1,29 @@
+{
+ "id": "20261121T120000Z-5a1e0004",
+ "received_at": "2026-11-21T12:00:00Z",
+ "site": "pap",
+ "page_type": "ad",
+ "url": "https://www.pap.fr/annonces/appartement-trappes-78190-r461000101",
+ "external_id": "r461000101",
+ "capture": {
+  "v": 1,
+  "url": "https://www.pap.fr/annonces/appartement-trappes-78190-r461000101",
+  "title": "Vente appartement 3 pièces 64 m² Trappes (78190) - 289000 € | PAP",
+  "site": "pap",
+  "page_type": "ad",
+  "external_id": "r461000101",
+  "meta": {
+   "og:title": "Vente appartement 3 pièces 64 m² Trappes (78190) avec PAP.fr"
+  },
+  "json": [
+   {
+    "kind": "ld_json",
+    "type": "application/ld+json",
+    "text": "{\"@context\": \"https://schema.org\", \"@type\": \"Product\", \"name\": \"Vente appartement 3 pièces 64 m² Trappes (78190)\", \"description\": \"Appartement lumineux au calme, séjour, deux chambres, cave.\\nTaxe foncière : 1 100 €.\\nMontant moyen annuel de la quote-part de charges : 1 440 €. Copropriété de 25 lots.\", \"sku\": \"vente-461000101\", \"offers\": {\"@type\": \"Offer\", \"url\": \"https://www.pap.fr/annonces/appartement-trappes-78190-r461000101\", \"priceCurrency\": \"EUR\", \"price\": \"289000\"}, \"additionalProperty\": [{\"@type\": \"PropertyValue\", \"name\": \"Surface\", \"value\": \"64.00\"}, {\"@type\": \"PropertyValue\", \"name\": \"Nombre de pièces\", \"value\": 3}, {\"@type\": \"PropertyValue\", \"name\": \"Type de bien\", \"value\": \"Appartement\"}], \"address\": {\"@type\": \"PostalAddress\", \"addressLocality\": \"Trappes\", \"postalCode\": \"78190\", \"addressCountry\": \"FR\"}}"
+   }
+  ],
+  "text": "Vente appartement 3 pièces 64 m² Trappes (78190)\n289.000 €\nAppartement lumineux au calme, séjour, deux chambres, cave.\nTaxe foncière : 1 100 €.\nMontant moyen annuel de la quote-part de charges : 1 440 €. Copropriété de 25 lots.",
+  "images": [],
+  "html": "<div class=\"details-item\"><h1 class=\"item-title\">Vente appartement 3 pièces 64 m² Trappes (78190) <span class=\"item-price\">289.000&nbsp;€</span></h1><div class=\"item-description\"><h2>Trappes (78190)</h2><p>Appartement lumineux au calme, séjour, deux chambres, cave.\nTaxe foncière : 1 100 €.\nMontant moyen annuel de la quote-part de charges : 1 440 €. Copropriété de 25 lots.</p></div></div>"
+ }
+}

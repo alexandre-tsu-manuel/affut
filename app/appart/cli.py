@@ -76,6 +76,11 @@ def _config_command(args) -> int:
     return 0
 
 
+def _sale_validated(site: str) -> bool:
+    from . import sale_rules
+    return bool(sale_rules.SALE_VALIDATED.get(site))
+
+
 def _rent_only_warnings(d) -> list[str]:
     """`config check` of a household that buys (lot H §11.2.4): one line per enabled source that only collects rentals."""
     from . import deal, household
@@ -211,6 +216,11 @@ def main(argv=None) -> int:
                    "with --scope-recheck: set the listings aside (the sites of [captures] scope_recheck_sites, or --site)")
     p.add_argument("--scope-recheck", action="store_true",
                    help="only: stored listings whose now-known facts are outside the collection scope (dry run: counts and ids)")
+    p.add_argument("--diagnose", action="store_true",
+                   help="only: what the sale rules (app/appart/sale_rules.py) read in the latest sale pages captured "
+                        "(page kind and rule, price, sale fields found and missing); writes nothing (docs/SOURCES.md)")
+    p.add_argument("--limit", type=int, default=20, help="with --diagnose: number of captures shown (default 20)")
+    p.add_argument("--all-pages", action="store_true", help="with --diagnose: rental pages too")
     p.add_argument("-v", "--verbose", action="store_true")
     p = sub.add_parser("dedup", help="duplicate publications: fingerprint the photos, recompute every group")
     p.add_argument("--report", action="store_true", help="print the groups with their evidence, and the near misses")
@@ -303,6 +313,29 @@ def main(argv=None) -> int:
             print(f"  ERROR {e}")
         _print_mail_problems(st)
         return 1 if r["errors"] else 0
+
+    if args.cmd == "captures" and args.diagnose:
+        from . import sale_rules
+        from .captures import diagnose
+        items = diagnose(cfg, site=args.site, limit=max(1, args.limit), every=args.all_pages)
+        for site in sorted({x["site"] for x in items} | ({args.site} if args.site else set())):
+            print(f"{site}: sale rules {sale_rules.fingerprint(site)}, "
+                  + ("validated" if sale_rules.SALE_VALIDATED.get(site) else "NOT VALIDATED"))
+        if not items:
+            print("no sale page among the stored captures" + (f" of {args.site}" if args.site else "")
+                  + " (capture sale pages with the extension first; --all-pages shows the rental ones)")
+        for x in items:
+            print(f"{x['capture_id']} {x['site']} {x['page_type']} page={x['page_kind'] or 'unknown'}"
+                  f" ({x['page_rule'] or 'no rule matched'}) {x['url'] or ''}")
+            if x["error"]:
+                print(f"  NOT UNDERSTOOD {x['error']} (stays pending; read again once the table changes)")
+            for d in x["drafts"]:
+                found = " ".join(f"{k}={v:g}" if isinstance(v, float) else f"{k}={v}" for k, v in d["found"].items())
+                print(f"  ad {d['id']} {d['kind']} ({d['rule']}) {found or 'no sale field'}"
+                      + (f"  missing: {', '.join(d['missing'])}" if d["missing"] else "")
+                      + (f"  nature: {', '.join(d['nature_hint'])}" if d["nature_hint"] else "")
+                      + (f"  RENT KEYS ON A SALE: {d['rent_keys']}" if d["kind"] == "buy" and d["rent_keys"] else ""))
+        return 0
 
     if args.cmd == "captures":
         from .collect import run_lock, setup_logging
@@ -717,6 +750,9 @@ def main(argv=None) -> int:
                 print(f"  cities     {s['unresolved_cities']} listings not resolved to a commune (see `cities --report`)")
             if cfg.deal == "buy" and s["source"] == "bienici" and not bienici_validated():
                 print("  vente      non validée (noms de champs supposés, docs/SOURCES.md « Bien'ici en vente »)")
+            if cfg.deal == "buy" and s["source"] == "jinka" and not _sale_validated("jinka"):
+                print("  sale       NOT VALIDATED (assumed search_type value and price key, app/appart/sale_rules.py; "
+                      "docs/SOURCES.md)")
             if s["source"] == "jinka":
                 print(f"  token      {_jinka_token_line(cfg)}")
             if foreign.get(s["source"]):
@@ -792,6 +828,12 @@ def main(argv=None) -> int:
                           f"no listing was marked missing; walk that search again")
         except Exception as e:  # noqa: BLE001  the dashboard database is not ours
             print(f"captures\n  status unavailable ({type(e).__name__})")
+        if cfg.deal == "buy":
+            from . import sale_rules
+            sites = sale_rules.unvalidated(("leboncoin", "seloger", "pap"))
+            if sites:
+                print(f"sale pages and alert e-mails\n  NOT VALIDATED {', '.join(sites)} (assumed URL segments, field "
+                      f"names and labels, app/appart/sale_rules.py; check: captures --diagnose, docs/SOURCES.md)")
         return 0
 
     if args.cmd == "export-details":

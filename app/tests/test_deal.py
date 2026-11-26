@@ -10,10 +10,11 @@ from appart import deal, household
 
 def test_kinds_and_sources():
     assert deal.KINDS == ("rent", "buy")
-    assert deal.SOURCES["buy"] == ("bienici",)
+    assert deal.SOURCES["buy"] == ("bienici", "jinka", "mail", "captures")     # in'li and CDC Habitat only let
     assert set(deal.SOURCES["rent"]) == {"bienici", "inli", "cdchabitat", "jinka", "mail", "captures"}
     assert deal.source_supported("bienici", "buy") and deal.source_supported("inli", "rent")
-    assert not deal.source_supported("inli", "buy") and not deal.source_supported("jinka", "buy")
+    assert not deal.source_supported("inli", "buy") and not deal.source_supported("cdchabitat", "buy")
+    assert deal.source_supported("jinka", "buy")
     assert deal.source_supported("jinka", "lease") and not deal.source_supported("nowhere", "rent")
 
 
