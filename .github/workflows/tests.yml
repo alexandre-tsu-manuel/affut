@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.3.3      # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -49,9 +49,14 @@ jobs:
         if: matrix.project == 'web'
         working-directory: web
         run: uv sync --frozen
+      # each failing test also becomes an annotation (public, unlike the log)
       - name: pytest
         working-directory: ${{ matrix.project }}
-        run: uv run --frozen pytest -q -ra
+        run: |
+          uv run --frozen pytest -q -ra | tee "$RUNNER_TEMP/pytest.txt"
+          status=${PIPESTATUS[0]}
+          grep -E '^(FAILED|ERROR) ' "$RUNNER_TEMP/pytest.txt" | head -20 | sed 's/^/::error title=pytest::/'
+          exit "$status"
 
   node:
     name: ${{ matrix.project }} (node --test, Node ${{ matrix.node }})
@@ -69,9 +74,15 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
+      # each failing test also becomes an annotation (public, unlike the log)
       - name: node --test
         working-directory: ${{ matrix.project }}
-        run: node --test
+        run: |
+          status=0
+          node --test --test-reporter=spec --test-reporter-destination=stdout \
+                      --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/node.tap" || status=$?
+          grep -E '^ *not ok ' "$RUNNER_TEMP/node.tap" | head -20 | sed -E 's/^ *not ok [0-9]+ - /::error title=node --test::/'
+          exit "$status"
 
   demo:
     name: demo (scripts/run_demo.sh, then GET /healthz)
@@ -83,7 +94,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.3.3      # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
