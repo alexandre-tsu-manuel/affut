@@ -104,7 +104,7 @@ Le tableau ci-dessous est généré depuis le schéma et les valeurs par défaut
 | `sources.mail.tls_hostname` | texte | — |  | Nom attendu dans le certificat, s'il diffère de `host`. |
 | `sources.mail.authserv_id` | texte | — |  | Identifiant du serveur dans `Authentication-Results` (contrôle de l'expéditeur). |
 | `sources.mail.folders` | liste | `["INBOX"]` | au moins 1 | Dossiers relevés. |
-| `sources.mail.sites` | liste | — | parmi `"leboncoin"`, `"seloger"`, `"pap"` | Sites dont les alertes sont lues. |
+| `sources.mail.sites` | liste | `["leboncoin", "seloger", "pap"]` | parmi `"leboncoin"`, `"seloger"`, `"pap"` | Sites dont les alertes sont lues. |
 | `sources.mail.env_file` | chemin | — |  | Ancien fichier `KEY=valeur` des identifiants (accepté, avec un avertissement). |
 | **`[enrich]`** | table |  |  | Complément des fiches par un modèle d'IA. |
 | `enrich.enabled` | booléen | `false` |  | Faux : aucune commande n'appelle le modèle. |

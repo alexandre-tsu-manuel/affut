@@ -525,3 +525,235 @@ def test_reparse_of_one_site_touches_only_its_alerts(conn, cfg):
     assert conn.execute("SELECT title FROM listings WHERE source='pap'").fetchone()[0] == "Appartement 4 pièces 90 m²"
     assert {x[0] for x in conn.execute("SELECT rent_cc FROM listings WHERE source='leboncoin'")} == {999.0}
     assert sorted(x[0] for x in conn.execute("SELECT parser_version FROM mail_messages")) == [1, mail.PARSER_VERSION]
+
+
+# ---- credentials (docs/ARCHITECTURE-K.md §12.3, step 3b) -----------------------------------------
+class LoginImap:
+    """Records the credentials given to LOGIN (only in memory, for the assertion)."""
+
+    def __init__(self):
+        self.login_args = None
+
+    def login(self, user, password):
+        self.login_args = (user, password)
+        return "OK", [b"done"]
+
+    def logout(self):
+        pass
+
+
+@pytest.fixture
+def no_imap_env(monkeypatch):
+    for v in ("AFFUT_IMAP_USER", "AFFUT_IMAP_PASSWORD"):
+        monkeypatch.delenv(v, raising=False)
+    mail._warned_env_file.clear()
+
+
+def _mail_cfg(cfg, **over):
+    from copy import deepcopy
+    from appart.config import Config
+    raw = deepcopy(cfg.raw)
+    raw["mail"] = {k: v for k, v in {**raw["mail"], **over}.items() if v is not None}
+    return Config(raw=raw, base=cfg.base)
+
+
+def test_credentials_come_from_the_documented_variables(cfg, monkeypatch, no_imap_env):
+    monkeypatch.setenv("AFFUT_IMAP_USER", "alerts@example.org")
+    monkeypatch.setenv("AFFUT_IMAP_PASSWORD", "pw-from-env")
+    fake = LoginImap()
+    mail.open_mailbox(_mail_cfg(cfg, env_file=None), factory=lambda host, port: fake)
+    assert fake.login_args == ("alerts@example.org", "pw-from-env")
+
+
+def test_the_deploy_environment_is_read_when_there_is_one(cfg, tmp_path, no_imap_env):
+    from appart import deploy
+    from appart.config import Config
+    d = deploy.from_doc({"schema": 1}, tmp_path, env={"AFFUT_IMAP_USER": "bruno@example.org",
+                                                      "AFFUT_IMAP_PASSWORD": "pw-of-the-deploy"})
+    c = _mail_cfg(cfg, env_file=None)
+    fake = LoginImap()
+    mail.open_mailbox(Config(raw=c.raw, base=c.base, deploy=d), factory=lambda host, port: fake)
+    assert fake.login_args == ("bruno@example.org", "pw-of-the-deploy")
+
+
+def test_environment_overrides_the_env_file_variable_by_variable(cfg, tmp_path, monkeypatch, no_imap_env, caplog):
+    f = tmp_path / "imap.env"
+    f.write_text("IMAP_USER=file-user@example.org\nIMAP_PASSWORD='pw-from-file'\n", encoding="utf-8")
+    monkeypatch.setenv("AFFUT_IMAP_PASSWORD", "pw-from-env")
+    fake = LoginImap()
+    with caplog.at_level("WARNING", logger="appart.mail"):
+        mail.open_mailbox(_mail_cfg(cfg, env_file=str(f)), factory=lambda host, port: fake)
+    assert fake.login_args == ("file-user@example.org", "pw-from-env")
+    assert any("env_file is deprecated" in r.getMessage() for r in caplog.records)
+    assert not any("pw-from" in r.getMessage() or "file-user" in r.getMessage() for r in caplog.records)
+    # both variables set: the file is not even read (it may be gone)
+    monkeypatch.setenv("AFFUT_IMAP_USER", "env-user@example.org")
+    f.unlink()
+    mail.open_mailbox(_mail_cfg(cfg, env_file=str(f)), factory=lambda host, port: fake)
+    assert fake.login_args == ("env-user@example.org", "pw-from-env")
+
+
+def test_env_file_alone_is_still_accepted(cfg, tmp_path, no_imap_env, caplog):
+    f = tmp_path / "imap.env"
+    f.write_text("export AFFUT_IMAP_USER=alerts@example.org\nAFFUT_IMAP_PASSWORD=pw-file\n", encoding="utf-8")
+    fake = LoginImap()
+    with caplog.at_level("WARNING", logger="appart.mail"):
+        mail.open_mailbox(_mail_cfg(cfg, env_file=str(f)), factory=lambda host, port: fake)
+    assert fake.login_args == ("alerts@example.org", "pw-file")
+    assert any("deprecated" in r.getMessage() for r in caplog.records)
+
+
+def test_no_default_credentials_file(cfg, no_imap_env):
+    assert "env_file" not in mail.mail_conf(_mail_cfg(cfg, env_file=None))
+    with pytest.raises(MailError) as e:
+        mail.open_mailbox(_mail_cfg(cfg, env_file=None), factory=lambda host, port: LoginImap())
+    assert "AFFUT_IMAP_USER" in str(e.value) and "AFFUT_IMAP_PASSWORD" in str(e.value)
+
+
+def test_mailbox_defaults_have_one_source(cfg):
+    from copy import deepcopy
+    from appart import deploy
+    from appart.config import Config
+    raw = deepcopy(cfg.raw)
+    raw["mail"] = {"host": "imap.invalid"}
+    conf = mail.mail_conf(Config(raw=raw, base=cfg.base))
+    assert {k: conf[k] for k in deploy.MAIL_DEFAULTS} == deploy.MAIL_DEFAULTS
+    d = deploy.from_doc({"schema": 1, "sources": {"enabled": ["mail"], "mail": {"host": "imap.invalid"}}}, env={})
+    assert {k: d.raw["sources"]["mail"][k] for k in deploy.MAIL_DEFAULTS} == deploy.MAIL_DEFAULTS
+
+
+def test_mask_user():
+    assert mail.mask_user("alerts@example.org") == "a***@example.org"
+    assert mail.mask_user("alice") == "a***"
+    assert mail.mask_user(None) == "-"
+
+
+# ---- mail check: a fake IMAP server on the loopback, real imaplib --------------------------------
+class FakeImapServer:
+    """A minimal IMAP4rev1 server: every command line is recorded; only the read-only commands are answered
+    (CAPABILITY, which imaplib itself sends on connect, then the five of the poller), anything else gets BAD.
+    Folders: {name: {uid: raw message}}."""
+
+    def __init__(self, folders, refuse_login=False):
+        import socketserver
+        import threading
+        self.folders, self.refuse_login, self.commands = folders, refuse_login, []
+        server = self
+
+        class Handler(socketserver.StreamRequestHandler):
+            def handle(self):
+                w = self.wfile.write
+                w(b"* OK [CAPABILITY IMAP4rev1] fake server ready\r\n")
+                box = None
+                while True:
+                    line = self.rfile.readline()
+                    if not line:
+                        return
+                    tag, _, rest = line.decode().rstrip("\r\n").partition(" ")
+                    parts = rest.split(" ")
+                    cmd = parts[0].upper() + (" " + parts[1].upper() if parts[0].upper() == "UID" else "")
+                    server.commands.append((cmd, rest))
+                    if cmd == "CAPABILITY":
+                        w(f"* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n".encode())
+                    elif cmd == "LOGIN":
+                        w(f"{tag} {'NO [AUTHENTICATIONFAILED] invalid' if server.refuse_login else 'OK done'}\r\n"
+                          .encode())
+                    elif cmd == "EXAMINE":
+                        box = parts[1].strip('"')
+                        if box in server.folders:
+                            w(f"* {len(server.folders[box])} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n"
+                              f"{tag} OK [READ-ONLY] done\r\n".encode())
+                        else:
+                            w(f"{tag} NO no such mailbox\r\n".encode())
+                    elif cmd == "UID SEARCH":
+                        w(f"* SEARCH {' '.join(str(u) for u in server.folders[box])}\r\n{tag} OK done\r\n".encode())
+                    elif cmd == "UID FETCH" and parts[3] == "(BODY.PEEK[])":
+                        uid = int(parts[2])
+                        body = server.folders[box][uid]
+                        w(b"* 1 FETCH (UID %d BODY[] {%d}\r\n" % (uid, len(body)) + body + b")\r\n"
+                          + f"{tag} OK done\r\n".encode())
+                    elif cmd == "LOGOUT":
+                        w(f"* BYE bye\r\n{tag} OK done\r\n".encode())
+                        return
+                    else:
+                        w(f"{tag} BAD not allowed here\r\n".encode())
+
+        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def factory(self, host, port):
+        import imaplib
+        return imaplib.IMAP4("127.0.0.1", self.port, timeout=5)
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def _authenticated(name: str, authserv="mx.example.org") -> bytes:
+    return f"Authentication-Results: {authserv}; dkim=pass header.d=example\r\n".encode() + raw(name)
+
+
+def test_mail_check_is_read_only_and_reports_what_it_sees(cfg, tmp_path, monkeypatch, no_imap_env):
+    monkeypatch.setenv("AFFUT_IMAP_USER", "alerts@example.org")
+    monkeypatch.setenv("AFFUT_IMAP_PASSWORD", "pw-Never-Printed-42")
+    srv = FakeImapServer({"INBOX": {3: _authenticated("lbc_alert_multi"), 4: _authenticated("seloger_alert"),
+                                    5: _authenticated("lbc_verification"), 6: raw("other")}})
+    c = _mail_cfg(cfg, env_file=None, folders=["INBOX"], sites=["leboncoin", "seloger", "pap"], authserv_id=None)
+    lines: list[str] = []
+    try:
+        code = mail.check(c, factory=srv.factory, out=lines.append)
+    finally:
+        srv.close()
+    out = "\n".join(lines)
+    assert code == 0, out
+    names = [cmd for cmd, _ in srv.commands]
+    # CAPABILITY: the handshake imaplib sends by itself on connect, before LOGIN
+    assert names[0] == "CAPABILITY" and names.count("CAPABILITY") == 1
+    assert set(names) == {"CAPABILITY", "LOGIN", "EXAMINE", "UID SEARCH", "UID FETCH", "LOGOUT"}
+    assert all(rest.endswith("(BODY.PEEK[])") for cmd, rest in srv.commands if cmd == "UID FETCH")
+    assert names.count("UID FETCH") == 4 and names[-1] == "LOGOUT"
+    # nothing written: no mail folder, no database
+    assert not Path(c.raw["mail"]["dir"]).exists() and not Path(c.raw["paths"]["db"]).exists()
+    assert "INBOX        4 messages" in out
+    assert "mx.example.org (3 messages)" in out and 'authserv_id = "mx.example.org"' in out
+    assert "leboncoin    1 alerts recognised" in out and "seloger      1 alerts recognised" in out
+    assert "pap          no alert received: check the alert on the site" in out
+    assert "verification: 1 message(s)" in out and "own mail client" in out
+    for kind in ("lbc_alert", "seloger_alert", "verification", "other"):
+        assert kind in out
+    assert "pw-Never-Printed-42" not in out and "alerts@example.org" not in out and "a***@example.org" in out
+
+
+def test_mail_check_exit_1_when_the_connection_fails(cfg, monkeypatch, no_imap_env):
+    monkeypatch.setenv("AFFUT_IMAP_USER", "alerts@example.org")
+    monkeypatch.setenv("AFFUT_IMAP_PASSWORD", "pw-Never-Printed-42")
+    srv = FakeImapServer({"INBOX": {}}, refuse_login=True)
+    lines: list[str] = []
+    try:
+        code = mail.check(_mail_cfg(cfg, env_file=None, folders=["INBOX"]), factory=srv.factory, out=lines.append)
+    finally:
+        srv.close()
+    out = "\n".join(lines)
+    assert code == 1 and "connection failed" in out
+    assert "pw-Never-Printed-42" not in out and "alerts@example.org" not in out
+    # no credentials at all: exit 1, the variables are named
+    monkeypatch.delenv("AFFUT_IMAP_PASSWORD")
+    lines.clear()
+    assert mail.check(_mail_cfg(cfg, env_file=None), out=lines.append) == 1
+    assert "AFFUT_IMAP_PASSWORD not set" in "\n".join(lines)
+
+
+def test_mail_check_exit_1_when_a_folder_cannot_be_opened(cfg, monkeypatch, no_imap_env):
+    monkeypatch.setenv("AFFUT_IMAP_USER", "alerts@example.org")
+    monkeypatch.setenv("AFFUT_IMAP_PASSWORD", "pw")
+    srv = FakeImapServer({"INBOX": {1: raw("other")}})
+    lines: list[str] = []
+    try:
+        code = mail.check(_mail_cfg(cfg, env_file=None, folders=["INBOX", "Spam"]), factory=srv.factory,
+                          out=lines.append)
+    finally:
+        srv.close()
+    assert code == 1 and any(line.startswith("  Spam") and "ERROR" in line for line in lines)

@@ -76,7 +76,8 @@ DEFAULTS: dict = {
     "routing": {"enabled": True},
     "journeys": {"enabled": True},
 }
-MAIL_DEFAULTS = {"port": 993, "folders": ["INBOX"]}
+# defaults of [sources.mail]: the only source of them (mail.mail_conf reads them too)
+MAIL_DEFAULTS = {"port": 993, "folders": ["INBOX"], "sites": ["leboncoin", "seloger", "pap"]}
 PROVIDER_PRESETS: dict[str, dict] = {
     "google": {"label": "Google", "issuer": "https://accounts.google.com"},
     "microsoft": {"label": "Microsoft", "tenant": "common",
