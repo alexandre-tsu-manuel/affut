@@ -207,3 +207,20 @@ def test_command_line(tmp_path, capsys):
     doc = json.loads(capsys.readouterr().out)
     assert doc["applied"] and doc["backup"].startswith(str(tmp_path / "var" / "backup"))
     assert stored(db, "p1")[0]["weights"]["x_esthetique"] == 10
+
+
+def test_a_line_turned_off_moves_as_zero_never_as_the_criterion_default(tmp_path):
+    """A member who set a retired line to 0 keeps it off: the criterion taking it over gets weight 0, not its own."""
+    off = json.loads(json.dumps(FORMER))
+    off["weights"].update({"aesthetic": 0, "summer": 0})
+    db = tmp_path / "dashboard.db"
+    make_db(db, {"p1": (off, None)})
+    cdir = make_criteria(tmp_path / "criteria")
+    dry = actions(migformulas.run(db, cdir, tmp_path / "backup"), "p1")
+    assert dry[("moved", "line", "aesthetic")]["value"] == 0
+    assert "(turned off)" in dry[("moved", "line", "aesthetic")]["text"]
+    assert ("off", "line", "summer") in dry and ("dropped", "line", "summer") not in dry   # nothing lost, said
+    r = migformulas.run(db, cdir, tmp_path / "backup", apply=True)
+    assert r["applied"] and stored(db, "p1")[0]["weights"]["x_esthetique"] == 0
+    p1 = next(f for f in r["formulas"] if f["profile"] == "p1")
+    assert p1["lost"] == 10                                           # layout only

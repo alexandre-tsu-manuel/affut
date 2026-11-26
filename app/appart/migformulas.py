@@ -123,8 +123,10 @@ def _hint(kind: str, key: str) -> str:
 
 
 def plan(settings: dict, decl: dict) -> tuple[dict, list[dict]]:
-    """(the settings after the move, the items): each item {action: moved | kept | dropped | changed, kind, key,
-    value, to, text}. `settings` is not changed. A formula saved after the removal gives no item."""
+    """(the settings after the move, the items): each item {action: moved | kept | dropped | changed | off, kind,
+    key, value, to, text}. `settings` is not changed. A formula saved after the removal gives no item. A weight the
+    member set to 0 (line turned off) is a value like any other: moved as 0, so that the criterion taking it over does
+    not come back with its default weight; without such a criterion it is reported as `off` (nothing lost)."""
     items: list[dict] = []
     if not isinstance(settings, dict) or not is_former(settings):
         return copy.deepcopy(settings), items
@@ -150,12 +152,17 @@ def plan(settings: dict, decl: dict) -> tuple[dict, list[dict]]:
 
     for key in list(RETIRED_LINES) + list(CHANGED_LINES):
         value, default = weight(key)
-        if not value:
+        if value is None:
             continue
         crit = decl.get(("line", key))
         label = CHANGED_LINES.get(key) or RETIRED_LINES[key]
-        shown = f"{value:g}" + (" (former default)" if default else "")
+        shown = f"{value:g}" + (" (former default)" if default else "") + (" (turned off)" if value == 0 else "")
         if crit is None:
+            if value == 0:
+                if key in RETIRED_LINES:          # nothing lost; said so that a criterion added later is set to 0 too
+                    add("off", "line", key, 0, text=f"line {key} ({label}) turned off (weight 0): nothing lost; a "
+                        "criterion taking it over later receives weight 0 here")
+                continue
             if key == "surface":
                 add("changed", "line", key, value, text=f"weight {shown} of line surface ({label}) stays, but the line "
                     "now scores the stated surface, no longer the effective one")
@@ -326,7 +333,8 @@ def _print(report: dict, apply: bool) -> None:
         print("  no criterion declares [takes_over]: nothing can be moved")
     for p in report["problems"]:
         print(f"  PROBLEM   {p}")
-    verb = {"moved": "MOVED" if apply else "MOVE", "kept": "KEPT", "dropped": "DROPPED", "changed": "CHANGED"}
+    verb = {"moved": "MOVED" if apply else "MOVE", "kept": "KEPT", "dropped": "DROPPED", "changed": "CHANGED",
+            "off": "OFF"}
     dropped, hints = 0, {}
     for f in report["formulas"]:
         who = "shared formula (copied by a former profile without its own)" if f["profile"] == SHARED else \
