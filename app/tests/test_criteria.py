@@ -35,8 +35,9 @@ def test_registry_is_valid_and_ids_unique():
     assert not {"layout", "summer", "aesthetic", "office", "pets"} & set(ids)
     assert all(not c["id"].startswith("d_") for c in reg)
     keys = {c["weight_key"]: c["default_weight"] for c in reg if c["weight_key"]}
-    assert keys == {"cost": 17, "surface": 7, "outdoor": 3, "safety": 7, "supermarket": 4, "pharmacy": 2, "parking": 6,
-                    "capped": 2}
+    # lot K: neutral round defaults, not those of one household
+    assert keys == {"cost": 20, "surface": 20, "outdoor": 5, "safety": 5, "supermarket": 5, "pharmacy": 5, "parking": 5,
+                    "capped": 5}
     by = {c["id"]: c for c in reg}
     assert by["safety"]["pack"] == "fr"                              # French crime statistics (SSMSI)
     assert by["surface"]["label"] == "Surface" and by["surface"]["features"] == ["surface", "rooms"]
@@ -68,7 +69,7 @@ def test_resolved_adds_one_criterion_per_destination():
     assert drive["weight_key"] == "drive" and drive["weight"] == 17 and drive["cuts"] == ["drive"]
     assert paris["weight"] == 18 and paris["requires"] == ["journeys"]
     assert school["weight_key"] is None and school["weight"] is None and school["cuts"] == ["d_k3f9zq2m"]
-    assert by["cost"]["weight"] == 20 and by["surface"]["weight"] == 7          # household, else registry
+    assert by["cost"]["weight"] == 20 and by["surface"]["weight"] == 20         # household, else registry
     assert all(c["enabled"] and c["available"] for c in res if c["kind"] in ("base", "destination"))
     assert by["employer_reserved"]["params"] == {"eligible": False}
     assert [c["id"] for c in res][-3:] == ["drive", "paris", "d_k3f9zq2m"]       # position order

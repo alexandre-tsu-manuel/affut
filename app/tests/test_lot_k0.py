@@ -136,3 +136,16 @@ def test_old_sqlite_without_meta_flag_table_is_fine(tmp_path):
     c = connect(tmp_path / "empty.db")
     assert c.execute("SELECT value FROM meta WHERE key = 'analyzer_answers_v1'").fetchone() is not None
     c.close()
+
+
+def test_a_household_that_enabled_a_retired_criterion_still_loads(tmp_path):
+    # lot K §12.1: office / pets / summer / layout / aesthetic left the registry; a former seed or stored household
+    # that enabled one is valid, and the id is dropped when read
+    p = tmp_path / "affut.toml"
+    p.write_text('schema = 1\n[household.criteria]\nenabled = ["office", "pets"]\n', encoding="utf-8")
+    d = deploy.load(p, env={})
+    assert "office" not in household.seed(d)[0]["criteria"]["enabled"]
+    s = household.default_settings(False)
+    s["criteria"]["enabled"] = ["pets", "summer"]
+    assert not [e for e in household.settings_errors(s, []) if e["path"].startswith("criteria.enabled")]
+    assert household.drop_retired(s)["criteria"]["enabled"] == []

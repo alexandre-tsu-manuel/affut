@@ -2,7 +2,7 @@
 
     criteria.registry()                       # the file, validated
     criteria.resolved(household, deploy)      # + destination and custom criteria, + "enabled", "available", "weight"
-    criteria.enabled("pets")                  # is this criterion active for the household
+    criteria.enabled("parking")               # is this criterion active for the household
 """
 from __future__ import annotations
 

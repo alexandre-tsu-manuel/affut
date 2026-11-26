@@ -21,6 +21,18 @@ from pathlib import Path
 from . import deal
 from . import deploy as deploy_mod
 
+# Optional criteria removed in lot K (docs/ARCHITECTURE-K.md §12.1): they reflected one household's tastes. A stored
+# household or an affut.toml seed that still enables one stays valid: the id is dropped when read, never an error.
+RETIRED_OPTIONAL = frozenset({"office", "pets", "summer", "layout", "aesthetic"})
+
+
+def drop_retired(settings: dict) -> dict:
+    """`settings` with the retired optional criteria removed from criteria.enabled (in place; returned)."""
+    crit = settings.get("criteria") if isinstance(settings, dict) else None
+    if isinstance(crit, dict) and isinstance(crit.get("enabled"), list):
+        crit["enabled"] = [c for c in crit["enabled"] if c not in RETIRED_OPTIONAL]
+    return settings
+
 USAGES = ("collect", "enrich", "display")
 MAX_DESTINATIONS = 6
 ID_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"          # userdb.CODE_ALPHABET
@@ -107,7 +119,7 @@ def seed_errors(seed: Mapping, pack_fr: bool = True, use_jsonschema: bool | None
         from . import criteria
         optional = {c["id"] for c in criteria.registry() if c["kind"] == "optional"}
         for i, cid in enumerate(settings["criteria"]["enabled"]):
-            if cid not in optional:
+            if cid not in optional and cid not in RETIRED_OPTIONAL:
                 errs.append({"path": f"criteria.enabled.{i}", "message": "critère optionnel inconnu"})
     return errs
 
@@ -191,7 +203,7 @@ def settings_errors(s, destinations: list[dict], use_jsonschema: bool | None = N
     from . import criteria
     optional = {c["id"] for c in criteria.registry() if c["kind"] == "optional"}
     for i, cid in enumerate(s["criteria"]["enabled"]):
-        if cid not in optional:
+        if cid not in optional and cid not in RETIRED_OPTIONAL:
             errs.append({"path": f"criteria.enabled.{i}", "message": "critère optionnel inconnu"})
     return errs
 
@@ -204,6 +216,7 @@ def seed(d: deploy_mod.Deploy | None = None) -> tuple[dict, list[dict]]:
     if "household" not in d.raw:
         return default_settings(pack_fr), []
     settings, dests, _ = _split_seed(d.raw["household"], pack_fr)
+    drop_retired(settings)
     out = []
     for i, x in enumerate(dests):
         x = copy.deepcopy(dict(x))
@@ -369,6 +382,7 @@ def load(deploy: deploy_mod.Deploy | None = None) -> Household:
             if row is not None:
                 settings = default_settings(pack_fr)                     # keys added after the row was written
                 deploy_mod.deep_merge(settings, json.loads(row["data"]))
+                drop_retired(settings)
                 return Household(settings, read_destinations(conn), read_members(conn), row["revision"],
                                  row["updated_at"], row["updated_by"], "db",
                                  read_custom(conn) + read_local(conn))
