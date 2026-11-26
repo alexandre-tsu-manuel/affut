@@ -578,7 +578,8 @@ def todo_state(db_path: Path | None = None, site: str | None = None, photos: boo
     the cuts first). A page opened PHOTO_TRIES times by such an extension without any photo of the ad arriving is
     not proposed again: it goes to `problems`.
 
-    A household that BUYS (lot H §11.2): nothing to open, ([], []): the captures are "location seulement"."""
+    A household that BUYS (lot H §11.2): nothing to open, ([], []). The captures read sale pages (app/appart/
+    sale_rules.py, NOT VALIDATED), but this list ranks by the rent cuts (rent_max, €/m²): it stays rent-only."""
     if _buying():
         return [], []
     state = _backend_state()

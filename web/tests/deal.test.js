@@ -87,7 +87,7 @@ test('lot B: search number, cuts, gap between publications, map bubble', () => {
   const mb = deal.mapBubble(sale(), null, HH);
   assert.equal(mb.value, 349000); assert.equal(plain(mb.text), '349 000 €'); assert.equal(plain(mb.monthly), '≈ 1 920 € par mois');
   assert.equal(deal.mapBubble(sale(), null, {}).monthly, null); assert.deepEqual(deal.mapBubble(rental, null, HH), { kind: 'rent' });
-  assert.deepEqual(deal.SALE_UNVALIDATED, ['bienici']);
+  assert.deepEqual(deal.SALE_UNVALIDATED, ['bienici', 'jinka', 'mail', 'captures']);
 });
 
 test('no label of the buy side speaks of rent', () => {

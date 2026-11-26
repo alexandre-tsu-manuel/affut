@@ -96,6 +96,7 @@ def as_served(doc: dict, allowed=()) -> dict:
     doc = json.loads(json.dumps(doc))
     for site in doc["sites"]:
         site["autopilot"] = {**(site.get("autopilot") or {}), "allowed": site["id"] in allowed}
+        site["autopilot"].pop("start_search_buy", None)       # served as `start_search` to a household that buys only
     return doc
 
 

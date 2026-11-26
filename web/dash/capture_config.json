@@ -1,7 +1,7 @@
 {
-  "config_version": 5,
+  "config_version": 6,
   "schema": 1,
-  "updated_at": "2026-11-17T14:30:00Z",
+  "updated_at": "2026-11-26T10:00:00Z",
   "min_ext": "0.5.0",
   "limits": {
     "html": 600000,
@@ -373,7 +373,7 @@
       ],
       "search_paths": [
         {
-          "re": "^/(?:annonce|proximite)/locations?-[a-z0-9-]+/?$",
+          "re": "^/(?:annonce|proximite)/(?:locations?|ventes?)-[a-z0-9-]+/?$",
           "flags": "i"
         },
         {
@@ -489,7 +489,8 @@
         ]
       },
       "autopilot": {
-        "start_search": "https://www.pap.fr/annonce/location-appartement"
+        "start_search": "https://www.pap.fr/annonce/location-appartement",
+        "start_search_buy": "https://www.pap.fr/annonce/vente-appartement"
       },
       "walk": {
         "can_complete": true

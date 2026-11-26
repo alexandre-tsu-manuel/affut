@@ -169,6 +169,9 @@ def get_household(actor: Actor = Depends(auth.current_actor)):
         item = {"id": name, "enabled": name in enabled, "supported": deal.source_supported(name, kind)}
         if not item["supported"]:
             item["reason"] = "rent_only"
+        elif kind == "buy" and name in ("mail", "captures"):
+            from appart import sale_rules             # the sites whose sale reading is a hypothesis (docs/SOURCES.md)
+            item["sale_unvalidated"] = sale_rules.unvalidated(("leboncoin", "seloger", "pap"))
         sources.append(item)
     body = {"revision": h.revision, "name": s.get("name"),
             "members": [_member_public(r, False) for r in members],
