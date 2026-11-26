@@ -484,7 +484,7 @@ x_piece_bureau · 20 annonces · 0 appel (12 réponses du modèle manquantes : -
   #812  T3 65 m² Chatou          oui      conf. 0,70  « 2 chambres pour 1 occupée(s) »
         https://affut.example.org/a/k3f9zq2m
         bureau_cite : inconnu (pas encore demandé)
-  #790  T2 48 m² Houilles        non      conf. 0,50  « 1 chambre(s), aucun bureau cité »
+  #790  T2 48 m² Bois-Clairet        non      conf. 0,50  « 1 chambre(s), aucun bureau cité »
   …
 Répartition : oui 9 · non 7 · inconnu 4 (20 %)      Avertissements : aucun
 ```
