@@ -52,7 +52,7 @@ Details of the commands: [INSTALL.md](INSTALL.md); every key: [CONFIGURATION.md]
    site until the user has confirmed they are allowed to use it ([SOURCES.md](SOURCES.md),
    [DISCLAIMER.md](../DISCLAIMER.md)). Without that confirmation, keep `enabled = ["captures"]`. In buy mode this rule
    applies identically: collecting sales on Bien'ici is an automated collection like any other.
-6. **Never turn on the extension's automatic walk** for the user (sites declared in Réglages, the extension's
+6. **Never turn on the extension's automatic walk** for the user (sites declared in the Réglages (settings) page, the extension's
    checkbox). Explain that it exists and that it is theirs to turn on, if the site allows it.
 7. **Never click, open or fetch a link of an e-mail** (alert verification, account confirmation, magic link). A
    `verification` message seen by `mail check` is confirmed by the user, from their own mail client.
@@ -139,8 +139,8 @@ searches send. **In buy mode the `mail` source is rent-only: skip this step** (`
   site, "N alerts recognised" or "no alert received: check the alert on the site". Copy the id it prints into
   `[sources.mail] authserv_id`.
 - **3c. Which alerts on which sites.** On each site of `sites`, the user saves a search with their criteria (zone,
-  budget, rooms) and an e-mail alert to the dedicated mailbox, at the highest frequency offered (walkthrough per site:
-  [SOURCES.md](SOURCES.md), "Alertes e-mail"). A site often sends a confirmation e-mail first: `mail check` shows it
+  budget, rooms) and an e-mail alert to the dedicated mailbox, at the highest frequency offered (see
+  [SOURCES.md](SOURCES.md#email-alerts), "Email alerts"). A site often sends a confirmation e-mail first: `mail check` shows it
   as `verification`; **the user confirms it from their own mail client** (rule 7). When the alerts arrive and the
   user has confirmed rule 5, add `"mail"` to `[sources] enabled`.
 
@@ -155,8 +155,9 @@ value>`, `appart household destination add …`, or guide the owner in the Régl
 
 1. **Rent or buy?** One kind per installation (not "both"). Seed `[household.search] kind = "rent"` or `"buy"`;
    after: `appart household set search.kind '"buy"'`. In buy mode, say at once what does not work yet (the
-   "rent only" list of [CUSTOMIZE.md](CUSTOMIZE.md#renting-or-buying)): a single source, Bien'ici, whose
-   reading of sales is not validated; no e-mail alerts, no Jinka, no pages captured by the extension.
+   "rent only" list of [CUSTOMIZE.md](CUSTOMIZE.md#renting-or-buying)): `inli` and `cdchabitat` are rent only;
+   Bien'ici, Jinka, the e-mail alerts and the captured pages read sales from assumed rules, not validated yet
+   ([SOURCES.md](SOURCES.md#renting-or-buying)); `setup status` still skips the mailbox step in buy mode (step 3).
 2. **Budget**:
    - rent: maximum rent, minimum surface and rooms (`[household.budget] rent_max`, `surface_min`, `rooms_min`; after:
      `appart household set budget.rent_max 1600`), furnished accepted, flat share accepted (`[household.search]
@@ -172,7 +173,7 @@ value>`, `appart household destination add …`, or guide the owner in the Régl
      rate, write no `rate_pct` (or `null`): the cost criterion then scores on the price.
 3. **Zone**: region (only preset supplied: `idf`, written in `[region] preset`), then the zone: driving time around a
    destination, departments, communes or radius (`[household.search] zone`, `exclude_departments`; after:
-   `appart household set search.zone '{"kind": "departments", "codes": ["78", "92"]}'`).
+   `appart household set search.zone '{"kind": "departments", "codes": ["91", "94"]}'`).
 4. **Destinations**: for each, a name, coordinates (rule 8), the mode (`drive`, `transit`, `bike`) and its role
    (counts in the score, cut only, or information). Seed `[[household.destinations]]`, ids `d_` then 8 characters
    among `a-h j k m n p-z 2-9` (e.g. `d_office23`); after: `appart household destination add --label Office --lat
@@ -218,9 +219,9 @@ Ask the question in plain words and let the user list what matters ("no ground f
    needs the region's `context` data of step 6). Say what the method cannot know (a missing value is "unknown"; no
    negation is understood beyond the `none` list). `appart criteria test <id>` tries it at no cost.
 3. **A declarative criterion with one question read by a model** (`text`, `photos`), only with a model (5a).
-   Rephrase the sentence with the user, affirmative and checkable on a listing ("The flat has no close vis-à-vis"),
-   200 characters at most. Create it off: `appart criteria add "No vis-à-vis" --phrase "The flat has no close
-   vis-à-vis" --off` (options `--answer tri|scale`, `--polarity good|bad`, `--cut`, `--weight`, `--group`). Announce
+   Rephrase the sentence with the user, affirmative and checkable on a listing ("The flat is not overlooked by a close
+   building"), 200 characters at most. Create it off: `appart criteria add "Not overlooked" --phrase "The flat is not
+   overlooked by a close building" --off` (options `--answer tri|scale`, `--polarity good|bad`, `--cut`, `--weight`, `--group`). Announce
    its cost (rule 10: `appart criteria eval --id <id> --dry-run`), try it (`appart criteria test <id>`, one call), show
    the 5 answers and their quoted evidence, correct the phrase if the evidence is off (`appart criteria set <id>
    --phrase "…"`, cost announced again), then `appart criteria enable <id>`.
@@ -341,8 +342,9 @@ Tick each point in front of the user:
       database.
 - [ ] `criteria-wishlist.md`: every request has a decision; `appart criteria status`: each criterion has its
       evaluation rate ("N listings evaluated out of M"); every local criterion was read by the user before activation.
-- [ ] In the Réglages page, "Louer ou acheter" section: the chosen kind and, in buy mode, the sources marked
-      "location seulement dans cette version" and Bien'ici "vente : non validée".
+- [ ] In the Réglages page, "Louer ou acheter" (rent or buy) section: the chosen kind and, in buy mode, the sources
+      marked "location seulement dans cette version" (rent only in this version) and the sale sources marked
+      "vente : non validée" (sale: not validated).
 - [ ] Extension's automatic walk **not** turned on by you.
 
 End with a summary: what is installed, where the files are (`affut.toml`, secrets file, `criteria_dir`,

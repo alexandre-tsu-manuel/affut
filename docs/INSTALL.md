@@ -260,7 +260,7 @@ On the first start, if no owner has ever opened a session by SSO and at least on
 unused, the next start writes a new one:
 
 ```
-Affût : aucun propriétaire. Ouvrez https://affut.example.org/auth/bootstrap#t=afi_… (valable 24 h, usage unique)
+Affût: no owner yet. Open https://affut.example.org/auth/bootstrap#t=afi_… (valid 24 h, single use)
 ```
 
 To find it:

@@ -1,76 +1,207 @@
-# Sources d'annonces
+# Listing sources
 
-**Rappel.** Chaque utilisateur est seul responsable du respect des conditions d'utilisation des sites qu'il consulte
-et du droit applicable (voir [`DISCLAIMER.md`](../DISCLAIMER.md)). Les conditions d'un site peuvent interdire toute
-collecte automatisée : lisez-les avant d'activer une source, et n'activez que celles que vous avez le droit
-d'utiliser. Affût n'est affilié à aucun de ces sites.
+**Reminder.** Each user alone is responsible for complying with the terms of use of the sites they consult and with
+the applicable law (see [`DISCLAIMER.md`](../DISCLAIMER.md)). A site's terms may forbid any automated collection:
+read them before you enable a source, and enable only the sources you are allowed to use. Affût is not affiliated
+with any of these sites.
 
-Les sources actives se choisissent dans `affut.toml` :
+The active sources are chosen in `affut.toml`:
 
 ```toml
 [sources]
-enabled = ["captures"]       # parmi bienici, inli, cdchabitat, jinka, mail, captures
+enabled = ["captures"]       # among bienici, inli, cdchabitat, jinka, mail, captures
 ```
 
-La commande `python -m appart collect` (tâche planifiée) lance chaque source active, met à jour l'historique (baisses
-de loyer, retraits), recalcule les features et les doublons. `python -m appart status` affiche, par source, le dernier
-passage, les comptes et la dernière erreur.
+The command `python -m appart collect` (a scheduled task) runs each active source, updates the history (rent drops,
+withdrawals), and recomputes the features and the duplicates. `python -m appart status` shows, per source, the last
+run, the counts and the last error.
 
-## Les sources
+## The sources
 
-| Source | Ce qu'elle fait | Ce qu'elle exige |
+| Source | What it does | What it needs |
 |---|---|---|
-| `bienici` | Lit les pages de résultats publiques du site (réponses JSON que ses pages utilisent), commune par commune de la zone, puis vérifie qu'une annonce disparue est bien retirée. Aucune page de détail : la recherche donne déjà tout. | Rien d'autre que la zone de recherche (`communes_scope.json`, voir [REGION.md](REGION.md)). |
-| `inli` | Lit les pages de recherche par département et les pages de détail des annonces nouvelles ou modifiées (HTML). | La correspondance des départements dans `[sources.inli]` de la région (fournie pour `idf`). |
-| `cdchabitat` | Lit les pages de recherche par département et le détail des lots. N'appelle pas les adresses que le `robots.txt` du site interdit. | `[sources.cdchabitat]` de la région (fournie pour `idf`). |
-| `jinka` | Lit les annonces des alertes de **votre** compte Jinka par son API, en lecture seule (aucune modification du compte). | `AFFUT_JINKA_TOKEN` : le jeton de votre session. Il expire ; `status` indique sa date d'expiration. |
-| `mail` | Relève en lecture seule (IMAPS) une boîte dédiée qui reçoit les alertes e-mail de Leboncoin, SeLoger ou PAP, et en extrait les annonces. Vérifie l'expéditeur par l'en-tête `Authentication-Results` du serveur de la boîte. | `[sources.mail]` (`host`, `authserv_id`, `sites`…), `AFFUT_IMAP_USER`, `AFFUT_IMAP_PASSWORD`. Une boîte réservée à cet usage. |
-| `captures` | Traite les pages que les membres ont ouvertes eux-mêmes dans Chrome et que l'extension a copiées vers Affût. Aucune requête réseau. | L'extension ([EXTENSION.md](EXTENSION.md)) et un jeton d'API par membre. |
+| `bienici` | Reads the site's public result pages (the JSON answers its pages use), town by town over the zone, then checks that a listing that disappeared has really been withdrawn. No detail page: the search already gives everything. | Nothing but the search zone (`communes_scope.json`, see [REGION.md](REGION.md)). |
+| `inli` | Reads the search pages per department and the detail pages of new or changed listings (HTML). | The department mapping in the region's `[sources.inli]` (supplied for `idf`). |
+| `cdchabitat` | Reads the search pages per department and the detail of the units. Does not call the addresses that the site's `robots.txt` forbids. | The region's `[sources.cdchabitat]` (supplied for `idf`). |
+| `jinka` | Reads the listings of the alerts of **your** Jinka account through its API, read-only (the account is never changed). | `AFFUT_JINKA_TOKEN`: the token of your session. It expires; `status` shows its expiry date. |
+| `mail` | Reads, read-only (IMAPS), a dedicated mailbox that receives the e-mail alerts of Leboncoin, SeLoger or PAP, and extracts the listings from them. Checks the sender through the `Authentication-Results` header written by the mailbox's server. See [Email alerts](#email-alerts). | `[sources.mail]` (`host`, `authserv_id`, `sites`…), `AFFUT_IMAP_USER`, `AFFUT_IMAP_PASSWORD`. A mailbox reserved for this use. |
+| `captures` | Processes the pages that the members opened themselves in Chrome and that the extension copied to Affût. No network request. | The extension ([EXTENSION.md](EXTENSION.md)) and one API token per member. |
 
-Les alertes e-mail et l'extension sont la voie prévue pour les sites qui ne veulent pas de visite automatisée :
-Affût ne lit alors que ce que le site vous a envoyé ou que vous avez affiché vous-même.
+E-mail alerts and the extension are the intended way for sites that do not want automated visits: Affût then reads
+only what the site sent you or what you displayed yourself.
 
-## Location ou achat
+## Email alerts
+
+Leboncoin, SeLoger and PAP block automated access from a server. Their saved searches can send e-mail alerts
+instead; the `mail` source reads those e-mails in a mailbox and stores the listings they describe. The code is
+`app/appart/mail.py`.
+
+### A dedicated mailbox
+
+Create an address used for the alerts and nothing else, with IMAP access enabled (an app password when the provider
+offers one). Affût reads every message of the configured folders: a personal mailbox would put your own mail in its
+database and its `mail` folder.
+
+Credentials come from the environment only, through the secrets file of the deployment
+([`deploy/affut.env.example`](../deploy/affut.env.example), step 3):
+
+```sh
+AFFUT_IMAP_USER=alerts@example.org
+AFFUT_IMAP_PASSWORD=...
+```
+
+The password is used for the IMAP `LOGIN` only, and is never logged, stored or printed; error messages mask it, and
+`mail check` shows the user name masked (`a***@example.org`). The former `[sources.mail] env_file` (a `KEY=value`
+file) is still read, with a deprecation warning; the environment variables win over it, variable by variable.
+
+The server is described in `[sources.mail]` of `affut.toml` ([CONFIGURATION.md](CONFIGURATION.md)):
+
+| Key | Default | Role |
+|---|---|---|
+| `host` | (required) | IMAP server, reached over TLS (IMAPS). |
+| `port` | `993` | IMAPS port. |
+| `tls_hostname` | `host` | Name expected in the server certificate, when it names another host than `host`. The certificate is always verified. |
+| `authserv_id` | none | The server's id at the start of its `Authentication-Results` header (see the sender check below). `mail check` prints the value to copy. |
+| `folders` | `["INBOX"]` | The folders read, in this order. Add the spam folder if alerts land there. |
+| `sites` | `["leboncoin", "seloger", "pap"]` | The sites whose alerts you expect: each gets a run row at every poll (`status`), and `mail check` reports on each. |
+
+The e-mails fetched are saved under `paths.mail_dir` (by default `<var_dir>/mail`), one `.eml` file per message, in
+folders of mode `700` and files of mode `600`. At most 200 new messages are fetched per folder and per run; the rest
+come at the next run.
+
+### Read-only access
+
+Affût sends only `LOGIN`, `EXAMINE` (the read-only form of `SELECT`), `UID SEARCH`, `UID FETCH … BODY.PEEK[]` and
+`LOGOUT`. No flag changes (messages stay unread), nothing is moved or deleted, nothing is sent. A message is known by
+its folder, the folder's `UIDVALIDITY` and its UID, so a run fetches only the messages it has not seen; the same
+message found in two folders (or after a `UIDVALIDITY` reset) is stored once.
+
+The e-mails are untrusted input. The only network connection of the mail code is the IMAP one: links are never
+opened, pictures never downloaded. A tracking link whose target can be read in the link itself is decoded offline;
+otherwise it is counted as opaque. A listing is accepted only when its link points to the site of the sender, and
+when the receiving server did not flag the message as failing authentication: if the server's verdict (the topmost
+`Authentication-Results` header, or the topmost one carrying `authserv_id` when it is set, plus the authentication
+tests of `X-Spam-Status`) shows neither a DKIM or SPF pass for the site's domain nor a DMARC pass, the listings of that
+message are ignored. Without any verdict in the message, nothing is rejected on this ground: set `authserv_id` so
+that a header added by someone else upstream is not taken for your server's.
+
+### Checking the mailbox: `mail check`
+
+```sh
+set -a; . deploy/affut.env; set +a        # the credentials, in the environment of the command
+cd app && uv run python -m appart mail check
+```
+
+`mail check` opens the mailbox read-only and stores nothing (no file, no database row). It prints:
+
+- the server, the masked user and where the credentials came from (environment or the deprecated `env_file`);
+- per folder, the number of messages, or the error if it cannot be opened;
+- the `authserv_id` values seen in the `Authentication-Results` headers, and the one configured: none (with the value
+  to copy into `[sources.mail] authserv_id`), not seen in the messages read, or seen;
+- the date, folder, kind and sender domain of the last 30 messages, newest first;
+- per configured site, "N alerts recognised" or "no alert received: check the alert on the site";
+- the number of `verification` messages (a site asking to confirm an alert or an account): open them in your own mail
+  client and confirm there, never from the server.
+
+It exits with code 1 when the connection fails or a folder cannot be opened, 0 otherwise.
+
+### How the mail job runs
+
+There is no separate timer for the mailbox. When `"mail"` is in `[sources] enabled`, every `collect` (every 3 hours
+with the proposed schedule) polls the mailbox after the other sources and before the captures; a mailbox problem is
+logged and never stops the collection. `python -m appart mail` runs the same poll by hand and prints what was fetched
+per folder, the kinds of the messages processed, the listings seen, new, changed and out of scope per site, the
+errors, and what needs a look (see below). It exits with code 1 when the mailbox could not be read. Two polls never
+run at the same time: the second one does nothing.
+
+A poll fetches the new messages, classifies and parses those not parsed yet, and stores the listings under the
+sources `leboncoin`, `seloger` and `pap`, then recomputes their features. A listing outside the household's search
+(zone, rooms, surface) is set aside as for the other sources. An alert e-mail is not a sign that a listing is still
+online: listings that come from e-mails are never marked missing or withdrawn. When the same listing is also known
+from a page captured by the extension, the e-mail only updates its rent (or its price, for a sale).
+
+### Which alert e-mails are understood
+
+A message is classified from its sender, its subject and the ad links it holds:
+
+| Kind | Messages | What is read |
+|---|---|---|
+| `lbc_alert` | From `leboncoin.fr`, with ad links of the site (`/ad/<category>/<id>`, or the older `…/<id>.htm`), or an alert subject | Every ad of the e-mail, HTML or plain text: price, surface, rooms, bedrooms, town and postal code, property type, a picture; for an e-mail about a single ad, the subject fills what the body lacks. |
+| `seloger_alert` | From `seloger.com`: new listings, the digest of a saved search, price drop, an agency's "exclusivités" | The ad blocks of the e-mail. Their links are opaque tracking addresses, never followed: when the e-mail does not write the ad's own address (only the price-drop alert does), the ad is identified by its picture (id `img-<key>`) until it is known under its real id. |
+| `pap_alert` | From `pap.fr`, one ad per e-mail (ad addresses `…-r<digits>`) | The ad's card: price, surface, rooms, town; not the text around it, which is the site's promotion. |
+| `verification` | A code, a confirmation, an account or alert creation or deletion | Nothing: shown by `mail check`, for you to confirm in your own mail client. |
+| `jinka_code` | A login code or magic link from `jinka.fr` | Nothing: it is only recognised. |
+| `other` | Anything else | Nothing. |
+
+The alerts of all three sites are recognised whatever `sites` says; `sites` only decides which sites are expected and
+reported on. Sale alerts are read with assumed rules: see [Sale mode of the mail alerts, captures and
+Jinka](#sale-mode-of-the-mail-alerts-captures-and-jinka-not-validated).
+
+### Setting up the alerts
+
+On each site you want to follow, save a search with the household's criteria (zone, budget, rooms) and an e-mail alert
+sent to the dedicated mailbox. **Choose the highest frequency the site offers (immediate, or "as soon as a listing is
+published").** Affût only knows what the e-mails contain and reads the mailbox at each collect: an immediate alert
+brings a listing in at the next run, while a daily digest can hold it back by up to a day, which matters in a market
+where good flats go fast. The site often sends a confirmation e-mail first: `mail check` shows it as `verification`.
+When `mail check` shows alerts for each site and you have confirmed that you may use the sources (see the reminder at
+the top), add `"mail"` to `[sources] enabled`.
+
+### Messages not understood
+
+Nothing is lost and the mailbox is never changed:
+
+- every message fetched is kept as its `.eml` file with a row in the database, whatever its kind;
+- an alert e-mail in which no listing was recognised (an unknown layout, or every link opaque) is reported as a
+  **PROBLEM** by `python -m appart mail` and `python -m appart status`, with its subject and the reason, and the run of
+  its site records the error;
+- an e-mail from one of the three sites classified `other` is listed as a `note` by the same commands;
+- an e-mail whose sender fails the authentication check is stored, but its listings are ignored and the reason is
+  recorded;
+- when a parser improves, the alert e-mails without any listing are retried by the next poll on their own (the
+  parser version changed). `python -m appart mail --reparse` classifies and parses again every stored e-mail, without
+  any IMAP connection; `--reparse --site leboncoin` (or `seloger`, `pap`) only that site's alert e-mails.
+
+## Renting or buying
 
 A household that buys (`household set search.kind '"buy"'`) collects only with the sources that can read sales:
 `bienici`, `jinka`, `mail` (Leboncoin, SeLoger and PAP alerts) and `captures` (Leboncoin, SeLoger and PAP pages
 opened in Chrome). Every one of them reads sales from **assumed** rules, not yet checked against real pages: see
-"Bien'ici en vente : non validée" below and "Sale mode of the mail alerts, captures and Jinka". `inli` and
-`cdchabitat` are social landlords: they only let, and stay « location seulement » :
+"Bien'ici sale mode: not validated" below and "Sale mode of the mail alerts, captures and Jinka". `inli` and
+`cdchabitat` are social landlords: they only let, and stay « location seulement » (rent only):
 
-- la collecte les saute et l'écrit dans son journal (une ligne par source, jamais une erreur) ;
-- `status` les liste sous « location seulement » ;
-- `config check` les signale par un avertissement, sans échouer.
+- the collection skips them and says so in its log (one line per source, never an error);
+- `status` lists them under "rentals only (not collected for a purchase)";
+- `config check` reports them with a warning, without failing.
 
-Les annonces de location déjà en base sont gardées telles quelles. Un foyer qui revient à la location les retrouve.
+Rental listings already in the database are kept as they are. A household that goes back to renting finds them again.
 
-### Bien'ici en vente : non validée
+### Bien'ici sale mode: not validated
 
-La lecture des annonces de vente de Bien'ici n'a jamais été confrontée à une vraie réponse du site. Les noms des
-champs d'une vente (prix hors honoraires, honoraires, charges de copropriété, taxe foncière, nombre de lots,
-procédure, neuf) sont **supposés**. Ils tiennent dans une seule table, `SALE_FIELDS`, en tête de
-`app/appart/sources/bienici.py`. Chaque champ est lu avec `.get` : un nom faux donne une valeur inconnue, jamais une
-erreur ni un faux chiffre. Le prix lui-même (`price`) est le même champ qu'en location.
+The reading of Bien'ici sale listings has never been checked against a real answer of the site. The field names of a
+sale (price without fees, fees, condo fees, property tax, number of lots, procedure, new build) are **assumed**. They
+are held in a single table, `SALE_FIELDS`, at the top of `app/appart/sources/bienici.py`. Each field is read with
+`.get`: a wrong name gives an unknown value, never an error or a false figure. The price itself (`price`) is the same
+field as for a rental.
 
-Tant que ce n'est pas validé :
+Until this is validated:
 
-- la constante `SALE_VALIDATED` vaut `False` ;
-- chaque collecte d'achat écrit un avertissement dans le journal ;
-- `status` affiche « vente non validée » sous `bienici` ;
-- la page Réglages le dit dans sa section Achat.
+- the constant `SALE_VALIDATED` is `False`;
+- each buying collection logs a warning;
+- `status` shows "sale NOT VALIDATED" under `bienici`;
+- the Réglages (settings) page says so in its buying section.
 
-Pour valider (à faire à la main, par le propriétaire de l'installation, jamais par un test) :
+To validate it (by hand, by the owner of the installation, never by a test):
 
-1. Ouvrir une recherche de vente sur le site dans votre navigateur. Dans les outils de développement, onglet
-   Réseau, enregistrer la réponse de `realEstateAds.json` (une page de résultats).
-2. L'anonymiser : remplacer adresses, références, noms d'agence, téléphones, adresses des photos et coordonnées par
-   des valeurs fictives ; garder les noms des champs et le type des valeurs. Ne garder que trois ou quatre annonces,
-   dont une avec honoraires à la charge de l'acquéreur et une en viager ou occupée si possible.
-3. Remplacer `app/tests/fixtures/bienici_search_buy.json` par cette réponse.
-4. Corriger `SALE_FIELDS` (et `FEES_PAYER` pour les valeurs de la personne qui paie les honoraires) selon les vrais
-   noms. Puis ajuster les valeurs attendues de `test_bienici_sale_fields_through_the_mapping_table`
-   (`app/tests/test_parsers.py`).
-5. Passer `SALE_VALIDATED` à `True`, retirer la mention « non validée » de la page Réglages (`dealview.js`), lancer
+1. Open a sale search on the site in your browser. In the developer tools, Network tab, save the answer of
+   `realEstateAds.json` (one page of results).
+2. Anonymise it: replace addresses, references, agency names, phone numbers, photo addresses and coordinates with
+   fictitious values; keep the field names and the value types. Keep only three or four listings, among them one with
+   fees paid by the buyer and, if possible, one sold as a life annuity (viager) or occupied.
+3. Replace `app/tests/fixtures/bienici_search_buy.json` with this answer.
+4. Correct `SALE_FIELDS` (and `FEES_PAYER` for the values that name who pays the fees) after the real names. Then
+   adjust the expected values of `test_bienici_sale_fields_through_the_mapping_table` (`app/tests/test_parsers.py`).
+5. Set `SALE_VALIDATED` to `True`, remove the « non validée » mention from the Réglages page (`dealview.js`), and run
    `cd app && uv run pytest`.
 
 ### Sale mode of the mail alerts, captures and Jinka: NOT VALIDATED
@@ -103,7 +234,7 @@ What the code guarantees whatever the tables say:
 
 While a site is not validated: each collect of a buying household logs a warning per site, `status` prints
 "NOT VALIDATED" under `jinka` and in its "sale pages and alert e-mails" section, and the Réglages page shows the badge
-« vente : non validée » next to `jinka`, `mail` and `captures` (with the sites concerned).
+« vente : non validée » (sale: not validated) next to `jinka`, `mail` and `captures` (with the sites concerned).
 
 The extension needs no new code: `web/dash/capture_config.json` already matches the Leboncoin and SeLoger sale
 addresses, now accepts PAP's `/annonce/vente-…` searches, and gives PAP an `autopilot.start_search_buy`. The server
@@ -134,31 +265,30 @@ To be done by hand by the owner of the installation, never by a test (no test or
 5. Set `SALE_VALIDATED[site] = True`, remove the site from `SALE_UNVALIDATED` in `web/static/js/deal.js` once mail,
    captures and Jinka are all validated, and run `cd app && uv run pytest`.
 
-## Sobriété des requêtes
+## Request restraint
 
-- Une seule requête à la fois par site, avec une pause minimale entre deux requêtes au même hôte
-  (`[advanced.http] delay_seconds`, 1,5 s par défaut), et un nombre maximal de pages de détail et de vérifications
-  de retrait par passage (`[advanced.collect]`).
-- Un passage de collecte toutes les quelques heures suffit à suivre un marché locatif ; le planning proposé est de
-  3 heures.
-- Une source qui reçoit un refus ou une page de vérification s'arrête pour ce passage, sans contourner.
-- Les photos sont téléchargées une fois et gardées dans `var/`.
+- One request at a time per site, with a minimum pause between two requests to the same host
+  (`[advanced.http] delay_seconds`, 1.5 s by default), and a maximum number of detail pages and withdrawal checks
+  per run (`[advanced.collect]`).
+- One collection run every few hours is enough to follow a rental market; the proposed schedule is every 3 hours.
+- A source that gets a refusal or a verification page stops for that run, without working around it.
+- Photos are downloaded once and kept in `var/`.
 
-## Le parcours automatique de l'extension
+## The extension's automatic walk
 
-L'extension sait aussi parcourir seule une recherche et ouvrir les annonces à compléter (« autopilote »). Ce mode est
-**désactivé par défaut** et exige **deux déclarations** :
+The extension can also walk through a search by itself and open the listings to complete (« autopilote »). This mode
+is **off by default** and requires **two declarations**:
 
-1. Le propriétaire du foyer déclare, dans la page Réglages, que le foyer a obtenu l'**autorisation du site** pour ce
-   parcours automatisé. <!-- à vérifier après lot G -->
-2. Chaque membre coche, dans les réglages de son extension, sa propre déclaration pour ce site.
+1. The owner of the household declares, in the Réglages page, that the household has obtained the **site's
+   permission** for this automated walk. <!-- to check after lot G -->
+2. Each member ticks, in the settings of their extension, their own declaration for this site.
 
-Sans les deux, le bouton du parcours reste inactif et l'extension dit pourquoi. N'activez ce mode que si le site vous
-y autorise expressément.
+Without both, the walk button stays inactive and the extension says why. Turn this mode on only if the site expressly
+allows it.
 
-## Ajouter une source
+## Adding a source
 
-Le code des sources est dans `app/appart/sources/` (une classe par site, `base.py` pour le contrat), les analyseurs
-d'e-mails dans `app/appart/mail.py`, ceux des pages capturées dans `app/appart/capture_parsers.py`. Toute
-contribution d'une nouvelle source doit s'accompagner de pages d'exemple anonymisées dans `app/tests/fixtures/` : les
-tests ne font aucune requête réseau. Voir [CONTRIBUTING.md](CONTRIBUTING.md).
+The code of the sources is in `app/appart/sources/` (one class per site, `base.py` for the contract), the e-mail
+parsers in `app/appart/mail.py`, those of captured pages in `app/appart/capture_parsers.py`. Every contribution of a
+new source must come with anonymised sample pages in `app/tests/fixtures/`: the tests make no network request. See
+[CONTRIBUTING.md](CONTRIBUTING.md).

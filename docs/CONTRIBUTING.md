@@ -1,24 +1,23 @@
-# Contribuer
+# Contributing
 
-Merci de l'intérêt. Affût est un petit projet maintenu bénévolement ; les contributions ciblées (une source, une
-région, une correction, un test) sont les plus faciles à accueillir. Pour un changement plus large, ouvrez d'abord
-un ticket pour en discuter.
+Thank you for your interest. Affût is a small project maintained by volunteers; focused contributions (a source, a
+region, a fix, a test) are the easiest to take in. For a larger change, please open an issue first to discuss it.
 
-## Organisation du dépôt
+## Repository layout
 
-| Dossier | Contenu |
+| Folder | Contents |
 |---|---|
-| `app/` | Collecte, base des annonces, features, doublons, trajets, enrichissement (`python -m appart …`). |
-| `web/` | Serveur FastAPI (`dash/`) et page sans framework (`static/`). |
-| `extension/` | Extension Chrome (Manifest V3). |
-| `data/build/`, `routing/` | Construction des données de région, moteur de routage. |
-| `regions/`, `packs/` | Préréglages de région et règles propres à un pays. |
+| `app/` | Collection, listings database, features, duplicates, travel times, enrichment (`python -m appart …`). |
+| `web/` | FastAPI server (`dash/`) and framework-free page (`static/`). |
+| `extension/` | Chrome extension (Manifest V3). |
+| `data/build/`, `routing/` | Building the region data, routing engine. |
+| `regions/`, `packs/` | Region presets and country-specific rules. |
 | `deploy/` | Docker, systemd, nginx, Caddy. |
-| `docs/` | Documentation ; [ARCHITECTURE.md](ARCHITECTURE.md) décrit le modèle et les choix. |
+| `docs/` | Documentation; [ARCHITECTURE.md](ARCHITECTURE.md) describes the model and the design decisions. |
 
-## Lancer les tests
+## Running the tests
 
-Prérequis : Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 20+.
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 20+.
 
 ```sh
 cd app && uv run pytest
@@ -26,41 +25,42 @@ cd web && uv run pytest && node --test
 cd extension && node --test
 ```
 
-Les tests ne font **aucune requête réseau** vers un site d'annonces : ils lisent des pages d'exemple dans
-`app/tests/fixtures/`. L'intégration continue (`.github/workflows/tests.yml`) lance ces quatre suites.
+The tests make **no network request** to a listing site: they read sample pages in `app/tests/fixtures/`.
+Continuous integration (`.github/workflows/tests.yml`) runs these four suites.
 
-Jeu de démonstration (annonces fictives, aucune donnée réelle) pour voir la page sans rien installer d'autre :
-voir le [README](../README.md#essayer-sans-rien-configurer).
+Demo data set (fictional listings, no real data) to see the page without installing anything else: see the
+[README](../README.md#try-it-in-2-minutes).
 
-## Règles du projet
+## Project rules
 
-- **Aucun secret, aucune donnée personnelle** dans le dépôt : pas de vraie adresse, de vrai nom, de vrai employeur,
-  de vraie annonce identifiable. Les exemples utilisent `example.org`, des noms génériques et des lieux publics.
-  Une page d'exemple tirée d'un vrai site doit être anonymisée (noms, téléphones, références, photos).
-- **Pas de requête vers un site d'annonces dans les tests**, ni dans l'intégration continue.
-- **Texte dans la page** : tout texte venu d'une annonce, d'un membre ou du serveur est inséré avec `textContent` (ou
-  `setAttribute`), jamais avec `innerHTML`.
-- **Migrations additives** : on ajoute des tables ou des colonnes, on ne renomme ni ne supprime ; une installation
-  existante doit démarrer sans intervention.
-- **Configuration** : une nouvelle clé d'`affut.toml` va dans `app/appart/schema/affut.schema.json`, avec son rôle dans
-  `scripts/config_reference.py` ; régénérez le tableau de [CONFIGURATION.md](CONFIGURATION.md)
-  (`cd app && uv run python ../scripts/config_reference.py --write`). Un test vérifie qu'il est à jour.
-- **Sobriété envers les sites** : une source respecte le client HTTP commun (`app/appart/http.py` : pause par hôte,
-  arrêt sur page de vérification), et ne contourne aucune protection.
+- **No secret and no personal data** in the repository: no real address, real name, real employer or identifiable
+  real listing. Examples use `example.org`, generic names and public places. A sample page taken from a real site
+  must be anonymised (names, phone numbers, references, photos).
+- **No request to a listing site in the tests**, nor in continuous integration.
+- **Text in the page**: any text that comes from a listing, a member or the server is inserted with `textContent` (or
+  `setAttribute`), never with `innerHTML`.
+- **Additive migrations**: tables or columns are added, never renamed or removed; an existing installation must start
+  without any manual step.
+- **Configuration**: a new `affut.toml` key goes into `app/appart/schema/affut.schema.json`, with its role in
+  `scripts/config_reference.py`; regenerate the table in [CONFIGURATION.md](CONFIGURATION.md)
+  (`cd app && uv run python ../scripts/config_reference.py --write`). A test checks that it is up to date.
+- **Restraint towards the sites**: a source goes through the shared HTTP client (`app/appart/http.py`: pause per host,
+  stop on a verification page) and bypasses no protection.
 
-## Ajouter une source
+## Adding a source
 
-1. Une classe dans `app/appart/sources/`, sur le modèle de `base.py`.
-2. Des pages d'exemple anonymisées dans `app/tests/fixtures/` et les tests qui les lisent.
-3. Une ligne dans [SOURCES.md](SOURCES.md) : ce que la source lit, ce qu'elle exige.
-4. Vérifiez vous-même que les conditions du site permettent ce que fait la source ; dites-le dans la demande de fusion.
+1. A class in `app/appart/sources/`, modelled on `base.py`.
+2. Anonymised sample pages in `app/tests/fixtures/` and the tests that read them.
+3. A line in [SOURCES.md](SOURCES.md): what the source reads, what it requires.
+4. Check for yourself that the site's terms allow what the source does; say so in the pull request.
 
-## Ajouter une région
+## Adding a region
 
-Un dossier `regions/<id>/region.toml` (clés décrites dans [REGION.md](REGION.md)), testé avec
-`python -m appart region check` puis une construction complète. Indiquez la licence de chaque jeu de données.
+A folder `regions/<id>/region.toml` (keys described in [REGION.md](REGION.md)), tested with
+`python -m appart region check` and then a full build. State the licence of each dataset.
 
-## Demandes de fusion
+## Pull requests
 
-Petites et ciblées, avec les tests verts. Le texte de l'interface et la documentation sont en français. En proposant
-une contribution, vous acceptez qu'elle soit publiée sous la licence MIT du projet.
+Small and focused, with the tests green. The text of the interface (web page and extension) is in French; the
+documentation, code comments, log lines and commit messages are in English. By submitting a contribution, you agree
+that it is published under the project's MIT licence.

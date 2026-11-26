@@ -1,91 +1,90 @@
-# Connexion par SSO
+# Sign-in with SSO
 
-Affût n'a pas de mot de passe : chaque membre se connecte avec un compte qu'il a déjà chez un fournisseur
-d'identité. Vous créez une « application » chez ce fournisseur, puis vous déclarez son identifiant dans `affut.toml`
-et son secret dans le fichier d'environnement.
+Affût has no passwords: each member signs in with an account they already have at an identity provider. You create
+an "application" at that provider, then declare its identifier in `affut.toml` and its secret in the environment
+file.
 
-## Principe commun
+## Common principle
 
-1. Choisissez une **clé** pour le fournisseur : `[a-z][a-z0-9_]`, 24 caractères au plus (`google`, `microsoft`,
-   `sso`…). Elle apparaît dans l'URL de retour et dans le nom de la variable du secret. Ne la changez plus une fois
-   des membres connectés : leurs comptes sont rattachés à cette clé, et il faudrait les inviter à nouveau.
-2. L'**URL de retour** (redirect URI, callback URL) à déclarer chez le fournisseur est exactement :
+1. Choose a **key** for the provider: `[a-z][a-z0-9_]`, 24 characters at most (`google`, `microsoft`, `sso`…). It
+   appears in the callback URL and in the name of the secret's variable. Do not change it once members have signed
+   in: their accounts are tied to that key, and they would have to be invited again.
+2. The **callback URL** (redirect URI) to declare at the provider is exactly:
 
    ```
-   <public_url>auth/callback/<clé>
+   <public_url>auth/callback/<key>
    ```
 
-   Avec `public_url = "https://affut.example.org/"` et la clé `google` :
-   `https://affut.example.org/auth/callback/google`. Derrière un préfixe (`https://example.org/affut/`) :
-   `https://example.org/affut/auth/callback/google`. La commande `appart config show` affiche, pour chaque
-   fournisseur, la valeur `callback_url` à copier.
-3. Dans `affut.toml` :
+   With `public_url = "https://affut.example.org/"` and the key `google`:
+   `https://affut.example.org/auth/callback/google`. Behind a prefix (`https://example.org/affut/`):
+   `https://example.org/affut/auth/callback/google`. The command `appart config show` prints, for each provider, the
+   `callback_url` value to copy.
+3. In `affut.toml`:
 
    ```toml
    [auth.providers.google]
    preset = "google"                      # google | microsoft | apple | gitlab | github | oidc
    client_id = "…"
-   # label = "Google"                     # texte du bouton
+   # label = "Google"                     # button text
    ```
 
-4. Dans le fichier d'environnement : `AFFUT_AUTH_GOOGLE_CLIENT_SECRET=…` (la clé en capitales).
-5. Redémarrez le serveur. La page de connexion affiche un bouton par fournisseur.
+4. In the environment file: `AFFUT_AUTH_GOOGLE_CLIENT_SECRET=…` (the key in capitals).
+5. Restart the server. The sign-in page shows one button per provider.
 
-Vous pouvez déclarer plusieurs fournisseurs ; chaque membre utilise celui qu'il veut. Un compte n'entre dans le foyer
-que par une invitation (ou le lien d'amorçage du propriétaire) : déclarer un fournisseur ne donne accès à personne.
+You can declare several providers; each member uses the one they want. An account joins the household only through an
+invitation (or the owner's bootstrap link): declaring a provider gives nobody access.
 
-Ce qu'Affût lit chez le fournisseur : l'identifiant stable du compte (`sub` ; l'identifiant numérique chez GitHub),
-le nom affiché et l'adresse e-mail. Le compte est reconnu par la clé du fournisseur et cet identifiant, jamais par
-l'adresse. L'adresse est enregistrée et visible du propriétaire et du membre lui-même ; elle ne sert qu'aux
-invitations restreintes à une adresse, et seulement si le fournisseur la déclare vérifiée.
+What Affût reads from the provider: the account's stable identifier (`sub`; the numeric identifier on GitHub), the
+display name and the e-mail address. The account is recognised by the provider key and that identifier, never by the
+address. The address is stored and visible to the owner and to the member themselves; it is used only for
+invitations restricted to an address, and only if the provider declares it verified.
 
 ## Google
 
-1. Ouvrez la console Google Cloud (console.cloud.google.com), créez un projet (ou prenez-en un).
-2. « API et services », « Écran de consentement OAuth » (Google Auth Platform) : type **Externe**, nom de
-   l'application, adresse d'assistance. Scopes : `openid`, `email`, `profile` (aucun scope sensible). Tant que
-   l'application est en mode « test », ajoutez les adresses des membres comme utilisateurs de test, ou publiez-la.
-3. « Identifiants », « Créer des identifiants », « ID client OAuth », type **Application Web**.
-4. « URI de redirection autorisés » : `https://affut.example.org/auth/callback/google`.
-5. Copiez l'ID client dans `client_id` et le code secret dans `AFFUT_AUTH_GOOGLE_CLIENT_SECRET`.
+1. Open the Google Cloud console (console.cloud.google.com), create a project (or pick an existing one).
+2. "APIs & Services", "OAuth consent screen" (Google Auth Platform): type **External**, application name, support
+   address. Scopes: `openid`, `email`, `profile` (no sensitive scope). While the application is in "testing" mode,
+   add the members' addresses as test users, or publish it.
+3. "Credentials", "Create credentials", "OAuth client ID", type **Web application**.
+4. "Authorized redirect URIs": `https://affut.example.org/auth/callback/google`.
+5. Copy the client ID into `client_id` and the client secret into `AFFUT_AUTH_GOOGLE_CLIENT_SECRET`.
 
 ```toml
 [auth.providers.google]
 preset = "google"
-client_id = "1234567890-exemple.apps.googleusercontent.com"
+client_id = "1234567890-example.apps.googleusercontent.com"
 ```
 
-## Microsoft (Entra ID, comptes personnels et professionnels)
+## Microsoft (Entra ID, personal and work accounts)
 
-1. Ouvrez le centre d'administration Microsoft Entra (entra.microsoft.com), « Inscriptions d'applications »,
-   « Nouvelle inscription ».
-2. Types de comptes : « Comptes dans un annuaire organisationnel et comptes Microsoft personnels » pour accepter
-   les deux (correspond à `tenant = "common"`, la valeur par défaut).
-3. URI de redirection : plateforme **Web**, `https://affut.example.org/auth/callback/microsoft`.
-4. « Certificats et secrets », « Nouveau secret client » : copiez la **valeur** (pas l'identifiant du secret) dans
-   `AFFUT_AUTH_MICROSOFT_CLIENT_SECRET`. Notez sa date d'expiration : il faudra le renouveler.
-5. L'« ID d'application (client) » de la page Vue d'ensemble va dans `client_id`.
-6. Pour les invitations restreintes à une adresse avec un compte professionnel : « Configuration du jeton »,
-   ajoutez la revendication facultative `xms_edov` au jeton d'ID. Sans elle, l'adresse d'un compte professionnel
-   n'est pas tenue pour vérifiée (celle d'un compte personnel l'est).
+1. Open the Microsoft Entra admin centre (entra.microsoft.com), "App registrations", "New registration".
+2. Supported account types: "Accounts in any organizational directory and personal Microsoft accounts" to accept
+   both (matches `tenant = "common"`, the default).
+3. Redirect URI: platform **Web**, `https://affut.example.org/auth/callback/microsoft`.
+4. "Certificates & secrets", "New client secret": copy the **value** (not the secret ID) into
+   `AFFUT_AUTH_MICROSOFT_CLIENT_SECRET`. Note its expiry date: it will have to be renewed.
+5. The "Application (client) ID" from the Overview page goes into `client_id`.
+6. For invitations restricted to an address with a work account: "Token configuration", add the optional claim
+   `xms_edov` to the ID token. Without it, the address of a work account is not treated as verified (that of a
+   personal account is).
 
 ```toml
 [auth.providers.microsoft]
 preset = "microsoft"
 client_id = "00000000-0000-0000-0000-000000000000"
-# tenant = "common"        # ou "consumers", "organizations", ou l'identifiant de votre annuaire
+# tenant = "common"        # or "consumers", "organizations", or the identifier of your directory
 ```
 
 ## GitHub
 
-1. Sur GitHub : Settings, Developer settings, **OAuth Apps**, « New OAuth App » (une GitHub App ne convient pas).
-2. Homepage URL : votre `public_url`. Authorization callback URL :
-   `https://affut.example.org/auth/callback/github` (GitHub n'en accepte qu'une par application).
-3. « Generate a new client secret » : copiez-le dans `AFFUT_AUTH_GITHUB_CLIENT_SECRET` ; le « Client ID » va dans
+1. On GitHub: Settings, Developer settings, **OAuth Apps**, "New OAuth App" (a GitHub App will not do).
+2. Homepage URL: your `public_url`. Authorization callback URL:
+   `https://affut.example.org/auth/callback/github` (GitHub accepts only one per application).
+3. "Generate a new client secret": copy it into `AFFUT_AUTH_GITHUB_CLIENT_SECRET`; the "Client ID" goes into
    `client_id`.
 
-GitHub n'est pas un fournisseur OIDC : Affût lit le compte par l'API (`/user`, `/user/emails`), avec les scopes
-`read:user` et `user:email`. L'adresse retenue est l'adresse principale et vérifiée.
+GitHub is not an OIDC provider: Affût reads the account through the API (`/user`, `/user/emails`), with the scopes
+`read:user` and `user:email`. The address kept is the primary, verified one.
 
 ```toml
 [auth.providers.github]
@@ -93,33 +92,33 @@ preset = "github"
 client_id = "Iv1.0123456789abcdef"
 ```
 
-## GitLab (gitlab.com ou auto-hébergé)
+## GitLab (gitlab.com or self-hosted)
 
-1. Sur GitLab : préférences de l'utilisateur, **Applications** (ou, pour une instance, Admin, Applications).
-2. Redirect URI : `https://affut.example.org/auth/callback/gitlab`. Cochez « Confidential ». Scopes : `openid`,
-   `email`, `profile`.
-3. « Application ID » dans `client_id`, « Secret » dans `AFFUT_AUTH_GITLAB_CLIENT_SECRET`.
+1. On GitLab: user preferences, **Applications** (or, for an instance, Admin, Applications).
+2. Redirect URI: `https://affut.example.org/auth/callback/gitlab`. Tick "Confidential". Scopes: `openid`, `email`,
+   `profile`.
+3. "Application ID" into `client_id`, "Secret" into `AFFUT_AUTH_GITLAB_CLIENT_SECRET`.
 
 ```toml
 [auth.providers.gitlab]
 preset = "gitlab"
 client_id = "…"
-# base_url = "https://gitlab.affut.example.org"   # instance auto-hébergée (https obligatoire)
+# base_url = "https://gitlab.affut.example.org"   # self-hosted instance (https required)
 ```
 
-## Apple (non testé)
+## Apple (untested)
 
-**Non testé** : ce préréglage n'a été essayé qu'avec un faux fournisseur dans les tests, faute de compte
-développeur Apple (payant). Il suit la documentation publique de « Sign in with Apple ». Signalez ce qui ne marche pas.
+**Untested**: this preset has only been tried against a fake provider in the tests, for lack of an Apple developer
+account (a paid one). It follows the public documentation of "Sign in with Apple". Please report what does not work.
 
-1. Sur developer.apple.com, « Certificates, Identifiers & Profiles » : un **App ID** avec la capacité « Sign in with
-   Apple ».
-2. Un **Services ID** : son identifiant (par exemple `org.example.affut.web`) est le `client_id`. Configurez « Sign in
-   with Apple » : domaine `affut.example.org`, Return URL `https://affut.example.org/auth/callback/apple`. Apple
-   exige https et refuse `localhost`.
-3. Une **Key** avec « Sign in with Apple » : téléchargez le fichier `.p8` (une seule fois possible). Notez son Key ID
-   et votre Team ID (en haut à droite du compte).
-4. Apple répond par un formulaire `POST` (`response_mode=form_post`) : c'est prévu par Affût, rien à régler.
+1. On developer.apple.com, "Certificates, Identifiers & Profiles": an **App ID** with the "Sign in with Apple"
+   capability.
+2. A **Services ID**: its identifier (for example `org.example.affut.web`) is the `client_id`. Configure "Sign in
+   with Apple": domain `affut.example.org`, Return URL `https://affut.example.org/auth/callback/apple`. Apple requires
+   https and refuses `localhost`.
+3. A **Key** with "Sign in with Apple": download the `.p8` file (possible only once). Note its Key ID and your Team ID
+   (top right of the account).
+4. Apple answers with a `POST` form (`response_mode=form_post`): Affût expects this, nothing to set.
 
 ```toml
 [auth.providers.apple]
@@ -127,40 +126,40 @@ preset = "apple"
 client_id = "org.example.affut.web"
 team_id = "ABCDE12345"
 key_id = "FGHIJ67890"
-private_key_file = "/etc/affut/apple-signin.p8"   # ou le contenu PEM dans AFFUT_AUTH_APPLE_PRIVATE_KEY
+private_key_file = "/etc/affut/apple-signin.p8"   # or the PEM content in AFFUT_AUTH_APPLE_PRIVATE_KEY
 ```
 
-Le secret client d'Apple est un jeton signé par cette clé ; Affût le fabrique lui-même : pas de
-`AFFUT_AUTH_APPLE_CLIENT_SECRET`. Apple ne donne le nom qu'à la première connexion et peut masquer l'adresse
-(relais `privaterelay.appleid.com`).
+Apple's client secret is a token signed with that key; Affût builds it itself: there is no
+`AFFUT_AUTH_APPLE_CLIENT_SECRET`. Apple gives the name only on the first sign-in and can hide the address
+(`privaterelay.appleid.com` relay).
 
-## Fournisseur OIDC auto-hébergé (Keycloak, Authentik, Authelia, Zitadel, Kanidm…)
+## Self-hosted OIDC provider (Keycloak, Authentik, Authelia, Zitadel, Kanidm…)
 
-Tout serveur conforme à OpenID Connect Discovery convient.
+Any server that complies with OpenID Connect Discovery will do.
 
-1. Créez un client **confidentiel** (avec secret), flux « authorization code », PKCE S256 accepté.
-2. URI de redirection : `https://affut.example.org/auth/callback/sso` (si la clé est `sso`).
-3. Scopes : `openid`, `email`, `profile`.
-4. Relevez l'**issuer** : l'URL dont `<issuer>/.well-known/openid-configuration` répond, et que ce document déclare
-   lui-même dans `issuer`. Exemples : Keycloak `https://sso.example.org/realms/<realm>`, Authentik
+1. Create a **confidential** client (with a secret), "authorization code" flow, PKCE S256 accepted.
+2. Redirect URI: `https://affut.example.org/auth/callback/sso` (if the key is `sso`).
+3. Scopes: `openid`, `email`, `profile`.
+4. Note the **issuer**: the URL at which `<issuer>/.well-known/openid-configuration` answers, and which that document
+   itself declares in `issuer`. Examples: Keycloak `https://sso.example.org/realms/<realm>`, Authentik
    `https://sso.example.org/application/o/<slug>/`.
 
 ```toml
 [auth.providers.sso]
 preset = "oidc"
 client_id = "affut"
-issuer = "https://sso.affut.example.org/realms/foyer"
-label = "SSO du foyer"
-# trust_email = true          # si le serveur n'émet pas email_verified et que vous vous fiez à ses adresses
+issuer = "https://sso.affut.example.org/realms/household"
+label = "SSO du foyer"        # button text, shown in the (French) page
+# trust_email = true          # if the server does not send email_verified and you trust its addresses
 ```
 
-Secret : `AFFUT_AUTH_SSO_CLIENT_SECRET`. L'issuer doit être en https (sauf `allow_http_issuer = true` vers
-`localhost`, pour des essais). Affût ne suit aucune redirection vers l'issuer et n'accepte que des points d'accès
-https.
+Secret: `AFFUT_AUTH_SSO_CLIENT_SECRET`. The issuer must use https (except `allow_http_issuer = true` towards
+`localhost`, for trials). Affût follows no redirect to the issuer and accepts only https endpoints.
 
-## Vérifier
+## Checking
 
-1. `appart config check` : aucune erreur.
-2. `appart config show` : chaque fournisseur a sa `callback_url` et `client_secret` apparaît masqué (présent).
-3. Ouvrez `<public_url>auth/login` : un bouton par fournisseur. Une connexion sans invitation doit finir sur la page
-   « Ce compte n'est pas invité dans ce foyer » : c'est le comportement attendu.
+1. `appart config check`: no error.
+2. `appart config show`: each provider has its `callback_url` and `client_secret` appears masked (present).
+3. Open `<public_url>auth/login`: one button per provider. A sign-in without an invitation must end on the page
+   « Ce compte n'est pas invité dans ce foyer » ("This account is not invited to this household"): that is the
+   expected behaviour.
