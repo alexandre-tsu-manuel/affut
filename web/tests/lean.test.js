@@ -1,4 +1,4 @@
-// The lean list (api/listings?v=3, v=2 answers still read, dash/adapter.py): nulls put back, first photos only (the others fetched at the first
+// The lean list (api/listings?v=4, v=2 answers still read, dash/adapter.py): nulls put back, first photos only (the others fetched at the first
 // use of a carousel), the second part of the listings merged in after the first paint, the minutes to the hubs on demand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -79,10 +79,10 @@ function server({ first, rest = null, tag = 't1', hubs = null, formulas = null, 
   const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
   globalThis.fetch = async (path, opts) => {
     calls.push(`${(opts && opts.method) || 'GET'} ${path}`);
-    if (path === 'api/listings?v=3') return json(state.listStatus, { db: { present: true, error: null }, sources: [], generated_at: '2026-11-17T10:00:00Z', count: state.first.length + (state.rest || []).length, v: 2, shape: SHAPE,
+    if (path === 'api/listings?v=4') return json(state.listStatus, { db: { present: true, error: null }, sources: [], generated_at: '2026-11-17T10:00:00Z', count: state.first.length + (state.rest || []).length, v: 2, shape: SHAPE,
       rest: state.rest ? { count: state.rest.length, tag: state.tag } : null, hubs: hubs ? 'lazy' : null, listings: clone(state.first) });
-    if (path.startsWith('api/listings?v=3&part=rest')) return path.endsWith(`tag=${state.tag}`) && state.restStatus === 200 ? json(200, { v: 2, part: 'rest', tag: state.tag, listings: clone(state.rest) }) : json(state.restStatus === 200 ? 409 : state.restStatus, { stale: true });
-    if (path === 'api/listings?v=3&part=hubs') return json(200, { v: 2, part: 'hubs', hubs });
+    if (path.startsWith('api/listings?v=4&part=rest')) return path.endsWith(`tag=${state.tag}`) && state.restStatus === 200 ? json(200, { v: 2, part: 'rest', tag: state.tag, listings: clone(state.rest) }) : json(state.restStatus === 200 ? 409 : state.restStatus, { stale: true });
+    if (path === 'api/listings?v=4&part=hubs') return json(200, { v: 2, part: 'hubs', hubs });
     if (path === 'api/settings') return json(200, { settings: null });
     if (path === 'api/state') return json(200, { states: {} });
     if (path === 'api/me') return json(200, ME);
@@ -115,7 +115,7 @@ test('second part: merged in after the first paint; counts, codes and groups the
   assert.equal(S.byCode.get('cpapp1').key, 'pap:p1'); assert.equal(S.byKey.get('seloger:s2'), dup);
   assert.deepEqual(counts(), { total: 5, cut: 2, removed: 1, discarded: 0, fresh: 0 });
   assert.equal(S.byKey.get('pap:p1').l.furnished, null);                                                          // inflated with the shape of the first part
-  assert.deepEqual(srv.calls.filter(c => c.includes('api/listings')), ['GET api/listings?v=3', 'GET api/listings?v=3&part=rest&tag=t1']);
+  assert.deepEqual(srv.calls.filter(c => c.includes('api/listings')), ['GET api/listings?v=4', 'GET api/listings?v=4&part=rest&tag=t1']);
   await whenWhole();                                // nothing pending: resolves at once
 });
 
@@ -125,7 +125,7 @@ test('a reload of the data reads both parts before swapping anything', async () 
   srv.state.first = [...FIRST(), lean('bienici', 'b7', { paris: clone(DOOR) })]; srv.state.tag = 't2'; srv.calls.length = 0;
   const r = await refreshData();
   assert.equal(S.listings.length, 7); assert.equal(S.pending, null); assert.deepEqual(r.added, ['bienici:b7']); assert.deepEqual(r.removed, []);
-  assert.deepEqual(srv.calls.filter(c => c.includes('api/listings')), ['GET api/listings?v=3', 'GET api/listings?v=3&part=rest&tag=t2']);
+  assert.deepEqual(srv.calls.filter(c => c.includes('api/listings')), ['GET api/listings?v=4', 'GET api/listings?v=4&part=rest&tag=t2']);
 });
 
 test('second part gone stale (the listings changed between the two answers): the page reloads everything, nothing is half there', async () => {

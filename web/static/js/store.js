@@ -387,15 +387,16 @@ function index() {
   for (const g of S.groups) for (const m of g.members) { if (m.code) S.byCode.set(m.code, g); S.byKey.set(m.key, S.byKey.get(m.key) || g); }
 }
 
-// ---- the lean list (server: dash/adapter.py, "lean list"). The first answer of api/listings?v=3 is small: nulls are
+// ---- the lean list (server: dash/adapter.py, "lean list"). The first answer of api/listings?v=4 is small: nulls are
 // left out (`shape` lists the keys to put back), each listing has its first photos only, the minutes to the hubs of
 // the older station model are not in it (`hubs: 'lazy'`), and the flats no profile sees by default come in a second
 // answer (`rest: {count, tag}`), asked right after the first paint. A server that does not know the lean list answers
 // with every listing in full: nothing below changes anything then. v=3 (§6.3): the listings carry `dest`, the value
 // of each destination of the household (null: not computed yet). The server answers the lean list to any v at least
 // its own version, so a server still at version 2 answers this request the same way (without `dest`: the page then
-// reads the aliases l.drive and l.paris, scoring.js destValue).
-const LIST = 'api/listings?v=3';
+// reads the aliases l.drive and l.paris, scoring.js destValue). v=4 (lot K): no field of the first household's tastes;
+// `renovated_or_recent` at the top level of a listing.
+const LIST = 'api/listings?v=4';
 function fill(o, shape, path) {
   for (const k of shape[path] || []) if (!(k in o)) o[k] = null;
   for (const k of Object.keys(o)) {

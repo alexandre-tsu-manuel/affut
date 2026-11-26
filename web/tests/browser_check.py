@@ -277,7 +277,7 @@ def desktop(browser, base, scheme, label, full=True):
         check(page.locator("#logo svg").count() == 1 and page.title() == "Affût" and page.evaluate("""document.fonts.check('16px Figtree') && document.fonts.check("700 16px 'Bricolage Grotesque'")""")
               and "Bricolage" in page.evaluate("getComputedStyle(document.querySelector('.price')).fontFamily") and page.locator(".hero .rings").count() == 1,
               f"{L} marque : logo, titre Affût, Figtree + Bricolage Grotesque (prix et score en caractères de titre), motif d'ondes")
-        # the first part of the lean list (api/listings?v=3, docs/ARCHITECTURE.md): the URL carries its version
+        # the first part of the lean list (api/listings?v=4, docs/ARCHITECTURE.md): the URL carries its version
         net = page.evaluate("(() => { const e = performance.getEntriesByType('resource').find(r => /api\\/listings(\\?v=\\d+)?$/.test(r.name)); return e ? [e.encodedBodySize, e.decodedBodySize] : [0, 0]; })()")
         ready_ms = page.evaluate("window.__dataReadyMs")
         check(0 < net[0] < 1_500_000 and (not PERF or ready_ms < 2000), f"{L} premier chargement : liste allégée {net[0] / 1e6:.2f} Mo compressés ({net[1] / 1e6:.1f} Mo décompressés), données prêtes et liste utilisable à {ready_ms} ms")
@@ -722,7 +722,7 @@ def lean_list(browser, base):
         with urllib.request.urlopen(req, timeout=60) as r:
             raw = r.read()
             return len(raw), json.loads(gzip.decompress(raw) if r.headers.get("Content-Encoding") == "gzip" else raw)
-    size, first = get("api/listings?v=3")
+    size, first = get("api/listings?v=4")
     size_all, legacy = get("api/listings")
     n, total = len(first["listings"]), len(legacy["listings"])
     check(first.get("v") in (2, 3) and size < 1_000_000 and size < size_all and n <= total and all(len(l["photos"]) <= 3 and "key" not in l for l in first["listings"]),
@@ -752,7 +752,7 @@ def lean_list(browser, base):
         check(b["listings"] == total and b["note"] is None and b["head"] == a["head"] and b["cards"] == a["cards"] and b["top"] == a["top"] and (b["line"] == a["line"] or page.locator("#gone-line").is_visible()) and (not late or b["groups"] > a["groups"]),
               f"{L} le reste arrive ({b['listings'] - a['listings']} annonces, {b['groups'] - a['groups']} logements) : même titre, mêmes cartes à la même place (haut de la 1re : {a['top']} → {b['top']} px, ligne de résumé {a['line']} → {b['line']} px{', la ligne des annonces retirées arrive avec le reste' if b['line'] != a['line'] else ''})"
               + (f", puis « {b['cut']} »" if b["cut"] else ""))
-        check([u.split("&tag=")[0] for u in reqs if u.startswith("api/listings")] == ["api/listings?v=3"] + (["api/listings?v=3&part=rest"] if late else []),
+        check([u.split("&tag=")[0] for u in reqs if u.startswith("api/listings")] == ["api/listings?v=4"] + (["api/listings?v=4&part=rest"] if late else []),
               f"{L} deux requêtes pour la liste, pas plus : {', '.join(u[:60] for u in reqs if u.startswith('api/listings'))}")
         # a card whose listing has more photos than the list carries
         info = page.evaluate("""(() => { const g = [...document.querySelectorAll('#cards .card')].map(c => window.__appart.S.byKey.get(c.dataset.key)).find(g => g.l.photos_rest > 0 && !g.l.photos_more && g.l.photos.length > 1);
@@ -788,7 +788,7 @@ def lean_list(browser, base):
     page.route(re.compile(r"/api/listings\?v=\d+"), lambda r: r.fulfill(status=200, content_type="application/json", body=body))
     page.goto(base); wait_cards(page); page.wait_for_timeout(500)
     c = page.evaluate(LEAN_STATE)
-    check(c["pending"] is None and c["listings"] == total and c["shown"] > 0 and c["note"] is None and reqs == ["api/listings?v=3"] and not _own(errors),
+    check(c["pending"] is None and c["listings"] == total and c["shown"] > 0 and c["note"] is None and reqs == ["api/listings?v=4"] and not _own(errors),
           f"[liste allégée] serveur d'avant (il ignore v et envoie tout) : la page marche, {c['listings']} annonces d'un coup, « {c['head']} », aucune seconde requête" + (": " + " | ".join(_own(errors)[:3]) if _own(errors) else ""))
     ctx.close()
 
@@ -907,7 +907,7 @@ def null_new(route):
 
 def room_only(route):
     r = route.fetch(); j = r.json()
-    for l in j.get("listings", []):                  # the lean list (api/listings?v=3, both parts): no `key`, nulls left out
+    for l in j.get("listings", []):                  # the lean list (api/listings?v=4, both parts): no `key`, nulls left out
         key = l.get("key") or f"{l['source']}:{l['source_id']}"
         if key == "bienici:b2":
             l["room_only"] = False

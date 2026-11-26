@@ -142,6 +142,9 @@ export const COST_FULL = 0.5, COST_ZERO = 1.1, SURFACE_FULL = 1.25;
 // The defaults of a new formula for this household: its thresholds (display usage) as cuts (a null key cuts nothing)
 // and as the scales of the cost and surface notes, its weights (default_weights, else the registry's: only the keys of
 // a line of the page, a destination or a custom criterion), one weight, cut and settings entry per destination.
+// The weight of a scored destination the household gives no weight for (the registry's neutral weights: cost and
+// surface 20, the other lines 5).
+export const DEST_WEIGHT = 20;
 export function defaultsFor(hh) {
   const d = clone(DEFAULTS);
   if (!hh || typeof hh !== 'object') return d;
@@ -155,14 +158,14 @@ export function defaultsFor(hh) {
   const dw = (hh.default_weights && typeof hh.default_weights === 'object') ? hh.default_weights : {};
   const destIds = new Set((Array.isArray(hh.destinations) ? hh.destinations : []).map(x => x && x.id));
   // a weight key the page has no line for (a criterion an older registry still lists) is not taken into the formula
-  const known = k => k in DEFAULTS.weights || destIds.has(k) || k.startsWith('d_') || custom.keepKey(k);
+  const known = k => k in DEFAULTS.weights || destIds.has(k) || k.startsWith('d_') || custom.keepKey(k), given = new Set();
   for (const c of Array.isArray(hh.criteria) ? hh.criteria : []) {
     const k = c && c.weight_key !== undefined ? c.weight_key : (c && c.kind === 'destination' ? c.id : null);
     if (!k || !known(k)) continue;
     const w = isNum(dw[k]) ? dw[k] : isNum(c.weight) ? c.weight : null;
-    if (w != null) d.weights[k] = w;
+    if (w != null) { d.weights[k] = w; given.add(k); }
   }
-  for (const [k, w] of Object.entries(dw)) if (isNum(w) && !(k in d.weights) && known(k)) d.weights[k] = w;
+  for (const [k, w] of Object.entries(dw)) if (isNum(w) && !given.has(k) && !(k in d.weights) && known(k)) { d.weights[k] = w; given.add(k); }
   const margin = isNum(t.estimate_margin_min) ? t.estimate_margin_min : DEFAULTS.cuts.drive.margin;
   const mm = (t.max_minutes && typeof t.max_minutes === 'object') ? t.max_minutes : {};
   for (const x of Array.isArray(hh.destinations) ? hh.destinations : []) {
@@ -170,7 +173,7 @@ export function defaultsFor(hh) {
     const max = isNum(x.max_minutes) ? x.max_minutes : isNum(mm[x.id]) ? mm[x.id] : null;
     d.cuts[x.id] = { on: max != null, max: max ?? 45, ...(x.mode === 'transit' ? {} : { margin }) };
     if (x.role !== 'score') continue;
-    if (!(x.id in d.weights)) d.weights[x.id] = 0;
+    if (!given.has(x.id)) d.weights[x.id] = DEST_WEIGHT;
     if (!d[x.id] || typeof d[x.id] !== 'object') d[x.id] = destDefaults(x.mode);
   }
   custom.applyDefaults(d, hh);

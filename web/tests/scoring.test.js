@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { effective, defaultsFor, destDefaults, criteriaOf, groupsOf, isOff, DEFAULTS, CRITERIA, clone, mergeSettings, falling, rising, driveCurve, pick, capHint, hardCuts, subScores, score, rank, parisMinutes, GROUPS, bandWords, costOf, surfaceOf, outdoorOf, roomOnlyFlag, clamp, featuresOf, LIKES, COST_FULL, COST_ZERO, SURFACE_FULL } from '../static/js/scoring.js';
+import { effective, defaultsFor, destDefaults, criteriaOf, groupsOf, isOff, DEFAULTS, CRITERIA, clone, mergeSettings, falling, rising, driveCurve, pick, capHint, hardCuts, subScores, score, rank, parisMinutes, GROUPS, bandWords, costOf, surfaceOf, outdoorOf, roomOnlyFlag, clamp, featuresOf, LIKES, COST_FULL, COST_ZERO, SURFACE_FULL, DEST_WEIGHT } from '../static/js/scoring.js';
 import { kaplanMeier, survivalAt } from '../static/js/survival.js';
 import { listings as corpus, formulas as corpusFormulas, household as corpusHousehold } from './scoring_corpus.mjs';
 import * as await_km from '../static/js/survival.js';
@@ -457,6 +457,12 @@ test('neutral defaults derived from the budget: cost from rent_max, surface from
     { id: 'floors', weight_key: null, weight: null }] }).weights;
   assert.equal(w.cost, 25); assert.equal(w.surface, 0); assert.equal(w.parking, 10); assert.equal(w.layout, undefined);
   assert.equal(defaultsFor({ criteria: [{ id: 'cost', weight_key: 'cost', weight: 25 }], default_weights: { cost: 30, summer: 7 } }).weights.cost, 30); assert.equal(defaultsFor({ default_weights: { summer: 7 } }).weights.summer, undefined);
+  // a scored destination without a weight of the household: DEST_WEIGHT (20); with one: the household's
+  const dest = (id, mode) => ({ id, label: id, mode, role: 'score', members: [], max_minutes: null });
+  const dd = defaultsFor({ destinations: [dest('drive', 'drive'), dest('d_gym', 'transit')], criteria: [] }).weights;
+  assert.equal(DEST_WEIGHT, 20); assert.deepEqual([dd.drive, dd.d_gym, dd.paris], [20, 20, 10]);
+  assert.equal(defaultsFor({ destinations: [dest('drive', 'drive')], criteria: [{ id: 'drive', kind: 'destination', weight_key: 'drive', weight: 7 }] }).weights.drive, 7);
+  assert.deepEqual(Object.values(corpusHousehold().default_weights), [20, 20, 5, 5, 5, 5, 5, 5]);      // the neutral weights of the registry
   // and the formula of such a household scores them
   const s = effective({}, { thresholds: { rent_max: 1500, surface_min: 50 }, criteria: [], destinations: [] });
   near(subScores(listing({ rent: 1200 }), s).cost.sub, (1650 - 1200) / (1650 - 750)); assert.equal(subScores(listing({ surface: 63 }), s).surface.sub, 1);

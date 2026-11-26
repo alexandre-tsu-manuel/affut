@@ -141,6 +141,7 @@ function badges(g) {
   if (l.summer.ac === true) add(l.summer.ac_kind === 'pac_reversible' ? 'PAC réversible' : 'climatisation', 'good');
   if (l.summer.top_floor === true) add('dernier étage', 'warn');
   if (l.summer.through === true) add('traversant', 'good');
+  if (l.renovated_or_recent === 'yes') add('récent ou rénové', '');      // a fact of the sheet (lot K: no longer a note of looks)
   const ar = l.area || {}, sv = bandWords((ar.safety || {}).violence);
   if (sv && sv.includes('parmi les plus calmes')) add('commune parmi les plus calmes', 'good', 'Violences aux personnes, chiffres de la commune : voir le détail');
   else if (sv && sv.includes('parmi les plus exposées')) add('commune parmi les plus exposées', 'warn', 'Violences aux personnes, chiffres de la commune : voir le détail');
