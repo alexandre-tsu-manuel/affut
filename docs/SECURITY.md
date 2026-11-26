@@ -31,6 +31,10 @@ counters) are in [ARCHITECTURE.md](ARCHITECTURE.md) §12; the essentials:
   token), expiry, revocation; an invitation works once. Links carry the token in the URL fragment (absent from logs).
   The API tokens of the extension only open the upload of captures and the reading of what the extension needs
   (capture configuration, members' names and colours); a member disabled or made read-only loses theirs.
+- **Logs**: every log record of the server, the commands and the scheduler (uvicorn's access and error logs
+  included) goes through `app/appart/logsafe.py`: the `Authorization` header, bearer tokens, Affût's tokens, JWTs,
+  API keys, OAuth `code` and `state` and any `token=` of a URL, and the values of the secret environment variables
+  are written `***`, in the message, its arguments and the text of an exception.
 - **Absolute URLs**: built only from `public_url`; `X-Forwarded-*` headers are trusted only from `trusted_proxies`.
 - **OIDC provider**: the `issuer` comes only from `affut.toml`, over https, without following redirects, with a
   bounded delay and response size.

@@ -668,7 +668,7 @@ account. Whoever installs and the owner are trusted. Reporting a flaw: [SECURITY
 | 12 | Legacy basic access. | Off by default; needs the proxy secret; `api/capture` only; warning at start; last use recorded. |
 | 13 | Brute force, flooding. | Rate limits (section 3.6); body sizes bounded (captures 3 MiB). |
 | 14 | XSS through names, notes, listing text. | Page text set with `textContent`; CSP; `nosniff`; captured pages stored as JSON, never served as HTML; glossary hovers built in one pass with escaped attributes. |
-| 15 | Secrets in the repository or logs. | Secrets in the environment or 0600 files; `config show` masks them; `.gitignore` covers `var/`, `affut.toml`, `*.env`, `secret.key`, `service.token`, `criteria/`; the bootstrap link is logged once, expires, and works once. |
+| 15 | Secrets in the repository or logs. | Secrets in the environment or 0600 files; `config show` masks them; `.gitignore` covers `var/`, `affut.toml`, `*.env`, `secret.key`, `service.token`, `criteria/`; every log record (uvicorn's included) goes through `appart/logsafe.py`, which writes `***` for the `Authorization` header, tokens, JWTs, API keys, OAuth codes and `token=` of a URL, and the secret environment values, exceptions included (`test_logsafe.py`); the bootstrap link is the one secret logged on purpose: once, it expires, and works once. |
 | 16 | Hostile listing text sent to a model. | Section 12.2. |
 | 17 | Hostile code in a server criterion. | Section 12.3. |
 

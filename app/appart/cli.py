@@ -127,6 +127,8 @@ def _delegated(argv: list[str]) -> tuple[str, list[str]] | None:
 
 
 def main(argv=None) -> int:
+    from . import logsafe
+    logsafe.install()                       # no credential in any log line (Authorization, tokens, exceptions)
     argv = list(sys.argv[1:] if argv is None else argv)
     found = _delegated(argv)
     if found is not None:

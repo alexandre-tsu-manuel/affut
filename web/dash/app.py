@@ -169,6 +169,8 @@ class NoCacheStatic(StaticFiles):
 
 
 def create_app() -> FastAPI:
+    from appart import logsafe
+    logsafe.install()        # every record, uvicorn's access and error logs included: no Authorization, no token
     app = FastAPI(title="Appart", docs_url=None, redoc_url=None, openapi_url=None,
                   dependencies=[Depends(auth.enforce)])          # the policy of every route (dash/auth.py)
     app.add_middleware(GZipMiddleware, minimum_size=2000)

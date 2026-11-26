@@ -155,7 +155,8 @@ def bootstrap_secret() -> str:
 def test_bootstrap_the_first_login_becomes_owner(c, kit, caplog):
     with caplog.at_level(logging.WARNING, "affut.auth"):
         secret = bootstrap_secret()
-    assert "auth/bootstrap#t=" in caplog.text                     # the link is written in the log (§3.2), once
+    assert f"auth/bootstrap#t={secret}" in caplog.text           # the link is written in the log (§3.2), once,
+    #                                                               whole: appart/logsafe.py keeps this one
     assert auth.ensure_bootstrap() is None                        # still pending: no second one
     assert c.get("/auth/providers").json()["bootstrap_pending"] is True
     r = c.post("/auth/invite/accept", json={"token": secret}, headers=O).json()
