@@ -45,6 +45,42 @@
   const PATH_RX = /^[A-Za-z0-9_@$-]{1,60}(?:\.[A-Za-z0-9_@$-]{1,60}){0,11}$/;
   const BLOB_KINDS = ['next_data', 'ld_json', 'json', 'state'];
 
+  // ---- messages (extension/_locales/<lang>/messages.json) -------------------------------------------------------
+  // Every visible text: chrome.i18n.getMessage in the extension (it follows the browser's language); in the node
+  // tests (no chrome.i18n), the catalogue read from disk: French unless a test calls setTestLang('en').
+  // subs: a value or a list of values, $1..$9 of the message's placeholders, in their order.
+  let testLang = 'fr', testCatalogue = null;
+  const hasChromeI18n = () => typeof chrome !== 'undefined' && !!chrome.i18n && typeof chrome.i18n.getMessage === 'function';
+  function catalogue() {
+    if (!testCatalogue && typeof require === 'function') testCatalogue = require('../_locales/' + testLang + '/messages.json');
+    return testCatalogue || {};
+  }
+  function setTestLang(lang) { testLang = lang === 'en' ? 'en' : 'fr'; testCatalogue = null; }
+  function tr(key, subs) {
+    const list = (subs == null ? [] : Array.isArray(subs) ? subs : [subs]).map(v => String(v == null ? '' : v));
+    if (hasChromeI18n()) return chrome.i18n.getMessage(key, list);
+    const m = own(catalogue(), key);
+    if (!m) return '';
+    const ph = m.placeholders || {};
+    return m.message.replace(/\$\$|\$([A-Za-z0-9_@]+)\$/g, (all, name) => {
+      if (!name) return '$';
+      const k = Object.keys(ph).find(p => p.toLowerCase() === name.toLowerCase());
+      return k ? ph[k].content.replace(/\$([1-9])/g, (a, d) => list[d - 1] || '') : all;
+    });
+  }
+  // 'fr' | 'en': the language the messages are in
+  function uiLang() {
+    const l = hasChromeI18n() ? String(chrome.i18n.getMessage('@@ui_locale') || '') : testLang;
+    return /^fr/i.test(l) ? 'fr' : 'en';
+  }
+  const LOCALES = { fr: 'fr-FR', en: 'en-GB' };        // i18n-ok: the locales of the two catalogues (dates, numbers)
+  const locale = () => LOCALES[uiLang()];
+  // "1 page" / "3 pages": keyPrefix + 'one' | 'other'. French puts 0 and 1 in 'one' (as the code always did).
+  function plural(n, keyPrefix) {
+    const many = uiLang() === 'fr' ? n > 1 : n !== 1;
+    return tr(keyPrefix + (many ? 'other' : 'one'), [String(n)]);
+  }
+
   function parseUrl(url) {
     try { return new URL(String(url)); } catch (e) { return null; }
   }
@@ -69,9 +105,9 @@
   // unbounded "." or an alternative with one — "(a+)+", "(.*x)*", "(a|b+)*": the shapes that backtrack without end.
   // Then it must compile.
   function regexProblem(src, flags) {
-    if (typeof src !== 'string' || !src || src.length > HARD.regex) return 'motif absent ou trop long';
-    if (flags != null && flags !== '' && flags !== 'i') return 'options non admises';
-    if (/\\[1-9kpP]|\(\?<|\(\?P/.test(src)) return 'construction non admise';
+    if (typeof src !== 'string' || !src || src.length > HARD.regex) return tr('cfg_rxMissing');
+    if (flags != null && flags !== '' && flags !== 'i') return tr('cfg_rxFlags');
+    if (/\\[1-9kpP]|\(\?<|\(\?P/.test(src)) return tr('cfg_rxConstruct');
     const stack = [{ tail: false, prev: false, dot: false, alt: false, unb: false }];
     let n = 0, i = 0, last = null;
     while (i < src.length) {
@@ -82,7 +118,7 @@
         if (src[i] === '^') i++;
         if (src[i] === ']') i++;
         while (i < src.length && src[i] !== ']') i += src[i] === '\\' ? 2 : 1;
-        if (i >= src.length) return 'classe non fermée';
+        if (i >= src.length) return tr('cfg_rxClass');
         i++; last = {}; top.prev = top.tail; top.tail = false;
         continue;
       }
@@ -95,7 +131,7 @@
       }
       if (c === ')') {
         const g = stack.pop(), up = stack[stack.length - 1];
-        if (!up) return 'parenthèses';
+        if (!up) return tr('cfg_rxParens');
         up.dot = up.dot || g.dot; up.unb = up.unb || g.unb; up.prev = up.tail; up.tail = g.tail;
         last = { group: g };
         i++;
@@ -107,16 +143,16 @@
         if (c === '{') {
           const m = /^\{(\d{0,5})(,(\d{0,5}))?\}/.exec(src.slice(i, i + 14));
           if (!m) { i++; last = {}; top.prev = top.tail; top.tail = false; continue; }      // a literal brace
-          if (+m[1] > 1000 || +(m[3] || 0) > 1000) return 'répétition trop grande';
+          if (+m[1] > 1000 || +(m[3] || 0) > 1000) return tr('cfg_rxRepeat');
           unbounded = !!m[2] && m[3] === '';
           i += m[0].length - 1;
         }
         i++;
         if (src[i] === '?') i++;                          // lazy
         if (unbounded) {
-          if (++n > HARD.quantifiers) return 'trop de répétitions non bornées';
+          if (++n > HARD.quantifiers) return tr('cfg_rxUnbounded');
           const g = last && last.group;
-          if (g && (g.tail || g.dot || (g.alt && g.unb))) return 'répétitions imbriquées';
+          if (g && (g.tail || g.dot || (g.alt && g.unb))) return tr('cfg_rxNested');
           top.unb = true; top.tail = true;
           if (last && last.dot) top.dot = true;
         }
@@ -127,8 +163,8 @@
       last = { dot: c === '.' }; top.prev = top.tail; top.tail = false;
       i++;
     }
-    if (stack.length !== 1) return 'parenthèses';
-    try { new RegExp(src, flags || ''); } catch (e) { return 'ne compile pas'; }
+    if (stack.length !== 1) return tr('cfg_rxParens');
+    try { new RegExp(src, flags || ''); } catch (e) { return tr('cfg_rxCompile'); }
     return null;
   }
 
@@ -137,72 +173,72 @@
   const overlap = (a, b) => a === b || a.endsWith('.' + b) || b.endsWith('.' + a);
 
   // Checks a configuration document. opts: {extVersion (this extension's), serverHost (the Affût server's host)}.
-  // -> {ok, errors: [at most 20, in French], needsUpdate: the document asks for a newer extension}
+  // -> {ok, errors: [at most 20, in the extension's language], needsUpdate: the document asks for a newer extension}
   function validateConfig(doc, opts) {
     const o = opts || {}, errors = [], B = BUILTIN;
-    const err = (path, msg) => { if (errors.length < 20) errors.push(path + ' : ' + msg); };
+    const err = (path, msg) => { if (errors.length < 20) errors.push(tr('cfg_line', [path, msg])); };
     const done = extra => Object.assign({ ok: !errors.length, errors, needsUpdate: false }, extra || {});
-    if (!isObj(doc)) { err('document', 'objet JSON attendu'); return done(); }
+    if (!isObj(doc)) { err('document', tr('cfg_jsonObject')); return done(); }
     let size = 0;
     try { size = JSON.stringify(doc).length; } catch (e) { size = Infinity; }
-    if (size > HARD.bytes) { err('document', 'trop volumineux'); return done(); }
-    if (doc.schema !== SCHEMA) { err('schema', 'version de format inconnue de cette extension'); return done({ needsUpdate: typeof doc.schema === 'number' && doc.schema > SCHEMA }); }
-    if (!Number.isInteger(doc.config_version) || doc.config_version < 1) err('config_version', 'entier positif attendu');
-    if (typeof doc.updated_at !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(doc.updated_at)) err('updated_at', 'date ISO attendue');
-    if (typeof doc.min_ext !== 'string' || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(doc.min_ext)) err('min_ext', 'version attendue');
+    if (size > HARD.bytes) { err('document', tr('cfg_tooLarge')); return done(); }
+    if (doc.schema !== SCHEMA) { err('schema', tr('cfg_schema')); return done({ needsUpdate: typeof doc.schema === 'number' && doc.schema > SCHEMA }); }
+    if (!Number.isInteger(doc.config_version) || doc.config_version < 1) err('config_version', tr('cfg_posInt'));
+    if (typeof doc.updated_at !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(doc.updated_at)) err('updated_at', tr('cfg_isoDate'));
+    if (typeof doc.min_ext !== 'string' || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(doc.min_ext)) err('min_ext', tr('cfg_version'));
     else if (o.extVersion && cmpVersion(doc.min_ext, o.extVersion) > 0) {
-      err('min_ext', 'mise à jour de l\'extension nécessaire (version ' + doc.min_ext + ' ou plus)');
+      err('min_ext', tr('cfg_needsUpdate', doc.min_ext));
       return done({ needsUpdate: true });
     }
 
     const num = (path, v, range, integer, optional) => {
       if (v == null && optional) return;
-      if (typeof v !== 'number' || !Number.isFinite(v) || (integer && !Number.isInteger(v))) { err(path, 'nombre attendu'); return; }
-      if (v < range[0] || v > range[1]) err(path, 'hors limites (' + range[0] + ' à ' + range[1] + ')');
+      if (typeof v !== 'number' || !Number.isFinite(v) || (integer && !Number.isInteger(v))) { err(path, tr('cfg_number')); return; }
+      if (v < range[0] || v > range[1]) err(path, tr('cfg_range', [range[0], range[1]]));
     };
     const nums = (path, obj, ranges, integer) => {
       if (obj == null) return;
-      if (!isObj(obj)) { err(path, 'objet attendu'); return; }
+      if (!isObj(obj)) { err(path, tr('cfg_object')); return; }
       for (const k of Object.keys(ranges)) num(path + '.' + k, obj[k], ranges[k], integer && k !== 'intervalS' && k !== 'variationPct' && k !== 'resumeH' && k !== 'cover', true);
     };
     const rx = (path, p) => {
-      if (!isObj(p)) { err(path, 'motif {re, flags} attendu'); return; }
+      if (!isObj(p)) { err(path, tr('cfg_pattern')); return; }
       const why = regexProblem(p.re, p.flags);
       if (why) err(path, why);
     };
     const rxList = (path, list, optional) => {
       if (list == null && optional !== false) return [];
-      if (!Array.isArray(list) || list.length > HARD.list) { err(path, 'liste d\'au plus ' + HARD.list + ' motifs attendue'); return []; }
+      if (!Array.isArray(list) || list.length > HARD.list) { err(path, tr('cfg_patternList', HARD.list)); return []; }
       list.forEach((p, i) => rx(path + '[' + i + ']', p));
       return list;
     };
     const sel = (path, v) => {
       if (v == null) return;
-      if (typeof v !== 'string' || !v.trim() || v.length > HARD.selector || /[<>{}]/.test(v)) err(path, 'sélecteur CSS attendu');
+      if (typeof v !== 'string' || !v.trim() || v.length > HARD.selector || /[<>{}]/.test(v)) err(path, tr('cfg_selector'));
     };
     const key = (path, v, optional) => {
       if (v == null && optional) return;
-      if (typeof v !== 'string' || !PATH_RX.test(v)) err(path, 'chemin a.b.c attendu');
+      if (typeof v !== 'string' || !PATH_RX.test(v)) err(path, tr('cfg_path'));
     };
     const host = (path, v) => {
-      if (typeof v !== 'string' || v.length > 100 || !HOST_RX.test(v)) { err(path, 'nom d\'hôte attendu'); return false; }
+      if (typeof v !== 'string' || v.length > 100 || !HOST_RX.test(v)) { err(path, tr('cfg_host')); return false; }
       return true;
     };
     const blobValue = (path, v) => {
       if (v == null) return;
-      if (!isObj(v) || !BLOB_KINDS.includes(v.kind)) { err(path, '{kind, path} attendu'); return; }
+      if (!isObj(v) || !BLOB_KINDS.includes(v.kind)) { err(path, tr('cfg_blob')); return; }
       key(path + '.path', v.path);
     };
     // a list that can only be added to: every pattern of the built-in list must still be there
     const superset = (path, list, base) => {
-      for (const b of base || []) if (!(Array.isArray(list) && list.some(p => sameRx(p, b)))) { err(path, 'une règle d\'origine ne peut pas être retirée'); return; }
+      for (const b of base || []) if (!(Array.isArray(list) && list.some(p => sameRx(p, b)))) { err(path, tr('cfg_builtinRule')); return; }
     };
     const photos = (path, p) => {
       if (p == null) return;
-      if (!isObj(p)) { err(path, 'objet attendu'); return; }
+      if (!isObj(p)) { err(path, tr('cfg_object')); return; }
       nums(path, p, HARD.photos, true);
       if (p.hosts != null) {
-        if (!Array.isArray(p.hosts) || p.hosts.length > 8) err(path + '.hosts', 'liste d\'au plus 8 hôtes attendue');
+        if (!Array.isArray(p.hosts) || p.hosts.length > 8) err(path + '.hosts', tr('cfg_hostList'));
         else p.hosts.forEach((h, i) => host(path + '.hosts[' + i + ']', h));
       }
       if (p.path_require != null) rx(path + '.path_require', p.path_require);
@@ -210,61 +246,61 @@
       rxList(path + '.exclude_path', p.exclude_path);
       for (const k of ['exclude_param', 'rank']) {
         rxList(path + '.' + k, p[k]).forEach((r, i) => {
-          if (isObj(r) && r.param != null && !/^[A-Za-z0-9_.-]{1,40}$/.test(String(r.param))) err(path + '.' + k + '[' + i + '].param', 'nom de paramètre attendu');
+          if (isObj(r) && r.param != null && !/^[A-Za-z0-9_.-]{1,40}$/.test(String(r.param))) err(path + '.' + k + '[' + i + '].param', tr('cfg_param'));
           if (k === 'rank' && isObj(r) && r.dims !== true) num(path + '.rank[' + i + '].value', r.value, [0, 100000], true);
         });
       }
-      if (p.size_params != null && !(Array.isArray(p.size_params) && p.size_params.length <= 2 && p.size_params.every(k => typeof k === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(k)))) err(path + '.size_params', 'au plus deux noms de paramètre');
+      if (p.size_params != null && !(Array.isArray(p.size_params) && p.size_params.length <= 2 && p.size_params.every(k => typeof k === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(k)))) err(path + '.size_params', tr('cfg_twoParams'));
       num(path + '.rank_default', p.rank_default, [0, 100000], true, true);
     };
     const cards = (path, c) => {
       if (c == null) return;
-      if (!isObj(c)) { err(path, 'objet attendu'); return; }
+      if (!isObj(c)) { err(path, tr('cfg_object')); return; }
       nums(path, c, HARD.cards, true);
       sel(path + '.selector', c.selector); sel(path + '.link', c.link);
       if (c.batch != null) {
-        if (!isObj(c.batch) || typeof c.batch.attr !== 'string' || !/^data-[a-z0-9-]{1,40}$/.test(c.batch.attr)) err(path + '.batch', '{selector, attr: data-…} attendu');
+        if (!isObj(c.batch) || typeof c.batch.attr !== 'string' || !/^data-[a-z0-9-]{1,40}$/.test(c.batch.attr)) err(path + '.batch', tr('cfg_batch'));
         else sel(path + '.batch.selector', c.batch.selector);
-        if (isObj(c.batch) && typeof c.batch.selector !== 'string') err(path + '.batch.selector', 'sélecteur CSS attendu');
+        if (isObj(c.batch) && typeof c.batch.selector !== 'string') err(path + '.batch.selector', tr('cfg_selector'));
       }
     };
     const gone = (path, g) => {
       if (g == null) return;
-      if (!isObj(g)) { err(path, 'objet attendu'); return; }
+      if (!isObj(g)) { err(path, tr('cfg_object')); return; }
       rxList(path + '.phrases', g.phrases);
-      if (g.statuses != null && !(Array.isArray(g.statuses) && g.statuses.every(s => HARD.goneStatuses.includes(s)))) err(path + '.statuses', '404 et 410 seulement');
+      if (g.statuses != null && !(Array.isArray(g.statuses) && g.statuses.every(s => HARD.goneStatuses.includes(s)))) err(path + '.statuses', tr('cfg_gone'));
     };
     const challenge = (path, c, base) => {
       if (c == null && !base) return;
-      if (!isObj(c)) { err(path, 'objet attendu'); return; }
+      if (!isObj(c)) { err(path, tr('cfg_object')); return; }
       for (const k of ['frame_wall', 'frame_form', 'titles', 'phrases']) { rxList(path + '.' + k, c[k]); if (base) superset(path + '.' + k, c[k], base[k]); }
-      if (c.statuses != null && !(Array.isArray(c.statuses) && c.statuses.length <= 6 && c.statuses.every(s => Number.isInteger(s) && s >= 400 && s <= 599))) err(path + '.statuses', 'codes HTTP 4xx / 5xx attendus');
-      if (base && !(base.statuses || []).every(s => Array.isArray(c.statuses) && c.statuses.includes(s))) err(path + '.statuses', 'un code d\'origine ne peut pas être retiré');
+      if (c.statuses != null && !(Array.isArray(c.statuses) && c.statuses.length <= 6 && c.statuses.every(s => Number.isInteger(s) && s >= 400 && s <= 599))) err(path + '.statuses', tr('cfg_statuses'));
+      if (base && !(base.statuses || []).every(s => Array.isArray(c.statuses) && c.statuses.includes(s))) err(path + '.statuses', tr('cfg_builtinCode'));
       nums(path + '.thresholds', c.thresholds, HARD.thresholds, false);
     };
     const autopilot = (path, a, s) => {
       if (a == null) return;
       nums(path, a, HARD.autopilot, true);
-      if (isObj(a) && a.resumeH != null && a.resumeH > 0 && a.resumeH < 1) err(path + '.resumeH', '0 (manuel) ou au moins 1 heure');
-      if (isObj(a) && a.outOfCriteria != null && typeof a.outOfCriteria !== 'boolean') err(path + '.outOfCriteria', 'booléen attendu');
+      if (isObj(a) && a.resumeH != null && a.resumeH > 0 && a.resumeH < 1) err(path + '.resumeH', tr('cfg_resumeH'));
+      if (isObj(a) && a.outOfCriteria != null && typeof a.outOfCriteria !== 'boolean') err(path + '.outOfCriteria', tr('cfg_bool'));
       // the owner's declaration, served by Affût per site (0.6.0); never a default for every site
-      if (isObj(a) && a.allowed != null && (typeof a.allowed !== 'boolean' || !s)) err(path + '.allowed', s ? 'booléen attendu' : 'propre à chaque site');
+      if (isObj(a) && a.allowed != null && (typeof a.allowed !== 'boolean' || !s)) err(path + '.allowed', s ? tr('cfg_bool') : tr('cfg_perSite'));
       if (isObj(a) && a.start_search != null) {
         const u = typeof a.start_search === 'string' && a.start_search.length <= 1000 ? parseUrl(a.start_search) : null;
-        if (!s || !u || u.protocol !== 'https:' || u.username || u.password || !(Array.isArray(s.hosts) && s.hosts.includes(u.hostname))) err(path + '.start_search', 'adresse https d\'une recherche de ce site attendue');
+        if (!s || !u || u.protocol !== 'https:' || u.username || u.password || !(Array.isArray(s.hosts) && s.hosts.includes(u.hostname))) err(path + '.start_search', tr('cfg_startSearch'));
       }
     };
     const walk = (path, w) => {
       if (w == null) return;
       nums(path, w, HARD.walk, true);
-      if (isObj(w) && w.can_complete != null && typeof w.can_complete !== 'boolean') err(path + '.can_complete', 'booléen attendu');
+      if (isObj(w) && w.can_complete != null && typeof w.can_complete !== 'boolean') err(path + '.can_complete', tr('cfg_bool'));
     };
 
-    if (!isObj(doc.limits)) err('limits', 'objet attendu');
+    if (!isObj(doc.limits)) err('limits', tr('cfg_object'));
     else for (const k of Object.keys(LIMITS_HARD)) num('limits.' + k, doc.limits[k], [1, LIMITS_HARD[k]], true);
 
     const d = doc.defaults, bd = (B && B.defaults) || {};
-    if (!isObj(d)) { err('defaults', 'objet attendu'); return done(); }
+    if (!isObj(d)) { err('defaults', tr('cfg_object')); return done(); }
     rxList('defaults.private_segments', d.private_segments); superset('defaults.private_segments', d.private_segments, bd.private_segments);
     rxList('defaults.volatile_params', d.volatile_params);
     photos('defaults.photos', d.photos); cards('defaults.cards', d.cards); gone('defaults.gone', d.gone);
@@ -272,80 +308,80 @@
     autopilot('defaults.autopilot', d.autopilot, null); walk('defaults.walk', d.walk);
 
     const sites = doc.sites;
-    if (!Array.isArray(sites) || !sites.length || sites.length > HARD.sites) { err('sites', 'liste de 1 à ' + HARD.sites + ' sites attendue'); return done(); }
+    if (!Array.isArray(sites) || !sites.length || sites.length > HARD.sites) { err('sites', tr('cfg_sites', HARD.sites)); return done(); }
     const seen = [];
     sites.forEach((s, n) => {
       const at = 'sites[' + n + ']';
-      if (!isObj(s)) { err(at, 'objet attendu'); return; }
-      if (typeof s.id !== 'string' || !SITE_ID.test(s.id)) { err(at + '.id', 'identifiant attendu (lettres minuscules, chiffres)'); return; }
+      if (!isObj(s)) { err(at, tr('cfg_object')); return; }
+      if (typeof s.id !== 'string' || !SITE_ID.test(s.id)) { err(at + '.id', tr('cfg_id')); return; }
       const p = at + '(' + s.id + ')';
-      if (typeof s.label !== 'string' || !s.label.trim() || s.label.length > 40 || /[<>*]/.test(s.label)) err(p + '.label', 'nom court attendu');
-      for (const k of ['validated', 'enabled']) if (s[k] != null && typeof s[k] !== 'boolean') err(p + '.' + k, 'booléen attendu');
+      if (typeof s.label !== 'string' || !s.label.trim() || s.label.length > 40 || /[<>*]/.test(s.label)) err(p + '.label', tr('cfg_label'));
+      for (const k of ['validated', 'enabled']) if (s[k] != null && typeof s[k] !== 'boolean') err(p + '.' + k, tr('cfg_bool'));
       if (!host(p + '.domain', s.domain)) return;
-      if (SUFFIXES.test(s.domain)) err(p + '.domain', 'domaine trop large');
-      if (seen.some(x => x.id === s.id)) err(p + '.id', 'identifiant en double');
-      if (seen.some(x => overlap(x.domain, s.domain))) err(p + '.domain', 'domaine déjà pris par un autre site');
+      if (SUFFIXES.test(s.domain)) err(p + '.domain', tr('cfg_domainWide'));
+      if (seen.some(x => x.id === s.id)) err(p + '.id', tr('cfg_idDup'));
+      if (seen.some(x => overlap(x.domain, s.domain))) err(p + '.domain', tr('cfg_domainTaken'));
       seen.push({ id: s.id, domain: s.domain });
       for (const b of (B && B.sites) || []) {
-        if (b.id === s.id && b.domain !== s.domain) err(p + '.domain', 'le domaine d\'un site d\'origine ne peut pas changer');
-        if (b.id !== s.id && overlap(b.domain, s.domain)) err(p + '.domain', 'domaine d\'un site d\'origine');
+        if (b.id === s.id && b.domain !== s.domain) err(p + '.domain', tr('cfg_domainFixed'));
+        if (b.id !== s.id && overlap(b.domain, s.domain)) err(p + '.domain', tr('cfg_domainBuiltin'));
       }
-      if (o.serverHost && overlap(String(o.serverHost).toLowerCase(), s.domain)) err(p + '.domain', 'c\'est le serveur Affût');
-      if (!Array.isArray(s.hosts) || !s.hosts.length || s.hosts.length > 6) err(p + '.hosts', 'liste de 1 à 6 hôtes attendue');
+      if (o.serverHost && overlap(String(o.serverHost).toLowerCase(), s.domain)) err(p + '.domain', tr('cfg_domainServer'));
+      if (!Array.isArray(s.hosts) || !s.hosts.length || s.hosts.length > 6) err(p + '.hosts', tr('cfg_hosts'));
       else {
-        s.hosts.forEach((h, i) => { if (host(p + '.hosts[' + i + ']', h) && !(h === s.domain || h.endsWith('.' + s.domain))) err(p + '.hosts[' + i + ']', 'hors du domaine du site'); });
+        s.hosts.forEach((h, i) => { if (host(p + '.hosts[' + i + ']', h) && !(h === s.domain || h.endsWith('.' + s.domain))) err(p + '.hosts[' + i + ']', tr('cfg_hostOut')); });
         const want = s.hosts.map(h => 'https://' + h + '/*').sort();
-        if (!Array.isArray(s.matches) || JSON.stringify(s.matches.slice().sort()) !== JSON.stringify(want)) err(p + '.matches', 'https://<hôte>/* pour chaque hôte, rien d\'autre');
+        if (!Array.isArray(s.matches) || JSON.stringify(s.matches.slice().sort()) !== JSON.stringify(want)) err(p + '.matches', tr('cfg_matches'));
       }
-      if (!Array.isArray(s.ad_paths) || !s.ad_paths.length || s.ad_paths.length > 12) err(p + '.ad_paths', 'liste de 1 à 12 motifs attendue');
+      if (!Array.isArray(s.ad_paths) || !s.ad_paths.length || s.ad_paths.length > 12) err(p + '.ad_paths', tr('cfg_adPaths'));
       else s.ad_paths.forEach((r, i) => { rx(p + '.ad_paths[' + i + ']', r); num(p + '.ad_paths[' + i + '].group', isObj(r) ? r.group : null, [1, 9], true, true); });
       rxList(p + '.search_paths', s.search_paths); rxList(p + '.private_paths', s.private_paths); rxList(p + '.volatile_params', s.volatile_params);
       const pg = s.pagination;
-      if (!isObj(pg) || !['param', 'scroll', 'none'].includes(pg.mode)) err(p + '.pagination.mode', 'param, scroll ou none attendu');
+      if (!isObj(pg) || !['param', 'scroll', 'none'].includes(pg.mode)) err(p + '.pagination.mode', tr('cfg_mode'));
       else {
-        if (pg.mode === 'param' && !(typeof pg.param === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(pg.param))) err(p + '.pagination.param', 'nom de paramètre attendu');
+        if (pg.mode === 'param' && !(typeof pg.param === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(pg.param))) err(p + '.pagination.param', tr('cfg_param'));
         num(p + '.pagination.max_page', pg.max_page, [1, 500], true, true);
         sel(p + '.pagination.next_link', pg.next_link); sel(p + '.pagination.more_selector', pg.more_selector);
         blobValue(p + '.pagination.max_pages', pg.max_pages); blobValue(p + '.pagination.total', pg.total);
         nums(p + '.pagination', pg, HARD.scroll, true);
         if (pg.path_pages != null) {
           const pp = pg.path_pages;
-          if (!isObj(pp)) err(p + '.pagination.path_pages', 'objet attendu');
+          if (!isObj(pp)) err(p + '.pagination.path_pages', tr('cfg_object'));
           else {
             rx(p + '.pagination.path_pages', pp);
             num(p + '.pagination.path_pages.base_group', pp.base_group, [1, 9], true); num(p + '.pagination.path_pages.page_group', pp.page_group, [1, 9], true);
-            if (typeof pp.canonical !== 'string' || !/^\/(?:[a-z0-9-]{1,40}\/){1,3}$/.test(pp.canonical)) err(p + '.pagination.path_pages.canonical', 'préfixe de chemin attendu (/xxx/)');
+            if (typeof pp.canonical !== 'string' || !/^\/(?:[a-z0-9-]{1,40}\/){1,3}$/.test(pp.canonical)) err(p + '.pagination.path_pages.canonical', tr('cfg_prefix'));
           }
         }
         if (pg.end_marker != null) {
-          if (!isObj(pg.end_marker)) err(p + '.pagination.end_marker', 'objet attendu');
+          if (!isObj(pg.end_marker)) err(p + '.pagination.end_marker', tr('cfg_object'));
           else { sel(p + '.pagination.end_marker.selector', pg.end_marker.selector); if (pg.end_marker.text != null) rx(p + '.pagination.end_marker.text', pg.end_marker.text); }
         }
       }
-      if (s.ad_data != null && !(Array.isArray(s.ad_data) && s.ad_data.length <= 8)) err(p + '.ad_data', 'liste d\'au plus 8 emplacements attendue');
+      if (s.ad_data != null && !(Array.isArray(s.ad_data) && s.ad_data.length <= 8)) err(p + '.ad_data', tr('cfg_adData'));
       else (s.ad_data || []).forEach((l, i) => {
         const q = p + '.ad_data[' + i + ']';
-        if (!isObj(l) || !BLOB_KINDS.includes(l.kind)) { err(q + '.kind', BLOB_KINDS.join(', ') + ' attendu'); return; }
-        if (l.assign != null && !/^[A-Za-z0-9_$]{1,80}$/.test(String(l.assign))) err(q + '.assign', 'nom de variable attendu');
-        if (l.script_id != null && !(typeof l.script_id === 'string' && l.script_id.length <= 80)) err(q + '.script_id', 'texte court attendu');
+        if (!isObj(l) || !BLOB_KINDS.includes(l.kind)) { err(q + '.kind', tr('cfg_kinds', BLOB_KINDS.join(', '))); return; }
+        if (l.assign != null && !/^[A-Za-z0-9_$]{1,80}$/.test(String(l.assign))) err(q + '.assign', tr('cfg_var'));
+        if (l.script_id != null && !(typeof l.script_id === 'string' && l.script_id.length <= 80)) err(q + '.script_id', tr('cfg_short'));
         sel(q + '.selector', l.selector); key(q + '.ad_path', l.ad_path, true); key(q + '.id_path', l.id_path, true);
         if (l.find != null) {
-          if (!isObj(l.find) || typeof l.find.id_key !== 'string' || !KEY_RX.test(l.find.id_key)) err(q + '.find.id_key', 'clé attendue');
+          if (!isObj(l.find) || typeof l.find.id_key !== 'string' || !KEY_RX.test(l.find.id_key)) err(q + '.find.id_key', tr('cfg_key'));
           else if (l.find.require_any != null && !(Array.isArray(l.find.require_any) && l.find.require_any.length <= 6 &&
-            l.find.require_any.every(r => isObj(r) && typeof r.key === 'string' && KEY_RX.test(r.key) && ['object', 'string', 'number', 'array'].includes(r.type)))) err(q + '.find.require_any', '{key, type} attendus');
+            l.find.require_any.every(r => isObj(r) && typeof r.key === 'string' && KEY_RX.test(r.key) && ['object', 'string', 'number', 'array'].includes(r.type)))) err(q + '.find.require_any', tr('cfg_keyType'));
         }
-        if (l.ld_types != null && !(Array.isArray(l.ld_types) && l.ld_types.length <= 20 && l.ld_types.every(t => typeof t === 'string' && /^[A-Za-z]{1,40}$/.test(t)))) err(q + '.ld_types', 'liste de types attendue');
-        if (l.gallery != null && !(Array.isArray(l.gallery) && l.gallery.length <= 8)) err(q + '.gallery', 'liste d\'au plus 8 chemins attendue');
-        else (l.gallery || []).forEach((g, j) => { if (!isObj(g)) err(q + '.gallery[' + j + ']', 'objet attendu'); else { key(q + '.gallery[' + j + '].path', g.path); key(q + '.gallery[' + j + '].item', g.item, true); } });
+        if (l.ld_types != null && !(Array.isArray(l.ld_types) && l.ld_types.length <= 20 && l.ld_types.every(t => typeof t === 'string' && /^[A-Za-z]{1,40}$/.test(t)))) err(q + '.ld_types', tr('cfg_types'));
+        if (l.gallery != null && !(Array.isArray(l.gallery) && l.gallery.length <= 8)) err(q + '.gallery', tr('cfg_gallery'));
+        else (l.gallery || []).forEach((g, j) => { if (!isObj(g)) err(q + '.gallery[' + j + ']', tr('cfg_object')); else { key(q + '.gallery[' + j + '].path', g.path); key(q + '.gallery[' + j + '].item', g.item, true); } });
         // without a check of the ad id, a blob cannot be the last word on which pictures are the ad's own
-        if (l.authoritative === true && !(l.find || (l.ad_path && l.id_path))) err(q + '.authoritative', 'réservé aux emplacements qui vérifient l\'identifiant de l\'annonce');
+        if (l.authoritative === true && !(l.find || (l.ad_path && l.id_path))) err(q + '.authoritative', tr('cfg_authoritative'));
       });
       if (s.dom != null) {
-        if (!isObj(s.dom)) err(p + '.dom', 'objet attendu');
+        if (!isObj(s.dom)) err(p + '.dom', tr('cfg_object'));
         else {
           sel(p + '.dom.gallery', s.dom.gallery);
-          if (s.dom.exclude != null && !(Array.isArray(s.dom.exclude) && s.dom.exclude.length <= 20)) err(p + '.dom.exclude', 'liste d\'au plus 20 sélecteurs attendue');
-          else (s.dom.exclude || []).forEach((x, i) => { if (x == null) err(p + '.dom.exclude[' + i + ']', 'sélecteur CSS attendu'); else sel(p + '.dom.exclude[' + i + ']', x); });
+          if (s.dom.exclude != null && !(Array.isArray(s.dom.exclude) && s.dom.exclude.length <= 20)) err(p + '.dom.exclude', tr('cfg_exclude'));
+          else (s.dom.exclude || []).forEach((x, i) => { if (x == null) err(p + '.dom.exclude[' + i + ']', tr('cfg_selector')); else sel(p + '.dom.exclude[' + i + ']', x); });
         }
       }
       cards(p + '.cards', s.cards); photos(p + '.photos', s.photos); gone(p + '.gone', s.gone);
@@ -355,7 +391,7 @@
     // an image host is fetched by the service worker: it cannot be a page host of a site, nor the Affût server
     const pageHosts = [].concat(...sites.map(s => (isObj(s) && Array.isArray(s.hosts) ? s.hosts : [])));
     sites.forEach(s => ((isObj(s) && isObj(s.photos) && Array.isArray(s.photos.hosts) && s.photos.hosts) || []).forEach(h => {
-      if (pageHosts.includes(h) || (o.serverHost && h === String(o.serverHost).toLowerCase())) err('sites(' + s.id + ').photos.hosts', 'hôte de pages, pas d\'images');
+      if (pageHosts.includes(h) || (o.serverHost && h === String(o.serverHost).toLowerCase())) err('sites(' + s.id + ').photos.hosts', tr('cfg_imageHost'));
     }));
     return done();
   }
@@ -415,10 +451,10 @@
     return out;
   }
 
-  if (!BUILTIN) throw new Error('Affût: lib/config.builtin.js must be loaded before lib/core.js');
+  if (!BUILTIN) throw new Error('Affût: lib/config.builtin.js must be loaded before lib/core.js');      // i18n-ok: a developer's error, in English
   {
     const v = validateConfig(BUILTIN);
-    if (!v.ok) throw new Error('Affût: built-in configuration invalid: ' + v.errors.join(' ; '));
+    if (!v.ok) throw new Error('Affût: built-in configuration invalid: ' + v.errors.join(' ; '));      // i18n-ok: a developer's error, in English
   }
   let ACTIVE = compile(BUILTIN);
 
@@ -426,7 +462,7 @@
   function useConfig(doc, opts) {
     const v = validateConfig(doc, opts);
     if (v.ok) {
-      try { ACTIVE = compile(JSON.parse(JSON.stringify(doc))); } catch (e) { return { ok: false, errors: ['document : illisible (' + (e && e.message || e) + ')'], needsUpdate: false }; }
+      try { ACTIVE = compile(JSON.parse(JSON.stringify(doc))); } catch (e) { return { ok: false, errors: [tr('cfg_line', ['document', tr('cfg_unreadable', String(e && e.message || e))])], needsUpdate: false }; }
     }
     return v;
   }
@@ -576,7 +612,7 @@
   const DROP_ATTR = /^(?:on.*|style|value|checked|selected|nonce|integrity|srcdoc|placeholder|autocomplete|action|formaction|contenteditable|ping)$/i;
   const IMG_ATTR = /^(?:src|data-src|data-lazy|data-lazy-src|data-original|poster)$/i;
   const SRCSET_ATTR = /^(?:srcset|data-srcset|imagesrcset)$/i;
-  const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', euro: '€', eacute: 'é', egrave: 'è', agrave: 'à', ccedil: 'ç', sup2: '²' };
+  const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', euro: '€', eacute: 'é', egrave: 'è', agrave: 'à', ccedil: 'ç', sup2: '²' };      // i18n-ok: HTML entities of the listing pages
 
   function decodeEntities(s) {
     return String(s).replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (m, e) => {
@@ -820,13 +856,13 @@
   // -> {url (with a trailing slash), origin} or {error}. Plain http only for a local server: the token travels with it.
   function normalizeServer(input) {
     const raw = String(input == null ? '' : input).trim();
-    if (!raw) return { error: 'Saisir l\'adresse de votre serveur Affût.' };
+    if (!raw) return { error: tr('core_serverEmpty') };
     const u = parseUrl(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : 'https://' + raw);
-    if (!u || !/^https?:$/.test(u.protocol)) return { error: 'Adresse du serveur invalide.' };
+    if (!u || !/^https?:$/.test(u.protocol)) return { error: tr('core_serverInvalid') };
     const local = /^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname);
-    if (u.protocol === 'http:' && !local) return { error: 'Le serveur doit être en https (le jeton est envoyé avec chaque capture).' };
-    if (siteOf(u.href)) return { error: 'Cette adresse est celle d\'un site d\'annonces, pas celle d\'Affût.' };
-    if (u.username || u.password) return { error: 'L\'adresse ne doit contenir ni identifiant ni mot de passe : seul le jeton d\'API sert à se connecter.' };
+    if (u.protocol === 'http:' && !local) return { error: tr('core_serverHttps') };
+    if (siteOf(u.href)) return { error: tr('core_serverIsSite') };
+    if (u.username || u.password) return { error: tr('core_serverCreds') };
     return { url: u.origin + u.pathname.replace(/\/+$/, '') + '/', origin: u.origin };
   }
 
@@ -835,8 +871,8 @@
   const TOKEN_RX = /^afm_[A-Za-z0-9_-]{43}$/;
   function normalizeToken(input) {
     const t = String(input == null ? '' : input).replace(/^\s*Bearer\s+/i, '').trim();
-    if (!t) return { error: 'Coller le jeton d\'API créé dans Affût.' };
-    if (!TOKEN_RX.test(t)) return { error: 'Ce n\'est pas un jeton d\'extension Affût : il commence par « afm_ » et compte 47 caractères.' };
+    if (!t) return { error: tr('core_tokenEmpty') };
+    if (!TOKEN_RX.test(t)) return { error: tr('core_tokenBad') };
     return { token: t };
   }
 
@@ -1123,9 +1159,9 @@
       if (!first) await d.sleep(delay);
       first = false;
       let img;
-      try { img = await d.fetchImage(job.url); } catch (e) { img = { skip: 'erreur', transient: true }; }
+      try { img = await d.fetchImage(job.url); } catch (e) { img = { skip: 'error', transient: true }; }
       if (!img || img.blocked) {
-        res.stopped = 'blocked'; res.error = 'Photos : le serveur d\'images a refusé (' + ((img && img.blocked) || '?') + '), arrêt pour cette page';
+        res.stopped = 'blocked'; res.error = tr('photo_blocked', (img && img.blocked) || '?');
         break;
       }
       if (!img.blob) { res.skipped++; if (!img.transient) res.done.push(job); continue; }
@@ -1134,7 +1170,7 @@
       const status = up ? up.status : 0;
       if (status === 409) { full.add(job.external_id); continue; }              // this ad has its 30 photos
       if (status === 422 || status === 413 || status === 415) { res.skipped++; res.done.push(job); continue; }
-      res.stopped = 'server'; res.error = 'Photos : ' + ((up && up.error) || 'envoi impossible');
+      res.stopped = 'server'; res.error = tr('photo_error', (up && up.error) || tr('photo_sendFailed'));
       break;
     }
     return res;
@@ -1176,15 +1212,15 @@
     return { url, due: !!o.fromFirst || !sv || !same || sv.due !== false, from: newer ? 'browser' : theirs ? 'server' : mine ? 'browser' : 'config' };
   }
 
-  // The walk of a site's search as the server knows it (GET api/capture/walks -> start[site]), in plain French.
+  // The walk of a site's search as the server knows it (GET api/capture/walks -> start[site]), in plain words.
   // w: {start_url, last_complete_at, last_complete_pages, last_complete_ads, due}; now: ms; time: ms -> text.
   function walkDueLine(w, now, time) {
     if (!w) return '';
-    if (!w.last_complete_at) return 'Aucun parcours complet reçu par Affût pour ce site — à faire' + (w.start_url ? '.' : ' : ouvrez votre recherche dans un onglet, puis « Utiliser la recherche de cet onglet ».');
+    if (!w.last_complete_at) return tr(w.start_url ? 'walkDue_none' : 'walkDue_noneNoSearch');
     const at = Date.parse(w.last_complete_at), h = Math.max(0, (now - at) / 3600000);
-    const ago = h < 1 ? 'il y a moins d\'une heure' : h < 48 ? 'il y a ' + Math.round(h) + ' h' : 'il y a ' + Math.round(h / 24) + ' jours';
-    return 'Dernier parcours complet : ' + (time ? time(at) : new Date(at).toISOString().slice(0, 16)) + ' (' + ago + (w.last_complete_pages ? ', ' + w.last_complete_pages + ' pages, ' + w.last_complete_ads + ' annonces' : '') + ')' +
-      (w.due ? ' — à refaire' : ' — à jour') + '.';
+    const ago = h < 1 ? tr('walkDue_agoLess') : h < 48 ? tr('walkDue_agoHours', Math.round(h)) : tr('walkDue_agoDays', Math.round(h / 24));
+    return tr('walkDue_last', [time ? time(at) : new Date(at).toISOString().slice(0, 16), ago,
+      w.last_complete_pages ? tr('walkDue_counts', [w.last_complete_pages, w.last_complete_ads]) : '', tr(w.due ? 'walkDue_redo' : 'walkDue_upToDate')]);
   }
 
   // ---- updated captures ---------------------------------------------------------------------------------------
@@ -1220,28 +1256,16 @@
   // Everything is per site of the configuration: its own tab, queue, pace, counters, stop state and block. The
   // defaults (pace, caps, hours before resuming) come from the configuration, within its hard limits; the values the
   // owner typed in the options always win.
-  const AP_STOPS = {
-    user: 'Arrêté par vous.',
-    'tab-closed': 'Onglet de l\'autopilote fermé.',
-    done: 'Terminé : plus rien à charger.',
-    'run-cap': 'Plafond de pages par session atteint.',
-    'day-cap': 'Plafond de pages par jour atteint.',
-    challenge: 'Le site demande une vérification (captcha / anti-robot).',
-    'http-error': 'Le site a répondu par une page d\'erreur.',
-    login: 'Le site a renvoyé vers une page de connexion ou de compte.',
-    'same-url-twice': 'La même page a échoué deux fois.',
-    'three-failures': 'Trois pages de suite sans capture réussie.',
-    config: 'Extension à configurer.',
-    blocked: 'Bloqué après une vérification du site.',
-    'no-tab': 'Impossible d\'ouvrir l\'onglet de l\'autopilote.',
-    'no-search': 'Aucune recherche connue pour ce site : ouvrez d\'abord votre recherche dans un onglet.',
-    'no-permission': 'Site pas encore autorisé : cliquez d\'abord sur « Autoriser » dans la fenêtre de l\'extension.',
-    'scroll-cap': 'Plafond de défilement atteint avant la fin de la liste.',
-    'more-button': 'La page demande un clic (« voir plus ») pour afficher la suite : rien n\'est cliqué à votre place.',
-    'todo-failed': 'Liste des annonces à ouvrir indisponible (serveur Affût injoignable ou trop lent) : rien n\'a pu être ouvert.',
-    'not-allowed': 'Autopilote non autorisé par Affût pour ce site : le propriétaire du foyer ne l\'a pas déclaré dans les Réglages d\'Affût.',
-    'no-consent': 'Autopilote désactivé : la déclaration d\'autorisation de ce site n\'est pas cochée dans les réglages de l\'extension.',
+  // {reason: its sentence}: each value is read from the messages when it is asked for (getters).
+  const AP_STOP_KEYS = {
+    user: 'apStop_user', 'tab-closed': 'apStop_tabClosed', done: 'apStop_done', 'run-cap': 'apStop_runCap', 'day-cap': 'apStop_dayCap',
+    challenge: 'apStop_challenge', 'http-error': 'apStop_httpError', login: 'apStop_login', 'same-url-twice': 'apStop_sameUrlTwice',
+    'three-failures': 'apStop_threeFailures', config: 'apStop_config', blocked: 'apStop_blocked', 'no-tab': 'apStop_noTab',
+    'no-search': 'apStop_noSearch', 'no-permission': 'apStop_noPermission', 'scroll-cap': 'apStop_scrollCap', 'more-button': 'apStop_moreButton',
+    'todo-failed': 'apStop_todoFailed', 'not-allowed': 'apStop_notAllowed', 'no-consent': 'apStop_noConsent',
   };
+  const AP_STOPS = {};
+  for (const k of Object.keys(AP_STOP_KEYS)) Object.defineProperty(AP_STOPS, k, { enumerable: true, get: () => tr(AP_STOP_KEYS[k]) });
 
   // ---- the autopilot's two declarations (0.6.0) ------------------------------------------------------------------
   // The autopilot is OFF by default on every site. It may run on a site only when BOTH
@@ -1252,8 +1276,7 @@
   // A declaration made under an older wording (text_version) no longer counts: it has to be ticked again.
   const AP_CONSENT_VERSION = 1;
   function apConsentText(label) {
-    return 'Je déclare disposer de l\'autorisation de ' + String(label || 'ce site') + ' pour une consultation automatisée de ses pages ' +
-      'par cette extension (autopilote), et j\'en assume la responsabilité.';
+    return tr('ap_consent', String(label || tr('ap_consentThisSite')));
   }
 
   // consent: the stored entry of the site ({on, text_version, at}) or nothing.
@@ -1267,10 +1290,9 @@
     const allowed = !!(o && o.allowed === true), consent = apConsentOk(o && o.consent);
     if (allowed && consent) return { ok: true, reason: null, text: '' };
     if (!allowed) {
-      return { ok: false, reason: 'not-allowed', text: 'Autopilote inactif : Affût ne l\'autorise pas pour ce site. Le propriétaire du foyer doit déclarer, dans les Réglages d\'Affût, ' +
-        'que le foyer dispose de l\'autorisation du site' + (consent ? '.' : ' ; vous devrez aussi cocher votre propre déclaration dans les réglages de l\'extension.') };
+      return { ok: false, reason: 'not-allowed', text: tr(consent ? 'ap_gateNotAllowed' : 'ap_gateNotAllowedNoConsent') };
     }
-    return { ok: false, reason: 'no-consent', text: 'Autopilote inactif : cochez, dans les réglages de l\'extension, la déclaration d\'autorisation pour ce site.' };
+    return { ok: false, reason: 'no-consent', text: tr('ap_gateNoConsent') };
   }
 
   // The event that tells the Affût server a member ticked or unticked his declaration (api/capture/event).
@@ -1615,44 +1637,43 @@
       n_pages: pages.length, n_ads: ids.size, site_total: walk.total, complete: why === null, why, resumes: (walk.resumes || []).slice(-20) });
   }
 
-  // ---- the state of a walk, in plain French (popup) -------------------------------------------------------------
-  const plural = (n, one, many) => n + ' ' + (n > 1 ? many : one);
-  const walkCounts = (pages, ads) => plural(pages, 'page', 'pages') + ', ' + plural(ads, 'annonce', 'annonces');
+  // ---- the state of a walk, in plain words (popup) --------------------------------------------------------------
+  const walkCounts = (pages, ads) => plural(pages, 'n_page_') + ', ' + plural(ads, 'n_ad_');
+
+  // Why a walk was cut, by the reason it ended with ("stopped:<reason>"): $1 the page that was not captured, $2 the one before.
+  const WALK_STOPS = {
+    challenge: 'walkStop_challenge', 'run-cap': 'walkStop_runCap', 'day-cap': 'walkStop_dayCap', user: 'walkStop_user', 'tab-closed': 'walkStop_tabClosed',
+    'http-error': 'walkStop_httpError', login: 'walkStop_login', 'same-url-twice': 'walkStop_sameUrlTwice', 'three-failures': 'walkStop_threeFailures',
+    'page-limit': 'walk_pageLimit', 'bad-next': 'walkStop_badNext', 'no-next-page': 'walkStop_noNextPage', 'next-page-refused': 'walkStop_nextPageRefused',
+    'scroll-cap': 'walkStop_scrollCap', 'more-button': 'walkStop_moreButton', 'scroll-interrupted': 'walkStop_scrollInterrupted',
+  };
+  // Why a walk is not complete (the extension's own verdict): $1 the first page.
+  const WALK_KNOWN = {
+    'not-from-page-1': 'walkWhy_notFromPage1', 'no-page': 'walkWhy_noPage', 'other-search': 'walkWhy_otherSearch', 'page-mismatch': 'walkWhy_pageMismatch',
+    'page-not-captured': 'walkWhy_pageNotCaptured', 'page-limit': 'walk_pageLimit', 'no-ad': 'walkWhy_noAd', unvalidated: 'walkWhy_unvalidated',
+  };
+  // i18n-ok-start: the server's verdicts on a walk, French values stored by web/dash/capture.py (_walk_problem), read to show them translated
+  const WALK_SERVER = {
+    'règles du site non validées': 'walkSrv_unvalidated', 'mode de parcours inattendu pour ce site': 'walkSrv_mode',
+    'parcours par défilement : une seule vue attendue': 'walkSrv_scroll', 'ne commence pas à la page 1': 'walkSrv_first', interrompu: 'walkSrv_interrupted',
+    'pages non consécutives depuis la page 1': 'walkSrv_gaps', 'une page sans capture reçue par ce serveur': 'walkSrv_noCapture', 'aucune annonce': 'walkSrv_noAd',
+    'pages capturées dans le désordre': 'walkSrv_order', 'plus d\'une heure entre deux pages': 'walkSrv_gap', incomplet: 'walk_incomplete',
+  };
+  // i18n-ok-end
 
   // Why a walk is not complete. w: {why, first, n_pages}; the page named is the one that was not captured.
   function walkWhy(w) {
     const why = String((w && w.why) || ''), first = (w && w.first) || 1, page = first + ((w && w.n_pages) || 0);
-    const stops = {
-      challenge: 'interrompu par une vérification du site à la page ' + page,
-      'run-cap': 'plafond de pages par session atteint à la page ' + page + ' (à relever dans les réglages)',
-      'day-cap': 'plafond de pages par jour atteint à la page ' + page + ' (à relever dans les réglages, ou relancer demain)',
-      user: 'arrêté par vous avant la page ' + page,
-      'tab-closed': 'onglet de l\'autopilote fermé avant la page ' + page,
-      'http-error': 'le site a répondu par une page d\'erreur à la page ' + page,
-      login: 'le site a renvoyé vers une page de connexion à la page ' + page,
-      'same-url-twice': 'la page ' + page + ' a échoué deux fois',
-      'three-failures': 'trois pages de suite sans capture',
-      'page-limit': 'plafond atteint (500 pages)',
-      'bad-next': 'page suivante introuvable après la page ' + (page - 1),
-      'no-next-page': 'la page ' + page + ' n\'a pas été capturée',
-      'next-page-refused': 'page suivante refusée après la page ' + (page - 1),
-      'scroll-cap': 'plafond de défilement atteint avant la fin de la liste',
-      'more-button': 'la page demande un clic (« voir plus ») pour afficher la suite',
-      'scroll-interrupted': 'défilement interrompu avant la fin de la liste',
-    };
-    const known = {
-      'not-from-page-1': 'démarré à la page ' + first,
-      'no-page': 'aucune page capturée',
-      'other-search': 'le site a montré une autre recherche',
-      'page-mismatch': 'le site n\'a pas montré la page demandée',
-      'page-not-captured': 'une page n\'a pas été capturée',
-      'page-limit': 'plafond atteint (500 pages)',
-      'no-ad': 'aucune annonce',
-      unvalidated: 'règles de ce site pas encore validées (rien n\'en est déduit)',
-    };
-    if (/^stopped:/.test(why)) return stops[why.slice(8)] || 'interrompu (' + why.slice(8) + ')';
-    if (/^serveur : /.test(why)) return 'non retenu par Affût : ' + why.slice(10);
-    return known[why] || why || 'incomplet';
+    if (/^stopped:/.test(why)) {
+      const k = own(WALK_STOPS, why.slice(8));
+      return k ? tr(k, [page, page - 1]) : tr('walkStop_other', why.slice(8));
+    }
+    if (/^serveur : /.test(why)) {
+      const k = own(WALK_SERVER, why.slice(10));
+      return tr('walk_serverRefused', k ? tr(k) : why.slice(10));
+    }
+    const k = own(WALK_KNOWN, why);
+    return k ? tr(k, first) : why || tr('walk_incomplete');
   }
 
   // One sentence about the walk of a site. o: {walk: the walk in progress or held ({first, pages, ads, held: {at,
@@ -1661,19 +1682,17 @@
   function walkLine(o) {
     const w = o && o.walk, last = o && o.lastWalk, time = (o && o.time) || (ms => new Date(ms).toISOString().slice(11, 16));
     if (w && w.held) {
-      const until = w.held.at + ACTIVE.walk.resumeMs, base = 'Parcours interrompu par une vérification du site à la page ' + w.held.page + ' — ' + walkCounts(w.pages, w.ads) + ' jusque-là. ';
-      return base + (o.now <= until ? 'Reprise possible à cette page jusqu\'à ' + time(until) + ' (« Débloquer » si besoin, puis « Activer ») : il restera complet.'
-        : 'Trop tard pour le reprendre : la recherche repartira de la page 1.');
+      const until = w.held.at + ACTIVE.walk.resumeMs, counts = walkCounts(w.pages, w.ads);
+      return o.now <= until ? tr('walk_heldResume', [w.held.page, counts, time(until)]) : tr('walk_heldLate', [w.held.page, counts]);
     }
     if (w) {
-      return 'Parcours en cours — page ' + (w.first + w.pages) + ', ' + walkCounts(w.pages, w.ads) + ' jusqu\'ici' +
-        (w.resumes ? ' (repris après une vérification du site)' : '') + (w.first !== 1 ? ' ; démarré à la page ' + w.first + ' : il ne pourra pas être complet' : '') + '.';
+      return tr('walk_running', [w.first + w.pages, walkCounts(w.pages, w.ads), w.resumes ? tr('walk_resumed') : '', w.first !== 1 ? tr('walk_partial', w.first) : '']);
     }
     if (!last) return '';
     const counts = walkCounts(last.n_pages || 0, last.n_ads || 0), at = last.at ? ' (' + time(last.at) + ')' : '';
     const server = last.complete && last.server && last.server.complete === false ? last.server : null;     // the server refused the claim
-    if (last.complete && !server) return 'Dernier parcours' + at + ' : parcours complet — ' + counts + '.';
-    return 'Dernier parcours' + at + ' : incomplet — ' + walkWhy(server ? { why: 'serveur : ' + String(server.why || '').replace(/^serveur : /, '') } : last) + ' (' + counts + ').';
+    if (last.complete && !server) return tr('walk_lastComplete', [at, counts]);
+    return tr('walk_lastIncomplete', [at, walkWhy(server ? { why: 'serveur : ' + String(server.why || '').replace(/^serveur : /, '') } : last), counts]);
   }
 
   // Number of results a search announces, from its embedded JSON when it is the page's own (leboncoin:
@@ -1743,50 +1762,46 @@
   // -> {text, tone: 'on' | 'err' | 'muted', canContinue (the owner may go on after a run cap), more (pages "Continuer" adds)}
   function apWhy(s, now, time) {
     const t = time || (ms => new Date(ms).toISOString().slice(11, 16)), set = apSiteSettings(s.settings), last = s.last || null;
-    const pages = n => plural(n, 'page', 'pages');
+    const pages = n => plural(n, 'n_page_');
     if (s.on) {
       const pace = s.done >= 3 && s.startedAt > 0 && now > s.startedAt ? (now - s.startedAt) / s.done : set.intervalS * 1000 + 5000;
-      const caps = [set.runCap > 0 ? [set.runCap - (s.run || 0), 'session'] : null, set.dayCap > 0 ? [set.dayCap - (s.today || 0), 'jour'] : null].filter(Boolean).sort((a, b) => a[0] - b[0])[0] || null;
-      const done = plural(s.done || 0, 'ouverte', 'ouvertes');
+      const caps = [set.runCap > 0 ? [set.runCap - (s.run || 0), 'session'] : null, set.dayCap > 0 ? [set.dayCap - (s.today || 0), 'day'] : null].filter(Boolean).sort((a, b) => a[0] - b[0])[0] || null;
+      const done = plural(s.done || 0, 'n_opened_');
       if (s.walking && !s.todoLoaded) {
-        return { tone: 'on', canContinue: false, more: 0, text: 'en cours : parcours de la recherche' + (s.walk ? ' (page ' + (s.walk.first + s.walk.pages) + ')' : '') + ', ' + done +
-          (s.todoCount > 0 ? ' ; ensuite ' + plural(s.todoCount, 'annonce', 'annonces') + ' à ouvrir' : ' ; les annonces à ouvrir suivront') };
+        return { tone: 'on', canContinue: false, more: 0, text: tr('apWhy_walking', [s.walk ? tr('apWhy_walkPage', s.walk.first + s.walk.pages) : '', done,
+          s.todoCount > 0 ? tr('apWhy_next', plural(s.todoCount, 'n_ad_')) : tr('apWhy_nextLater')]) };
       }
       const left = s.queued || 0;
-      const tail = !left ? '' : caps && caps[0] < left ? ' ; pause au plafond de ' + (caps[1] === 'session' ? 'session' : 'pages par jour') + ' dans ' + pages(Math.max(0, caps[0])) + ' (' + apEta(Math.max(0, caps[0]) * pace) + ')'
-        : ', ' + apEta(left * pace) + ' au rythme actuel';
-      return { tone: 'on', canContinue: false, more: 0, text: 'en cours : ' + done + ', ' + plural(left, 'restante', 'restantes') + tail };
+      const tail = !left ? '' : caps && caps[0] < left ? tr(caps[1] === 'session' ? 'apWhy_pauseRun' : 'apWhy_pauseDay', [pages(Math.max(0, caps[0])), apEta(Math.max(0, caps[0]) * pace)])
+        : tr('apWhy_eta', apEta(left * pace));
+      return { tone: 'on', canContinue: false, more: 0, text: tr('apWhy_running', [done, plural(left, 'n_left_'), tail]) };
     }
     if (s.block) {
-      const then = !s.block.until ? 'déblocage manuel requis (« Débloquer »)'
-        : s.armed ? 'reprise automatique à ' + t(s.block.until) + ' ou « Débloquer »' : 'réactivation possible à ' + t(s.block.until) + ', ou « Débloquer »';
-      return { tone: 'err', canContinue: false, more: 0, text: 'arrêté : vérification du site à ' + t(s.block.at) + ' — ' + then };
+      const then = !s.block.until ? tr('apWhy_manual') : s.armed ? tr('apWhy_autoResume', t(s.block.until)) : tr('apWhy_canRestart', t(s.block.until));
+      return { tone: 'err', canContinue: false, more: 0, text: tr('apWhy_blocked', [t(s.block.at), then]) };
     }
-    if (!last) return { tone: 'muted', canContinue: false, more: 0, text: 'à l\'arrêt : pas activé depuis l\'ouverture du navigateur (l\'autopilote ne démarre jamais seul) — « Activer » pour le lancer' };
+    if (!last) return { tone: 'muted', canContinue: false, more: 0, text: tr('apWhy_idle') };
     const at = t(last.at), dayCap = last.dayCap > 0 ? last.dayCap : set.dayCap, runCap = last.runCap > 0 ? last.runCap : set.runCap;
     const capped = set.dayCap > 0 && (s.today || 0) >= set.dayCap;
     if (last.reason === 'day-cap' || capped) {
-      return { tone: 'err', canContinue: false, more: 0, text: capped
-        ? 'arrêté : plafond de ' + (capped ? set.dayCap : dayCap) + ' pages par jour atteint (le compteur repart de zéro à minuit : reprise demain, par « Activer »)'
-        : 'arrêté (' + at + ') : plafond de ' + dayCap + ' pages par jour atteint — le compteur est reparti de zéro, « Activer » pour reprendre' };
+      return { tone: 'err', canContinue: false, more: 0, text: capped ? tr('apWhy_dayCapNow', set.dayCap) : tr('apWhy_dayCapPast', [at, dayCap]) };
     }
     if (last.reason === 'run-cap') {
       const left = Math.min(evInt(last.left), evInt(s.queued)), can = left > 0;
-      return { tone: 'err', canContinue: can, more: can ? set.runCap : 0, text: 'arrêté à ' + at + ' : plafond de ' + runCap + ' pages par session atteint' +
-        (evInt(last.left) > 0 ? ' — ' + plural(evInt(last.left), 'restante', 'restantes') + (can ? ' (« Continuer » en ouvre ' + (set.runCap > 0 ? set.runCap : 'la suite') + (set.runCap > 0 ? ' de plus' : '') + ')' : ' (« Activer » pour reprendre)') : '') };
+      const what = can ? (set.runCap > 0 ? tr('apWhy_continueN', set.runCap) : tr('apWhy_continueRest')) : tr('apWhy_restart');
+      return { tone: 'err', canContinue: can, more: can ? set.runCap : 0, text: tr('apWhy_runCap', [at, runCap,
+        evInt(last.left) > 0 ? ' — ' + plural(evInt(last.left), 'n_left_') + what : '']) };
     }
-    if (last.reason === 'done') return { tone: 'muted', canContinue: false, more: 0, text: 'terminé à ' + at + ' : plus rien à ouvrir (' + pages(evInt(last.done)) + ' cette session)' };
-    if (last.reason === 'user') return { tone: 'muted', canContinue: false, more: 0, text: 'arrêté par vous à ' + at + ' (' + pages(evInt(last.done)) + ' cette session)' };
+    if (last.reason === 'done') return { tone: 'muted', canContinue: false, more: 0, text: tr('apWhy_done', [at, pages(evInt(last.done))]) };
+    if (last.reason === 'user') return { tone: 'muted', canContinue: false, more: 0, text: tr('apWhy_user', [at, pages(evInt(last.done))]) };
     const why = String(own(AP_STOPS, last.reason) || last.text || last.reason || '').replace(/\.$/, '');
-    return { tone: 'err', canContinue: false, more: 0, text: 'arrêté à ' + at + ' : ' + why.charAt(0).toLowerCase() + why.slice(1) };
+    return { tone: 'err', canContinue: false, more: 0, text: tr('apWhy_other', [at, why.charAt(0).toLowerCase() + why.slice(1)]) };
   }
 
   // The to-open list of the popup, under small headings by the server's priority. Server order kept inside a group.
   const TODO_GROUPS = [
-    ['recheck', 'À revérifier (retirée ailleurs)'], ['complete', 'À compléter'], ['missing', 'Absentes du dernier parcours'],
-    ['out', 'Hors critères'], ['photos', 'Photos à récupérer'],
+    ['recheck', 'todoGroup_recheck'], ['complete', 'todoGroup_complete'], ['missing', 'todoGroup_missing'], ['out', 'todoGroup_out'], ['photos', 'todoGroup_photos'],
   ];
-  const TODO_VERIFY = 'à vérifier : absente du dernier parcours';
 
   function todoGroup(it) {
     const p = it && it.priority;
@@ -1799,7 +1814,7 @@
   // The reason shown for an item: the server's own; the older fixed words only when it gave none.
   function todoReason(it) {
     const r = it && typeof it.reason === 'string' ? it.reason.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-    return r || (it && it.verify ? TODO_VERIFY : it && it.photos ? 'photos à récupérer' : '');
+    return r || (it && it.verify ? tr('todo_verify') : it && it.photos ? tr('todo_photos') : '');
   }
 
   // ONE selection of what is to open, for the popup's list AND the autopilot's queue (0.5.3): they can no longer
@@ -1848,18 +1863,18 @@
       (by[todoGroup(it)] = by[todoGroup(it)] || []).push(it);
       bySite[site] = (bySite[site] || 0) + 1;
     }
-    const groups = TODO_GROUPS.filter(g => by[g[0]]).map(g => ({ key: g[0], title: g[1], items: by[g[0]] }));
+    const groups = TODO_GROUPS.filter(g => by[g[0]]).map(g => ({ key: g[0], title: tr(g[1]), items: by[g[0]] }));
     const items2 = [].concat(...groups.map(g => g.items));
     for (const site of Object.keys(held)) {
       const b = blocked[site] || {};
-      groups.push({ key: 'blocked:' + site, title: 'En attente : ' + (b.label || site) + ' bloqué ' + (b.until > 0 ? 'jusqu\'à ' + t(b.until) : '(déblocage manuel)'), items: held[site],
-        note: 'Ouvertes par l\'autopilote à la reprise.' });
+      groups.push({ key: 'blocked:' + site, title: b.until > 0 ? tr('todo_heldUntil', [b.label || site, t(b.until)]) : tr('todo_heldManual', b.label || site), items: held[site],
+        note: tr('todo_heldNote') });
     }
-    if (sel.skipped.gone.length) groups.push({ key: 'gone', title: 'Ignorées : page disparue ou redirigée à la dernière ouverture', items: sel.skipped.gone, retry: true,
-      note: 'Déjà signalées à Affût ; l\'autopilote ne les rouvre pas avant une semaine.' });
-    if (sel.skipped.unopenable.length) groups.push({ key: 'unopenable', title: 'Non ouvrables : adresse d\'annonce non reconnue', items: sel.skipped.unopenable,
-      note: 'L\'autopilote ne les ouvre pas.' });
-    if (sel.skipped['not-granted'].length) groups.push({ key: 'not-granted', title: 'Site pas encore autorisé', items: sel.skipped['not-granted'], note: 'Cliquez d\'abord sur « Autoriser ».' });
+    if (sel.skipped.gone.length) groups.push({ key: 'gone', title: tr('todo_gone'), items: sel.skipped.gone, retry: true,
+      note: tr('todo_goneNote') });
+    if (sel.skipped.unopenable.length) groups.push({ key: 'unopenable', title: tr('todo_unopenable'), items: sel.skipped.unopenable,
+      note: tr('todo_unopenableNote') });
+    if (sel.skipped['not-granted'].length) groups.push({ key: 'not-granted', title: tr('todo_notGranted'), items: sel.skipped['not-granted'], note: tr('todo_notGrantedNote') });
     // out of criteria: the server's own count when it filtered them itself (`criteria=in`), else what was set aside here
     const dropped = {};
     for (const it of sel.skipped.out) { const site = siteOf(it.url); dropped[site] = (dropped[site] || 0) + 1; }
@@ -2038,15 +2053,15 @@
   // The same, as the lines shown under "Détails" in the popup (and copied by "Copier").
   function stopLines(diag, meta) {
     const d = diag || {}, m = meta || {}, out = [];
-    if (m.site) out.push('Site : ' + m.site + (m.version ? ' · extension ' + m.version : '') + (m.at ? ' · ' + new Date(m.at).toISOString() : ''));
-    out.push('Règle : ' + (d.rule || '?') + ' (' + (d.reason || '?') + ')' + (d.confirmed ? ' · confirmée après ' + Math.round((d.confirmMs || ACTIVE.stop.thr.confirmMs) / 1000) + ' s' : ''));
-    out.push('Adresse : ' + (d.path || '?') + ' · HTTP ' + (d.status || '?'));
-    out.push('Titre : ' + (d.title || '(vide)'));
-    out.push('Texte visible : ' + (d.textLength || 0) + ' caractères' + (d.cards == null ? '' : ' · ' + d.cards + ' annonce(s) reconnue(s)'));
-    if (d.text) out.push('Début : ' + d.text);
+    if (m.site) out.push(tr('diag_site', m.site) + (m.version ? ' · extension ' + m.version : '') + (m.at ? ' · ' + new Date(m.at).toISOString() : ''));
+    out.push(tr('diag_rule', [d.rule || '?', d.reason || '?']) + (d.confirmed ? tr('diag_confirmed', Math.round((d.confirmMs || ACTIVE.stop.thr.confirmMs) / 1000)) : ''));
+    out.push(tr('diag_address', [d.path || '?', d.status || '?']));
+    out.push(tr('diag_title', d.title || tr('diag_empty')));
+    out.push(tr('diag_text', d.textLength || 0) + (d.cards == null ? '' : tr('diag_cards', d.cards)));
+    if (d.text) out.push(tr('diag_start', d.text));
     const frames = d.frames || [];
-    out.push('Cadres (iframes) : ' + (frames.length ? '' : 'aucun'));
-    for (const f of frames) out.push('  ' + (f.host || '(sans hôte)') + ' · ' + f.w + '×' + f.h + ' · ' + (f.visible ? 'visible' : 'invisible') + (f.cover ? ' · ' + Math.round(f.cover * 100) + ' % de la fenêtre' : ''));
+    out.push(tr('diag_frames', frames.length ? '' : tr('diag_none')));
+    for (const f of frames) out.push('  ' + (f.host || tr('diag_noHost')) + ' · ' + f.w + '×' + f.h + ' · ' + tr(f.visible ? 'diag_visible' : 'diag_invisible') + (f.cover ? tr('diag_cover', Math.round(f.cover * 100)) : ''));
     return out;
   }
 
@@ -2125,7 +2140,7 @@
   }
 
   const api = {
-    DEDUP_WINDOW_MS, HARD, LIMITS_HARD, BUILTIN,
+    DEDUP_WINDOW_MS, HARD, LIMITS_HARD, BUILTIN, tr, uiLang, locale, plural, setTestLang,
     validateConfig, regexProblem, useConfig, resetConfig, configInfo, siteRules, siteOrigins, mayCapture, cmpVersion,
     siteOf, externalId, isPrivatePath, isSearchPath, detectPageType, isAllowedAdUrl, dedupKey, shouldSend, recordSent, hashText,
     distill, decodeEntities, blobKind, pickBlobs, ldTypes, nextPage, utf8Length, fitPayload, normalizeServer, normalizeToken, bearerAuth,

@@ -1,0 +1,1089 @@
+{
+  "apStop_blocked": {
+    "message": "Blocked after a site check."
+  },
+  "apStop_challenge": {
+    "message": "The site asks for a check (captcha / anti-bot)."
+  },
+  "apStop_config": {
+    "message": "The extension needs setting up."
+  },
+  "apStop_dayCap": {
+    "message": "Daily page cap reached."
+  },
+  "apStop_done": {
+    "message": "Finished: nothing left to load."
+  },
+  "apStop_httpError": {
+    "message": "The site answered with an error page."
+  },
+  "apStop_login": {
+    "message": "The site sent you to a sign-in or account page."
+  },
+  "apStop_moreButton": {
+    "message": "The page needs a click (“see more”) to show the rest: nothing is clicked for you."
+  },
+  "apStop_noConsent": {
+    "message": "Autopilot off: the permission declaration for this site is not ticked in the extension’s settings."
+  },
+  "apStop_noPermission": {
+    "message": "Site not allowed yet: first click “Allow” in the extension’s window."
+  },
+  "apStop_noSearch": {
+    "message": "No known search for this site: first open your search in a tab."
+  },
+  "apStop_noTab": {
+    "message": "Could not open the autopilot tab."
+  },
+  "apStop_notAllowed": {
+    "message": "Autopilot not allowed by Affût for this site: the household’s owner has not declared it in Affût’s settings."
+  },
+  "apStop_runCap": {
+    "message": "Session page cap reached."
+  },
+  "apStop_sameUrlTwice": {
+    "message": "The same page failed twice."
+  },
+  "apStop_scrollCap": {
+    "message": "Scroll cap reached before the end of the list."
+  },
+  "apStop_tabClosed": {
+    "message": "Autopilot tab closed."
+  },
+  "apStop_threeFailures": {
+    "message": "Three pages in a row without a successful capture."
+  },
+  "apStop_todoFailed": {
+    "message": "List of listings to open unavailable (Affût server unreachable or too slow): nothing could be opened."
+  },
+  "apStop_user": {
+    "message": "Stopped by you."
+  },
+  "apWhy_autoResume": {
+    "message": "restarts by itself at $TIME$, or “Unblock”",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "apWhy_blocked": {
+    "message": "stopped: site check at $TIME$ — $THEN$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      },
+      "then": {
+        "content": "$2"
+      }
+    }
+  },
+  "apWhy_canRestart": {
+    "message": "can be started again at $TIME$, or “Unblock”",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "apWhy_continueN": {
+    "message": " (“Continue” opens $N$ more)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "apWhy_continueRest": {
+    "message": " (“Continue” opens the rest)"
+  },
+  "apWhy_dayCapNow": {
+    "message": "stopped: daily cap of $N$ pages reached (the counter resets at midnight: resume tomorrow with “Start”)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "apWhy_dayCapPast": {
+    "message": "stopped ($TIME$): daily cap of $N$ pages reached — the counter has been reset, “Start” to resume",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      },
+      "n": {
+        "content": "$2"
+      }
+    }
+  },
+  "apWhy_done": {
+    "message": "finished at $TIME$: nothing left to open ($PAGES$ this session)",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      },
+      "pages": {
+        "content": "$2"
+      }
+    }
+  },
+  "apWhy_eta": {
+    "message": ", $ETA$ at the current pace",
+    "placeholders": {
+      "eta": {
+        "content": "$1"
+      }
+    }
+  },
+  "apWhy_idle": {
+    "message": "idle: not started since the browser opened (the autopilot never starts by itself) — “Start” to launch it"
+  },
+  "apWhy_manual": {
+    "message": "manual unblocking needed (“Unblock”)"
+  },
+  "apWhy_next": {
+    "message": "; then $ADS$ to open",
+    "placeholders": {
+      "ads": {
+        "content": "$1"
+      }
+    }
+  },
+  "apWhy_nextLater": {
+    "message": "; the listings to open will follow"
+  },
+  "apWhy_other": {
+    "message": "stopped at $TIME$: $WHY$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      },
+      "why": {
+        "content": "$2"
+      }
+    }
+  },
+  "apWhy_pauseDay": {
+    "message": "; pause at the daily page cap in $PAGES$ ($ETA$)",
+    "placeholders": {
+      "pages": {
+        "content": "$1"
+      },
+      "eta": {
+        "content": "$2"
+      }
+    }
+  },
+  "apWhy_pauseRun": {
+    "message": "; pause at the session cap in $PAGES$ ($ETA$)",
+    "placeholders": {
+      "pages": {
+        "content": "$1"
+      },
+      "eta": {
+        "content": "$2"
+      }
+    }
+  },
+  "apWhy_restart": {
+    "message": " (“Start” to resume)"
+  },
+  "apWhy_runCap": {
+    "message": "stopped at $TIME$: session cap of $N$ pages reached$REST$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      },
+      "n": {
+        "content": "$2"
+      },
+      "rest": {
+        "content": "$3"
+      }
+    }
+  },
+  "apWhy_running": {
+    "message": "running: $DONE$, $LEFT$$TAIL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "left": {
+        "content": "$2"
+      },
+      "tail": {
+        "content": "$3"
+      }
+    }
+  },
+  "apWhy_user": {
+    "message": "stopped by you at $TIME$ ($PAGES$ this session)",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      },
+      "pages": {
+        "content": "$2"
+      }
+    }
+  },
+  "apWhy_walkPage": {
+    "message": " (page $N$)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "apWhy_walking": {
+    "message": "running: walking the search$PAGE$, $DONE$$NEXT$",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      },
+      "done": {
+        "content": "$2"
+      },
+      "next": {
+        "content": "$3"
+      }
+    }
+  },
+  "ap_consent": {
+    "message": "I declare that I have the permission of $SITE$ for its pages to be viewed automatically by this extension (autopilot), and I take responsibility for it.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "ap_consentThisSite": {
+    "message": "this site"
+  },
+  "ap_gateNoConsent": {
+    "message": "Autopilot inactive: tick, in the extension’s settings, the permission declaration for this site."
+  },
+  "ap_gateNotAllowed": {
+    "message": "Autopilot inactive: Affût does not allow it for this site. The household’s owner must declare, in Affût’s settings, that the household has the site’s permission."
+  },
+  "ap_gateNotAllowedNoConsent": {
+    "message": "Autopilot inactive: Affût does not allow it for this site. The household’s owner must declare, in Affût’s settings, that the household has the site’s permission; you will also have to tick your own declaration in the extension’s settings."
+  },
+  "cfg_adData": {
+    "message": "list of at most 8 locations expected"
+  },
+  "cfg_adPaths": {
+    "message": "list of 1 to 12 patterns expected"
+  },
+  "cfg_authoritative": {
+    "message": "only for locations that check the listing's id"
+  },
+  "cfg_batch": {
+    "message": "{selector, attr: data-…} expected"
+  },
+  "cfg_blob": {
+    "message": "{kind, path} expected"
+  },
+  "cfg_bool": {
+    "message": "boolean expected"
+  },
+  "cfg_builtinCode": {
+    "message": "a built-in code cannot be removed"
+  },
+  "cfg_builtinRule": {
+    "message": "a built-in rule cannot be removed"
+  },
+  "cfg_domainBuiltin": {
+    "message": "domain of a built-in site"
+  },
+  "cfg_domainFixed": {
+    "message": "the domain of a built-in site cannot change"
+  },
+  "cfg_domainServer": {
+    "message": "that is the Affût server"
+  },
+  "cfg_domainTaken": {
+    "message": "domain already taken by another site"
+  },
+  "cfg_domainWide": {
+    "message": "domain too broad"
+  },
+  "cfg_exclude": {
+    "message": "list of at most 20 selectors expected"
+  },
+  "cfg_gallery": {
+    "message": "list of at most 8 paths expected"
+  },
+  "cfg_gone": {
+    "message": "404 and 410 only"
+  },
+  "cfg_host": {
+    "message": "host name expected"
+  },
+  "cfg_hostList": {
+    "message": "list of at most 8 hosts expected"
+  },
+  "cfg_hostOut": {
+    "message": "outside the site's domain"
+  },
+  "cfg_hosts": {
+    "message": "list of 1 to 6 hosts expected"
+  },
+  "cfg_id": {
+    "message": "identifier expected (lower-case letters, digits)"
+  },
+  "cfg_idDup": {
+    "message": "duplicate identifier"
+  },
+  "cfg_imageHost": {
+    "message": "a page host, not an image host"
+  },
+  "cfg_isoDate": {
+    "message": "ISO date expected"
+  },
+  "cfg_jsonObject": {
+    "message": "JSON object expected"
+  },
+  "cfg_key": {
+    "message": "key expected"
+  },
+  "cfg_keyType": {
+    "message": "{key, type} expected"
+  },
+  "cfg_kinds": {
+    "message": "$KINDS$ expected",
+    "placeholders": {
+      "kinds": {
+        "content": "$1"
+      }
+    }
+  },
+  "cfg_label": {
+    "message": "short name expected"
+  },
+  "cfg_line": {
+    "message": "$PATH$: $TEXT$",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      },
+      "text": {
+        "content": "$2"
+      }
+    }
+  },
+  "cfg_matches": {
+    "message": "https://<host>/* for each host, nothing else"
+  },
+  "cfg_mode": {
+    "message": "param, scroll or none expected"
+  },
+  "cfg_needsUpdate": {
+    "message": "extension update needed (version $VERSION$ or later)",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "cfg_number": {
+    "message": "number expected"
+  },
+  "cfg_object": {
+    "message": "object expected"
+  },
+  "cfg_param": {
+    "message": "parameter name expected"
+  },
+  "cfg_path": {
+    "message": "path a.b.c expected"
+  },
+  "cfg_pattern": {
+    "message": "pattern {re, flags} expected"
+  },
+  "cfg_patternList": {
+    "message": "list of at most $N$ patterns expected",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cfg_perSite": {
+    "message": "specific to each site"
+  },
+  "cfg_posInt": {
+    "message": "positive integer expected"
+  },
+  "cfg_prefix": {
+    "message": "path prefix expected (/xxx/)"
+  },
+  "cfg_range": {
+    "message": "out of range ($MIN$ to $MAX$)",
+    "placeholders": {
+      "min": {
+        "content": "$1"
+      },
+      "max": {
+        "content": "$2"
+      }
+    }
+  },
+  "cfg_resumeH": {
+    "message": "0 (manual) or at least 1 hour"
+  },
+  "cfg_rxClass": {
+    "message": "character class not closed"
+  },
+  "cfg_rxCompile": {
+    "message": "does not compile"
+  },
+  "cfg_rxConstruct": {
+    "message": "construction not allowed"
+  },
+  "cfg_rxFlags": {
+    "message": "flags not allowed"
+  },
+  "cfg_rxMissing": {
+    "message": "pattern missing or too long"
+  },
+  "cfg_rxNested": {
+    "message": "nested repetitions"
+  },
+  "cfg_rxParens": {
+    "message": "unbalanced parentheses"
+  },
+  "cfg_rxRepeat": {
+    "message": "repetition too large"
+  },
+  "cfg_rxUnbounded": {
+    "message": "too many unbounded repetitions"
+  },
+  "cfg_schema": {
+    "message": "format version unknown to this extension"
+  },
+  "cfg_selector": {
+    "message": "CSS selector expected"
+  },
+  "cfg_short": {
+    "message": "short text expected"
+  },
+  "cfg_sites": {
+    "message": "list of 1 to $N$ sites expected",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cfg_startSearch": {
+    "message": "https address of a search of this site expected"
+  },
+  "cfg_statuses": {
+    "message": "HTTP 4xx / 5xx codes expected"
+  },
+  "cfg_tooLarge": {
+    "message": "too large"
+  },
+  "cfg_twoParams": {
+    "message": "at most two parameter names"
+  },
+  "cfg_types": {
+    "message": "list of types expected"
+  },
+  "cfg_unreadable": {
+    "message": "unreadable ($ERROR$)",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "cfg_var": {
+    "message": "variable name expected"
+  },
+  "cfg_version": {
+    "message": "version expected"
+  },
+  "core_serverCreds": {
+    "message": "The address must not contain a user name or a password: only the API token is used to connect."
+  },
+  "core_serverEmpty": {
+    "message": "Enter the address of your Affût server."
+  },
+  "core_serverHttps": {
+    "message": "The server must use https (the token is sent with every capture)."
+  },
+  "core_serverInvalid": {
+    "message": "Invalid server address."
+  },
+  "core_serverIsSite": {
+    "message": "This is the address of a listing site, not of Affût."
+  },
+  "core_tokenBad": {
+    "message": "This is not an Affût extension token: it starts with “afm_” and is 47 characters long."
+  },
+  "core_tokenEmpty": {
+    "message": "Paste the API token created in Affût."
+  },
+  "diag_address": {
+    "message": "Address: $PATH$ · HTTP $STATUS$",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      },
+      "status": {
+        "content": "$2"
+      }
+    }
+  },
+  "diag_cards": {
+    "message": " · $N$ listing(s) recognised",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_confirmed": {
+    "message": " · confirmed after $S$ s",
+    "placeholders": {
+      "s": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_cover": {
+    "message": " · $PCT$% of the window",
+    "placeholders": {
+      "pct": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_empty": {
+    "message": "(empty)"
+  },
+  "diag_frames": {
+    "message": "Frames (iframes): $LIST$",
+    "placeholders": {
+      "list": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_invisible": {
+    "message": "hidden"
+  },
+  "diag_noHost": {
+    "message": "(no host)"
+  },
+  "diag_none": {
+    "message": "none"
+  },
+  "diag_rule": {
+    "message": "Rule: $RULE$ ($REASON$)",
+    "placeholders": {
+      "rule": {
+        "content": "$1"
+      },
+      "reason": {
+        "content": "$2"
+      }
+    }
+  },
+  "diag_site": {
+    "message": "Site: $SITE$",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_start": {
+    "message": "Start: $TEXT$",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_text": {
+    "message": "Visible text: $N$ characters",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_title": {
+    "message": "Title: $TITLE$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_visible": {
+    "message": "visible"
+  },
+  "n_ad_one": {
+    "message": "$N$ listing",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "n_ad_other": {
+    "message": "$N$ listings",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "n_left_one": {
+    "message": "$N$ left",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "n_left_other": {
+    "message": "$N$ left",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "n_opened_one": {
+    "message": "$N$ opened",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "n_opened_other": {
+    "message": "$N$ opened",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "n_page_one": {
+    "message": "$N$ page",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "n_page_other": {
+    "message": "$N$ pages",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "photo_blocked": {
+    "message": "Photos: the image server refused ($STATUS$), stopped for this page",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "photo_error": {
+    "message": "Photos: $ERROR$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "photo_sendFailed": {
+    "message": "upload failed"
+  },
+  "todoGroup_complete": {
+    "message": "To complete"
+  },
+  "todoGroup_missing": {
+    "message": "Missing from the last walk"
+  },
+  "todoGroup_out": {
+    "message": "Out of criteria"
+  },
+  "todoGroup_photos": {
+    "message": "Photos to fetch"
+  },
+  "todoGroup_recheck": {
+    "message": "To re-check (withdrawn elsewhere)"
+  },
+  "todo_gone": {
+    "message": "Skipped: page gone or redirected when last opened"
+  },
+  "todo_goneNote": {
+    "message": "Already reported to Affût; the autopilot will not open them again for a week."
+  },
+  "todo_heldManual": {
+    "message": "Waiting: $SITE$ blocked (manual unblocking)",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "todo_heldNote": {
+    "message": "Opened by the autopilot when it resumes."
+  },
+  "todo_heldUntil": {
+    "message": "Waiting: $SITE$ blocked until $TIME$",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
+  },
+  "todo_notGranted": {
+    "message": "Site not allowed yet"
+  },
+  "todo_notGrantedNote": {
+    "message": "Click “Allow” first."
+  },
+  "todo_photos": {
+    "message": "photos to fetch"
+  },
+  "todo_unopenable": {
+    "message": "Cannot be opened: listing address not recognised"
+  },
+  "todo_unopenableNote": {
+    "message": "The autopilot does not open them."
+  },
+  "todo_verify": {
+    "message": "to check: missing from the last walk"
+  },
+  "walkDue_agoDays": {
+    "message": "$DAYS$ days ago",
+    "placeholders": {
+      "days": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkDue_agoHours": {
+    "message": "$HOURS$ h ago",
+    "placeholders": {
+      "hours": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkDue_agoLess": {
+    "message": "less than an hour ago"
+  },
+  "walkDue_counts": {
+    "message": ", $PAGES$ pages, $ADS$ listings",
+    "placeholders": {
+      "pages": {
+        "content": "$1"
+      },
+      "ads": {
+        "content": "$2"
+      }
+    }
+  },
+  "walkDue_last": {
+    "message": "Last complete walk: $TIME$ ($AGO$$COUNTS$)$STATE$.",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      },
+      "ago": {
+        "content": "$2"
+      },
+      "counts": {
+        "content": "$3"
+      },
+      "state": {
+        "content": "$4"
+      }
+    }
+  },
+  "walkDue_none": {
+    "message": "No complete walk received by Affût for this site — to do."
+  },
+  "walkDue_noneNoSearch": {
+    "message": "No complete walk received by Affût for this site — to do: open your search in a tab, then “Use this tab’s search”."
+  },
+  "walkDue_redo": {
+    "message": " — due again"
+  },
+  "walkDue_upToDate": {
+    "message": " — up to date"
+  },
+  "walkSrv_first": {
+    "message": "does not start at page 1"
+  },
+  "walkSrv_gap": {
+    "message": "more than an hour between two pages"
+  },
+  "walkSrv_gaps": {
+    "message": "pages not consecutive from page 1"
+  },
+  "walkSrv_interrupted": {
+    "message": "interrupted"
+  },
+  "walkSrv_mode": {
+    "message": "unexpected walk mode for this site"
+  },
+  "walkSrv_noAd": {
+    "message": "no listing"
+  },
+  "walkSrv_noCapture": {
+    "message": "a page with no capture received by this server"
+  },
+  "walkSrv_order": {
+    "message": "pages captured out of order"
+  },
+  "walkSrv_scroll": {
+    "message": "scroll walk: a single view expected"
+  },
+  "walkSrv_unvalidated": {
+    "message": "site rules not validated"
+  },
+  "walkStop_badNext": {
+    "message": "next page not found after page $PREV$",
+    "placeholders": {
+      "prev": {
+        "content": "$2"
+      }
+    }
+  },
+  "walkStop_challenge": {
+    "message": "interrupted by a site check at page $PAGE$",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkStop_dayCap": {
+    "message": "daily page cap reached at page $PAGE$ (raise it in the settings, or start again tomorrow)",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkStop_httpError": {
+    "message": "the site answered with an error page at page $PAGE$",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkStop_login": {
+    "message": "the site sent you to a sign-in page at page $PAGE$",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkStop_moreButton": {
+    "message": "the page needs a click (“see more”) to show the rest"
+  },
+  "walkStop_nextPageRefused": {
+    "message": "next page refused after page $PREV$",
+    "placeholders": {
+      "prev": {
+        "content": "$2"
+      }
+    }
+  },
+  "walkStop_noNextPage": {
+    "message": "page $PAGE$ was not captured",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkStop_other": {
+    "message": "interrupted ($REASON$)",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkStop_runCap": {
+    "message": "session page cap reached at page $PAGE$ (raise it in the settings)",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkStop_sameUrlTwice": {
+    "message": "page $PAGE$ failed twice",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkStop_scrollCap": {
+    "message": "scroll cap reached before the end of the list"
+  },
+  "walkStop_scrollInterrupted": {
+    "message": "scrolling interrupted before the end of the list"
+  },
+  "walkStop_tabClosed": {
+    "message": "autopilot tab closed before page $PAGE$",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkStop_threeFailures": {
+    "message": "three pages in a row without a capture"
+  },
+  "walkStop_user": {
+    "message": "stopped by you before page $PAGE$",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkWhy_noAd": {
+    "message": "no listing"
+  },
+  "walkWhy_noPage": {
+    "message": "no page captured"
+  },
+  "walkWhy_notFromPage1": {
+    "message": "started at page $FIRST$",
+    "placeholders": {
+      "first": {
+        "content": "$1"
+      }
+    }
+  },
+  "walkWhy_otherSearch": {
+    "message": "the site showed another search"
+  },
+  "walkWhy_pageMismatch": {
+    "message": "the site did not show the page asked for"
+  },
+  "walkWhy_pageNotCaptured": {
+    "message": "a page was not captured"
+  },
+  "walkWhy_unvalidated": {
+    "message": "rules of this site not validated yet (nothing is inferred from it)"
+  },
+  "walk_heldLate": {
+    "message": "Walk interrupted by a site check at page $PAGE$ — $COUNTS$ so far. Too late to resume it: the search will start again from page 1.",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      },
+      "counts": {
+        "content": "$2"
+      }
+    }
+  },
+  "walk_heldResume": {
+    "message": "Walk interrupted by a site check at page $PAGE$ — $COUNTS$ so far. It can resume at this page until $TIME$ (“Unblock” if needed, then “Start”): it will stay complete.",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      },
+      "counts": {
+        "content": "$2"
+      },
+      "time": {
+        "content": "$3"
+      }
+    }
+  },
+  "walk_incomplete": {
+    "message": "incomplete"
+  },
+  "walk_lastComplete": {
+    "message": "Last walk$AT$: complete — $COUNTS$.",
+    "placeholders": {
+      "at": {
+        "content": "$1"
+      },
+      "counts": {
+        "content": "$2"
+      }
+    }
+  },
+  "walk_lastIncomplete": {
+    "message": "Last walk$AT$: incomplete — $WHY$ ($COUNTS$).",
+    "placeholders": {
+      "at": {
+        "content": "$1"
+      },
+      "why": {
+        "content": "$2"
+      },
+      "counts": {
+        "content": "$3"
+      }
+    }
+  },
+  "walk_pageLimit": {
+    "message": "cap reached (500 pages)"
+  },
+  "walk_partial": {
+    "message": "; started at page $FIRST$: it cannot be complete",
+    "placeholders": {
+      "first": {
+        "content": "$1"
+      }
+    }
+  },
+  "walk_resumed": {
+    "message": " (resumed after a site check)"
+  },
+  "walk_running": {
+    "message": "Walk in progress — page $PAGE$, $COUNTS$ so far$RESUMED$$PARTIAL$.",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      },
+      "counts": {
+        "content": "$2"
+      },
+      "resumed": {
+        "content": "$3"
+      },
+      "partial": {
+        "content": "$4"
+      }
+    }
+  },
+  "walk_serverRefused": {
+    "message": "not accepted by Affût: $WHY$",
+    "placeholders": {
+      "why": {
+        "content": "$1"
+      }
+    }
+  }
+}

@@ -16,7 +16,6 @@ const PENDING = new Set([
   'extension/background.js',
   'extension/content.js',
   'extension/lib/config.builtin.js',
-  'extension/lib/core.js',
   'extension/lib/net.js',
   'extension/options.html',
   'extension/options.js',
