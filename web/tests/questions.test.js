@@ -314,7 +314,7 @@ test('"indispensable" proposes a hard filter, never applies it; plain words; the
   assert.deepEqual(Q.mustSuggestions(by.p1, DEFAULTS).map(x => [x.q.id, x.active]), [['p_parking', false]]);   // hers; safety has no filter
   const s1 = Q.applyMust(Q.rowOf('p_parking'), DEFAULTS); assert.equal(s1.cuts.parking.on, true); assert.equal(DEFAULTS.cuts.parking.on, false);
   assert.equal(hardCuts({ parking: 'no', summer: {}, capped: {} }, s1).cuts.length, 1);
-  const s2 = Q.applyMust(Q.rowOf('c_drive'), s1); assert.equal(s2.cuts.drive.max, 30); assert.deepEqual(Q.mustSuggestions(by.p2, s2).map(x => x.active), [true, false]); assert.deepEqual(Q.mustSuggestions(by.p1, s2).map(x => x.active), [true]);
+  const s2 = Q.applyMust(Q.rowOf('c_drive'), s1); assert.equal(s2.cuts.drive.max, 40); assert.deepEqual(Q.mustSuggestions(by.p2, s2).map(x => x.active), [true, false]); assert.deepEqual(Q.mustSuggestions(by.p1, s2).map(x => x.active), [true]);
   for (const r of Q.ROWS.filter(x => x.must)) { const s = Q.applyMust(r, DEFAULTS); assert.ok(r.must.active(s) && !r.must.active(DEFAULTS) && r.must.text.startsWith('Exclure'), r.id); }
   assert.deepEqual(Q.mustSuggestions(iv({ p_parking: 500 })), []);
   const say = Q.sayings(Q.resolve(iv({ c_drive: 500, c_surface: 500, p_parking: 300, capped: 0, p_outdoor: 300, outdoor_garden: 500, outdoor_balcony: 200 })), C);

@@ -133,6 +133,16 @@ const out = o => ({ outdoor: { kind: null, ...o } });
 const avg = o => ({ area: { safety: { violence: { ratio: 1 }, property: { ratio: 1 }, ...o } } });
 const setCut = (key, patch) => ({ active: s => !!(s.cuts[key] && s.cuts[key].on && Object.entries(patch).every(([k, v]) => k === 'on' || s.cuts[key][k] === v)),
   apply: s => { Object.assign(s.cuts[key], patch, { on: true }); } });
+// A hard filter at the member's own limit on a curve criterion: where its note falls to zero in the formula
+// (thresholds(crit, s).bother: what the member answered, else the formula's default, which the household's budget sets
+// for the surface). No number of any one household: `words(v)` says it with the limit, `words(null)` without.
+// must.text: the words without a number; must.textFor(s): with the limit of the formula `s`.
+const cutAtLimit = (key, field, crit, words) => {
+  const limit = s => Math.round(thresholds(crit, s).bother);
+  return { text: words(null), textFor: s => words(limit(s)),
+    active: s => !!(s.cuts[key] && s.cuts[key].on && s.cuts[key][field] === limit(s)),
+    apply: s => { const v = limit(s); s.cuts[key] = { ...(s.cuts[key] || {}), [field]: v, on: true }; } };
+};
 const unit = (crit, t) => `${t.comfort} ${CURVES[crit].unit} plutôt que ${t.bother}`;
 
 // ---- items: "this rather than that" ----------------------------------------------
@@ -166,13 +176,13 @@ export const ITEMS = [
 const R = (id, group, ref, label, desc, more = {}) => ({ id, group, ref, label: typeof label === 'function' ? label : () => label, desc: typeof desc === 'function' ? desc : () => desc, ...more });
 export const ROWS = [
   R('c_drive', 'Trajets', 'c_drive', driveRow('drive'), (c, t) => `${unit('drive', t.drive)}, le matin en heure de pointe`, { old: ['drive_15_25'],
-    must: { text: 'Exclure les annonces à plus de 30 min de voiture', ...setCut('drive', { max: 30 }) } }),
-  R('p_paris', 'Trajets', 'c_paris', c => `${cap1(placeOf(c, 'paris'))} en transports`, (c, t) => `${unit('paris', t.paris)}, de la porte au quai`, { old: ['paris_30_45'], must: { text: 'Exclure les annonces à plus de 45 min en transports', ...setCut('paris', { max: 45 }) } }),
-  R('c_surface', 'Logement', 'c_surface', 'De la place', (c, t) => `${unit('surface', t.surface)}`, { old: ['surface_10'], must: { text: 'Exclure les annonces de moins de 75 m²', ...setCut('surface', { min: 75 }) } }),
+    must: cutAtLimit('drive', 'max', 'drive', v => (v == null ? 'Exclure les annonces trop loin en voiture' : `Exclure les annonces à plus de ${v} min de voiture`)) }),
+  R('p_paris', 'Trajets', 'c_paris', c => `${cap1(placeOf(c, 'paris'))} en transports`, (c, t) => `${unit('paris', t.paris)}, de la porte au quai`, { old: ['paris_30_45'], must: cutAtLimit('paris', 'max', 'paris', v => (v == null ? 'Exclure les annonces trop loin en transports' : `Exclure les annonces à plus de ${v} min en transports`)) }),
+  R('c_surface', 'Logement', 'c_surface', 'De la place', (c, t) => `${unit('surface', t.surface)}`, { old: ['surface_10'], must: cutAtLimit('surface', 'min', 'surface', v => (v == null ? 'Exclure les annonces trop petites' : `Exclure les annonces de moins de ${v} m²`)) }),
   R('p_parking', 'Logement', 'parking', 'Une place de parking', 'Une place incluse dans le loyer, plutôt que la voiture dans la rue', { old: ['parking'], must: { text: 'Exclure les annonces sans parking', ...setCut('parking', {}) } }),
   R('p_outdoor', 'Logement', 'outdoor', 'Un extérieur', "Une terrasse d'environ 10 m², plutôt qu'aucun extérieur", { old: ['outdoor'], must: { text: 'Exclure les annonces sans extérieur', ...setCut('outdoor', {}) } }),
   R('capped', 'Logement', 'capped', 'Un loyer plafonné', "Bailleur institutionnel, loyer encadré dans la durée, plutôt qu'un bail classique au même prix", { old: ['capped'] }),
-  R('p_supermarket', 'Quartier', 'c_supermarket', 'Un supermarché à pied', (c, t) => `${unit('supermarket', t.supermarket)} à pied (un vrai supermarché)`, { old: ['supermarket_5_15'], must: { text: "Exclure les annonces à plus de 15 min à pied d'un supermarché", ...setCut('supermarket', { max: 15 }) } }),
+  R('p_supermarket', 'Quartier', 'c_supermarket', 'Un supermarché à pied', (c, t) => `${unit('supermarket', t.supermarket)} à pied (un vrai supermarché)`, { old: ['supermarket_5_15'], must: cutAtLimit('supermarket', 'max', 'supermarket', v => (v == null ? "Exclure les annonces trop loin d'un supermarché" : `Exclure les annonces à plus de ${v} min à pied d'un supermarché`)) }),
   R('c_pharmacy', 'Quartier', 'c_pharmacy', 'Une pharmacie à pied', (c, t) => `${unit('pharmacy', t.pharmacy)} à pied`, { old: ['pharmacy_5_15'] }),
   R('p_safety', 'Quartier', 'safety_violence', 'Une commune plus sûre', "Deux fois moins de violences et de vols que la moyenne de la zone, plutôt qu'une commune dans la moyenne", { old: ['safety'] }),
 ];
@@ -212,9 +222,8 @@ export function setDestinations(dests) {
     AT[id] = x => () => ({ dest: { [id]: transit ? { mode, door: { offpeak: { min: x }, peak: { min: x } }, complete: true } : { mode, mid: x, lo: x, hi: x, estimate: false } } });
     MODERATE[id] = [transit ? 30 : 15, transit ? 45 : 30, (v, c) => `${cap1(placeOf(c, id))} en ${v} min ${how}${forWho(c, id)}`];
     const it = I('c_' + id, 'c_' + id, id, 1, c => `Rejoindre vite ${placeOf(c, id)} ${how}${forWho(c, id)}`, (c, t) => unit(id, t || thresholds(id)), span(id).a, span(id).b, { curve: true, dynamic: true, how });
-    const max = transit ? 45 : 30;
     const row = R('c_' + id, 'Trajets', 'c_' + id, mode === 'drive' ? driveRow(id) : c => `${cap1(placeOf(c, id))} ${how}`, (c, t) => unit(id, t[id] || thresholds(id)),
-      { dynamic: true, must: { text: `Exclure les annonces à plus de ${max} min ${how}`, ...setCut(id, { max }) } });
+      { dynamic: true, must: cutAtLimit(id, 'max', id, v => (v == null ? `Exclure les annonces trop loin ${how}` : `Exclure les annonces à plus de ${v} min ${how}`)) });
     ITEMS.splice(at++, 0, it); ROWS.splice(rowAt++, 0, row); ITEM[it.id] = it; ROW[row.id] = row;
     KEYS.push(id); FAMILIES[0][1].push(id);
   }

@@ -675,7 +675,7 @@ export function renderQuestions(root, ctx) {
     // 3e. hard filters suggested by "indispensable": shown, never applied alone
     const sug = mustSuggestions(mine(), S.draft);
     if (sug.length) kids.push(h('h3', { text: 'Filtres proposés' }), h('p', { class: 'dim', text: `« Indispensable » pèse lourd dans ton score, sans rien exclure. Pour écarter vraiment les annonces, active le filtre : il ne vaut que pour toi${o ? `, ${profileName(o)} continue de les voir` : ''}.` }),
-      h('div', { class: 'qs-sug', id: 'q-sug' }, sug.map(x => h('div', { class: 'callout qs-todo' }, h('span', { text: `${x.q.must.text} (indispensable pour toi).` }),
+      h('div', { class: 'qs-sug', id: 'q-sug' }, sug.map(x => h('div', { class: 'callout qs-todo' }, h('span', { text: `${x.q.must.textFor ? x.q.must.textFor(S.draft) : x.q.must.text} (indispensable pour toi).` }),
         x.active ? h('span', { class: 'badge good', text: 'filtre actif' })
           : h('button', { class: 'btn small', type: 'button', 'data-must': x.q.id, text: 'Activer ce filtre', onclick: () => save(applyMust(x.q, S.draft), {}, 'Filtre activé pour toi. Il se règle dans « Réglages du score », Seuils éliminatoires.') })))));
 

@@ -688,15 +688,37 @@ def test_todo_order_cuts_then_direct_duplicates_then_no_description_then_value_t
     assert client.get("/api/capture/todo").json() == d                                  # deterministic
 
 
-def test_the_server_cuts_are_the_default_cuts_of_the_client_scoring():
-    """The client formula (static/js/scoring.js) is the reference: its default limits are read from the source."""
-    src = (Path(__file__).resolve().parents[1] / "static" / "js" / "scoring.js").read_text(encoding="utf-8")
+def test_the_server_cuts_are_the_default_cuts_of_the_client_scoring(env):
+    """The client formula (static/js/scoring.js) is the reference. Lot K: its default cuts are no longer constants of
+    the first household but defaultsFor(household), derived from the thresholds GET api/household serves; the order of
+    the capture list must cut exactly what those defaults cut, for the same household."""
+    import shutil
+    from appart import household as household_mod
+    if not shutil.which("node"):
+        pytest.skip("node not installed")
+    h = household_mod.load()
+    hh = {"thresholds": household_mod.thresholds("display", h),
+          "destinations": [{k: x.get(k) for k in ("id", "mode", "role", "max_minutes", "position")} for x in h.destinations]}
+    script = (f"import {{ defaultsFor }} from {json.dumps((WEB / 'static' / 'js' / 'scoring.js').as_uri())};\n"
+              "let raw = ''; process.stdin.on('data', c => { raw += c; });\n"
+              "process.stdin.on('end', () => { process.stdout.write(JSON.stringify(defaultsFor(JSON.parse(raw)).cuts)); });\n")
+    r = subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(hh), capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    js = json.loads(r.stdout)
+    val = lambda c, field: c[field] if c["on"] else None
+    drive = h.primary("drive")
+    want = {"rent_max": val(js["rent"], "max"), "surface_min": val(js["surface"], "min"), "rooms_min": val(js["rooms"], "min"),
+            "ppm_min": val(js["ppm"], "min"), "furnished": not js["furnished"]["on"],
+            "drive_max": val(js[drive["id"]], "max") if drive else None,
+            "drive_margin": js[drive["id"]].get("margin", 0) if drive else js["drive"]["margin"]}
+    got = capture.cuts()
+    assert {k: (float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v) for k, v in got.items()} == \
+        {k: (float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v) for k, v in want.items()}
+    # the cuts that do not depend on the budget are still those of the neutral fallback (scoring.js DEFAULTS)
+    src = (WEB / "static" / "js" / "scoring.js").read_text(encoding="utf-8")
     block = src[src.index("cuts: {"):src.index("weights:")]
-    num = lambda rx: float(re.search(rx, block).group(1))
-    assert {k: v for k, v in capture.cuts().items() if k != "furnished"} == {"rent_max": num(r"rent: \{ on: true, max: (\d+)"), "surface_min": num(r"surface: \{ on: true, min: (\d+)"),
-                            "rooms_min": num(r"rooms: \{ on: true, min: (\d+)"), "ppm_min": num(r"ppm: \{ on: true, min: (\d+)"),
-                            "drive_max": num(r"drive: \{ on: true, max: (\d+)"), "drive_margin": num(r"drive: \{ on: true, max: \d+, margin: (\d+)")}
-    assert re.search(r"furnished: \{ on: true \}", block) and capture.cuts()["furnished"] is False
+    assert re.search(r"furnished: \{ on: true \}", block) and re.search(r"ppm: \{ on: true, min: \d+", block)
+    assert re.search(r"drive: \{ on: true, max: \d+, margin: \d+", block)
 
 
 def test_todo_site_filter_and_limit(client, env):

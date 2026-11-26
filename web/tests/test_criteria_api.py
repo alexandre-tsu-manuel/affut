@@ -260,7 +260,8 @@ def test_get_lists_both_origins_the_disk_one_with_its_folder(house, criteria_dir
     cid = disk_criterion()
     got = {e["id"]: e for e in v1.get(URL).json()["criteria"]}
     assert set(got) == {"x_calme", cid}
-    assert got["x_calme"]["custom"]["origin"] == "page" and "path" not in got["x_calme"]["custom"]
+    # a page criterion has no folder (KP serves the field on every entry, None for the page)
+    assert got["x_calme"]["custom"]["origin"] == "page" and got["x_calme"]["custom"].get("path") is None
     disk = got[cid]["custom"]
     assert disk["origin"] == "disk" and disk["path"] == str(criteria_dir / "piece_bureau")
     assert disk["mode"] == "weight" and disk["error"] is None and disk["answer"] == "tri"

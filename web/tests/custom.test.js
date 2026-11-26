@@ -3,17 +3,12 @@
 // written on the server; the page's blocks (customview.js) on a small fake DOM that has no markup parser at all.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { effective, mergeSettings, score, criteriaOf, DEFAULTS, clone } from '../static/js/scoring.js';
 import * as custom from '../static/js/custom.js';
 import * as customview from '../static/js/customview.js';
 import { situation, setCustomCriteria, rowOf, itemOf, itemsOf, hiddenQuestions, ITEM_IDS, FAMILIES, FEATURES } from '../static/js/questions.js';
-import { listings as corpus, formulas as corpusFormulas } from './scoring_corpus.mjs';
-
-// The scoring snapshot of the notes: the newest tests/data/scoring-v<N>.json (v5 today; lot K's KR2 writes v6, which
-// scoring.test.js then reads too).
-const SNAPSHOT = readdirSync(new URL('./data/', import.meta.url)).map(f => [f, /^scoring-v(\d+)\.json$/.exec(f)])
-  .filter(x => x[1]).sort((a, b) => +b[1][1] - +a[1][1])[0][0];
+import { listings as corpus, formulas as corpusFormulas, household as corpusHousehold } from './scoring_corpus.mjs';
 const REGISTRY = JSON.parse(readFileSync(new URL('../../app/appart/data/criteria.json', import.meta.url), 'utf8')).criteria;
 const DRIVE_D = { id: 'drive', label: 'Travail', lat: 48.9, lon: 2.1, mode: 'drive', members: ['p1'], max_minutes: 45, role: 'score', position: 0 };
 const TRANSIT_D = { id: 'paris', label: 'Gare-Exemple', lat: 48.8, lon: 2.3, mode: 'transit', members: [], max_minutes: null, role: 'score', position: 1 };
@@ -46,8 +41,9 @@ function household(customs = []) {
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
 test('without a custom criterion: the notes of the snapshot, nothing unrated, no _custom', () => {
-  const snap = JSON.parse(readFileSync(new URL(`./data/${SNAPSHOT}`, import.meta.url), 'utf8'));
-  const ls = new Map(corpus().map(l => [l.id, l])), fs = corpusFormulas(), hh = household();
+  // the snapshot of the notes (lot K, KR2) is scored with the frozen household of the corpus, as scoring.test.js does
+  const snap = JSON.parse(readFileSync(new URL('./data/scoring-v6.json', import.meta.url), 'utf8'));
+  const ls = new Map(corpus().map(l => [l.id, l])), fs = corpusFormulas(), hh = corpusHousehold();
   for (const [fi, id, score0, base0, cut0] of snap.results.slice(0, 300)) {
     const s = effective(fs[fi], hh), r = score(ls.get(id), s);
     assert.equal('_custom' in s, false);

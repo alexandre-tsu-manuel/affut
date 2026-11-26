@@ -2,10 +2,8 @@
 // app/appart/data/criteria.json exists in scoring.js and questions.js, and none of those two files is an orphan.
 // The seed's destinations (`drive`, `paris`) are criteria of kind "destination", generated, not in the registry.
 // Lot K (docs/ARCHITECTURE-K.md §12.4.1, §12.4.2): the page no longer has the first household's tastes, and the registry
-// loses them in the sub-lot KR1 (backend). Until then the registry may list criteria, cuts, questions and likes the page
-// does not have: the page side is checked strictly (nothing of the page outside the registry), the registry side is
-// checked strictly for every criterion the page knows, and the rest is listed by a `todo` test that passes once the
-// registry is stripped.
+// lost them in the sub-lot KR1 (12 entries). Both sides are checked strictly: nothing of the page outside the registry,
+// and nothing of the registry the page does not have.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -67,7 +65,9 @@ test('questions and likes: every one of a known criterion exists in questions.js
   }
 });
 
-test('no orphan in the registry: every criterion, cut, question and like it lists exists on the page', { todo: UNKNOWN.length ? `the registry still lists ${UNKNOWN.map(c => c.id).join(', ')} (stripped by KR1)` : false }, () => {
+test('no orphan in the registry: every criterion, cut, question and like it lists exists on the page', () => {
+  assert.equal(REG.length, 12);
+  for (const id of ['layout', 'summer', 'aesthetic', 'office', 'pets']) assert.ok(!REG.some(c => c.id === id), `${id} is still in the registry`);
   assert.deepEqual(UNKNOWN.map(c => c.id), []);
   const qs = all('questions'), likes = all('likes'), cuts = all('cuts');
   for (const q of qs) assert.ok(PAGE_QUESTIONS.has(q), `unknown question ${q}`);
