@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import secrets
 import sqlite3
 import threading
@@ -120,7 +121,7 @@ def authkit(tmp_path_factory, monkeypatch):
     kit.configure()
     monkeypatch.setattr(oidc, "transport", httpx.MockTransport(kit.idp.handle))
     oidc.reset()
-    auth._legacy_touched[0] = 0.0
+    auth._legacy_touched[0] = -math.inf
     _current["kit"] = kit
     yield kit
     _current["kit"] = None
