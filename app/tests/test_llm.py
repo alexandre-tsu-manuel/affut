@@ -218,3 +218,142 @@ def test_cli_call_with_read_tool_but_no_folder_never_runs(cfg):
     with pytest.raises(ValueError):
         llm.call(cfg, system="s", prompt="p", schema=SCHEMA, workdir=None, read_tool=True, run=run)
     assert run.calls == []
+
+
+# ---- openai backend ----------------------------------------------------------------------------------------------------
+OKEY = "sk-test-openai-0123456789"
+
+
+@pytest.fixture
+def oai(cfg, monkeypatch):
+    cfg.raw["enrich"].update(enabled=True, backend="openai", model="gpt-test", base_url="https://llm.example.org/v1/",
+                             api_key_env="AFFUT_TEST_LLM_KEY")
+    monkeypatch.setenv("AFFUT_TEST_LLM_KEY", OKEY)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr(llm.subprocess, "run", lambda *a, **k: pytest.fail("no subprocess with the openai backend"))
+    return cfg
+
+
+class OTransport:
+    def __init__(self, *outcomes):
+        self.outcomes, self.calls = list(outcomes), []
+
+    def __call__(self, url, headers, body, timeout):
+        self.calls.append((url, headers, body, timeout))
+        out = self.outcomes.pop(0) if len(self.outcomes) > 1 else self.outcomes[0]
+        if isinstance(out, Exception):
+            raise out
+        return out
+
+
+def completion(text, finish="stop"):
+    return {"model": "gpt-test-2026-11-01", "choices": [{"finish_reason": finish,
+                                                          "message": {"role": "assistant", "content": text}}]}
+
+
+def test_openai_request_shape_and_answer(oai, tmp_path):
+    img = tmp_path / "photo_1.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xe0" + b"0" * 20)
+    t = OTransport(completion('{"n": 2, "label": "ok"}'))
+    res = llm.call(oai, system="sys", prompt="the prompt", schema=SCHEMA, images=[img], read_tool=True, transport=t)
+    assert (res.structured, res.model_resolved, res.reads_ok, res.error) == ({"n": 2, "label": "ok"}, "gpt-test-2026-11-01", 1, None)
+    url, headers, body, timeout = t.calls[0]
+    assert url == "https://llm.example.org/v1/chat/completions" and timeout == 300.0
+    assert headers == {"authorization": f"Bearer {OKEY}"} and body["model"] == "gpt-test"
+    assert body["messages"][0] == {"role": "system", "content": "sys"} and body["messages"][1]["role"] == "user"
+    parts = body["messages"][1]["content"]
+    assert parts[0] == {"type": "text", "text": "the prompt"}
+    data = base64.standard_b64encode(img.read_bytes()).decode()
+    assert parts[1] == {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{data}"}}
+    rf = body["response_format"]
+    assert rf["type"] == "json_schema" and rf["json_schema"]["name"] == "answer" and rf["json_schema"]["strict"] is False
+    assert '"maxLength"' not in json.dumps(rf) and OKEY not in json.dumps(body)
+    # without read_tool the pictures are not attached (same rule as the api backend)
+    llm.call(oai, system="s", prompt="p", schema=SCHEMA, images=[img], transport=t)
+    assert len(t.calls[1][2]["messages"][1]["content"]) == 1
+
+
+def test_openai_local_server_without_key(oai, monkeypatch):
+    monkeypatch.delenv("AFFUT_TEST_LLM_KEY")
+    oai.raw["enrich"]["base_url"] = "http://localhost:11434/v1"
+    t = OTransport(completion('{"n": 1, "label": "x"}'))
+    res = llm.call(oai, system="s", prompt="p", schema=SCHEMA, transport=t)
+    assert res.structured == {"n": 1, "label": "x"} and res.error is None
+    assert t.calls[0][0] == "http://localhost:11434/v1/chat/completions" and t.calls[0][1] == {}
+
+
+def test_openai_default_endpoint_without_key_stops(oai, monkeypatch):
+    monkeypatch.delenv("AFFUT_TEST_LLM_KEY")
+    del oai.raw["enrich"]["base_url"]
+    t = OTransport(completion("{}"))
+    with pytest.raises(llm.LLMStop, match="AFFUT_TEST_LLM_KEY"):
+        llm.call(oai, system="s", prompt="p", schema=SCHEMA, transport=t)
+    assert t.calls == []
+
+
+def test_openai_answer_outside_the_schema_is_an_error(oai):
+    for text in ('{"n": 12, "label": "ok"}', '{"label": "ok"}', '{"n": 1, "label": "far too long a label"}'):
+        res = llm.call(oai, system="s", prompt="p", schema=SCHEMA, transport=OTransport(completion(text)))
+        assert res.structured is None and res.error.startswith("schema: ")
+    res = llm.call(oai, system="s", prompt="p", schema=SCHEMA, transport=OTransport(completion("not json")))
+    assert res.error == "API: answer is not JSON"
+    res = llm.call(oai, system="s", prompt="p", schema=SCHEMA, transport=OTransport(completion('{"n"', "length")))
+    assert "max_tokens" in res.error
+
+
+def test_openai_errors(oai, caplog):
+    caplog.set_level(logging.DEBUG)
+    call = lambda t: llm.call(oai, system="s", prompt="p", schema=SCHEMA, transport=t)  # noqa: E731
+    with pytest.raises(llm.LLMStop) as e:
+        call(OTransport(llm.ApiError(401, f"Incorrect API key provided: {OKEY}")))
+    assert "401" in str(e.value) and OKEY not in str(e.value)
+    with pytest.raises(llm.LLMStop):
+        call(OTransport(llm.ApiError(429, "slow down")))
+    with pytest.raises(llm.LLMStop):
+        call(OTransport(llm.ApiError(400, "You exceeded your current quota: rate limit")))
+    res = call(OTransport(llm.ApiError(500, "server error")))
+    assert res.error.startswith("API error 500") and res.structured is None
+    assert call(OTransport(llm.ApiError(None, "ConnectionRefusedError"))).error.startswith("API error")
+    assert call(OTransport(TimeoutError())).error == "timeout"
+    assert OKEY not in caplog.text
+
+
+def test_openai_retries_without_json_schema_when_refused(oai):
+    t = OTransport(llm.ApiError(400, "response_format json_schema is not supported"), completion('{"n": 1, "label": "x"}'))
+    res = llm.call(oai, system="s", prompt="p", schema=SCHEMA, transport=t)
+    assert res.structured == {"n": 1, "label": "x"} and len(t.calls) == 2
+    assert t.calls[1][2]["response_format"] == {"type": "json_object"}
+
+
+def test_openai_compatible_synonym_and_mandatory_model(oai):
+    oai.raw["enrich"]["backend"] = "openai_compatible"
+    st = llm.settings(oai)
+    assert (st.backend, st.base_url, st.api_key_env) == ("openai", "https://llm.example.org/v1", "AFFUT_TEST_LLM_KEY")
+    del oai.raw["enrich"]["model"]
+    with pytest.raises(llm.LLMConfigError, match="enrich.model"):
+        llm.settings(oai)
+
+
+def test_validate_without_jsonschema(monkeypatch):
+    import builtins
+    real = builtins.__import__
+    monkeypatch.setattr(builtins, "__import__",
+                        lambda name, *a, **k: (_ for _ in ()).throw(ImportError(name)) if name == "jsonschema" else real(name, *a, **k))
+    assert llm.validate({"n": 1, "label": "x"}, SCHEMA) is None
+    assert llm.validate({"n": 12, "label": "x"}, SCHEMA)
+
+
+def test_config_show_never_prints_the_openai_key(tmp_path):
+    from appart import deploy
+    p = tmp_path / "affut.toml"
+    p.write_text('[enrich]\nenabled = true\nbackend = "openai"\nmodel = "gpt-test"\n'
+                 'base_url = "http://localhost:11434/v1"\napi_key_env = "AFFUT_TEST_LLM_KEY"\n', encoding="utf-8")
+    sentinel, other = "sk-SENTINEL-must-not-show-1", "sk-SENTINEL-must-not-show-2"
+    d = deploy.load(p, env={"OPENAI_API_KEY": sentinel, "AFFUT_TEST_LLM_KEY": other})
+    shown = json.dumps(deploy.show(d), ensure_ascii=False)
+    assert sentinel not in shown and other not in shown
+    assert '"OPENAI_API_KEY": "défini"' in shown and '"AFFUT_TEST_LLM_KEY": "défini"' in shown
+    bad = tmp_path / "bad.toml"
+    bad.write_text('[enrich]\nbackend = "openai"\napi_key_env = "lower-case"\n', encoding="utf-8")
+    with pytest.raises(deploy.ConfigError):
+        deploy.load(bad, env={})

@@ -95,8 +95,13 @@ ROLES = {
     "sources.mail.env_file": "Ancien fichier `KEY=valeur` des identifiants (accepté, avec un avertissement).",
     "enrich": "Complément des fiches par un modèle d'IA.",
     "enrich.enabled": "Faux : aucune commande n'appelle le modèle.",
-    "enrich.backend": "`cli` : binaire `claude` sans interface. `api` : API Anthropic avec `ANTHROPIC_API_KEY`.",
-    "enrich.model": "Modèle. Obligatoire avec `api` (identifiant complet).",
+    "enrich.backend": "`cli` : binaire `claude` sans interface. `api` : API Anthropic avec `ANTHROPIC_API_KEY`. "
+                      "`openai` (ou `openai_compatible`) : tout serveur compatible OpenAI (chat completions), "
+                      "y compris un serveur local Ollama, vLLM ou LM Studio.",
+    "enrich.model": "Modèle. Obligatoire avec `api` et `openai` (identifiant complet).",
+    "enrich.base_url": "Adresse du serveur du backend `openai` ; la requête part vers `<base_url>/chat/completions`.",
+    "enrich.api_key_env": "Nom de la variable d'environnement qui contient la clé du backend `openai`. Sans clé, "
+                          "aucun en-tête `Authorization` (serveur local) ; obligatoire avec l'adresse par défaut.",
     "enrich.claude_bin": "Binaire du backend `cli`, cherché dans le `PATH`.",
     "enrich.per_run_cap": "Annonces par passage.",
     "enrich.timeout_seconds": "Délai d'un appel.",
@@ -138,6 +143,8 @@ DERIVED = {
     "auth.providers.<clé>.allow_http_issuer": "`false`",
     "region.timezone": "celui du préréglage",
     "enrich.model": "`\"sonnet\"` avec `cli`",
+    "enrich.base_url": "`\"https://api.openai.com/v1\"`",
+    "enrich.api_key_env": "`\"OPENAI_API_KEY\"`",
     "sources.jinka.api": "`\"https://api.jinka.fr/apiv2\"`",
     "paths.criteria_dir": "`criteria/` next to `affut.toml`",
 }

@@ -108,8 +108,10 @@ Le tableau ci-dessous est généré depuis le schéma et les valeurs par défaut
 | `sources.mail.env_file` | chemin | — |  | Ancien fichier `KEY=valeur` des identifiants (accepté, avec un avertissement). |
 | **`[enrich]`** | table |  |  | Complément des fiches par un modèle d'IA. |
 | `enrich.enabled` | booléen | `false` |  | Faux : aucune commande n'appelle le modèle. |
-| `enrich.backend` | texte | `"cli"` | `"cli"` \| `"api"` | `cli` : binaire `claude` sans interface. `api` : API Anthropic avec `ANTHROPIC_API_KEY`. |
-| `enrich.model` | texte | `"sonnet"` avec `cli` |  | Modèle. Obligatoire avec `api` (identifiant complet). |
+| `enrich.backend` | texte | `"cli"` | `"cli"` \| `"api"` \| `"openai"` \| `"openai_compatible"` | `cli` : binaire `claude` sans interface. `api` : API Anthropic avec `ANTHROPIC_API_KEY`. `openai` (ou `openai_compatible`) : tout serveur compatible OpenAI (chat completions), y compris un serveur local Ollama, vLLM ou LM Studio. |
+| `enrich.model` | texte | `"sonnet"` avec `cli` |  | Modèle. Obligatoire avec `api` et `openai` (identifiant complet). |
+| `enrich.base_url` | texte | `"https://api.openai.com/v1"` |  | Adresse du serveur du backend `openai` ; la requête part vers `<base_url>/chat/completions`. |
+| `enrich.api_key_env` | texte | `"OPENAI_API_KEY"` | `^[A-Z_][A-Z0-9_]*$` | Nom de la variable d'environnement qui contient la clé du backend `openai`. Sans clé, aucun en-tête `Authorization` (serveur local) ; obligatoire avec l'adresse par défaut. |
 | `enrich.claude_bin` | texte | `"claude"` |  | Binaire du backend `cli`, cherché dans le `PATH`. |
 | `enrich.per_run_cap` | entier | `20` | ≥ 0 | Annonces par passage. |
 | `enrich.timeout_seconds` | entier | `300` | ≥ 1 | Délai d'un appel. |
