@@ -7,7 +7,7 @@
             [--method model|keyword|field|poi] [--spec '{"any": ["sans vis-à-vis"]}'] [--photos] [--id x_vis_a_vis]
     python -m appart criteria test (x_vis_a_vis | --phrase "…" [same options]) [--sample 5] [--listing 812]...
     python -m appart criteria set x_vis_a_vis [--label …] [--phrase …] [--polarity …] [--cut | --no-cut] [--weight …]
-    python -m appart criteria enable <id> | disable <id>   # optional built-in criterion (parking, pets…) or custom
+    python -m appart criteria enable <id> | disable <id>   # optional built-in criterion (parking, rent_cap…) or custom
     python -m appart criteria remove x_vis_a_vis     # archive
     python -m appart criteria eval [--id x_…] [--limit N] [--retry-failed] [--dry-run]
     python -m appart criteria status                 # per criterion: eligible, evaluated, known, failed, calls left

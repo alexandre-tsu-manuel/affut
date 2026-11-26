@@ -7,7 +7,7 @@
 //   answer  tri | scale   l.custom[id] = degree of truth 0..1          note = the degree
 //           number        l.custom[id] = {n: 23.5}                      note = curveAt(s[id].curve, n), else the
 //                                                                       straight line from s[id].zero (0) to .full (1)
-//           enum          l.custom[id] = {c: 'parquet'}                 note = s[id].notes[c]
+//           enum          l.custom[id] = {c: 'balcon'}                  note = s[id].notes[c]
 //           then polarity `bad` inverts the note; null = unknown (the neutral note s[id].unknown); key absent = not
 //           evaluated (no line at all). A plain number for number / enum is read as a degree (a question's pair).
 //   mode    weight        a line of the formula, weighted by weights[id]
@@ -228,7 +228,7 @@ export function noteFor(d, x, s) {
   else if (x.c != null) { const m = memberOf(d, s); raw = isNum(m.notes[x.c]) ? m.notes[x.c] : null; }
   return raw == null ? null : noteOf(d, raw);
 }
-// The words of a known value: "oui", "75 %", "23,5 m²", "parquet".
+// The words of a known value: "oui", "75 %", "23,5 m²", "balcon".
 export function textOf(d, x) {
   if (isNum(x.t)) return answerWord(x.t, d.answer !== 'tri');
   if (isNum(x.n)) return withUnit(x.n, d.unit);
