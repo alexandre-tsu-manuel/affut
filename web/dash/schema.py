@@ -229,11 +229,11 @@ def backup(conn: sqlite3.Connection, backup_dir: Path, now: str) -> Path:
 
 
 def _backup_dir(deploy, db_path: Path | None) -> Path:
-    if deploy is not None and deploy.raw["paths"].get("backup_dir"):
+    """[paths] backup_dir of affut.toml (default <var_dir>/backup, whatever directory dashboard.db is in: a migrated
+    installation keeps its database where it was). Without a deploy only (tests), next to the database."""
+    if deploy is not None:
         return deploy.path("backup_dir")
-    if db_path is not None:
-        return Path(db_path).resolve().parent / "backup"           # <var>/backup when the database is <var>/dashboard.db
-    return deploy.path("backup_dir")
+    return Path(db_path).resolve().parent / "backup"
 
 
 def _members_v1(conn, now: str) -> None:

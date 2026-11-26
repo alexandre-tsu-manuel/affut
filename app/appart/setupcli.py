@@ -420,6 +420,23 @@ def _region_file(d, name: str) -> Path:
     return d.path("data_dir") / name
 
 
+def _routing(s: Step, ctx) -> None:
+    """The local routing engine: a line whenever travel times would silently become straight-line estimates."""
+    from .config import load_config
+    from .features.commute import FALLBACK, engine_problem
+    try:
+        cfg = load_config(ctx.get("config_arg"))
+    except Exception:  # noqa: BLE001  the configuration step reports it
+        return
+    conf = cfg.raw.get("routing") or {}
+    if not conf.get("enabled"):
+        s.add(DONE, f"routing engine disabled: {FALLBACK}")
+        return
+    why = engine_problem(conf, cfg.base)
+    if why:
+        s.add(TODO, f"{why}; {FALLBACK}")
+
+
 def step_region(s: Step, d, ctx) -> None:
     from . import region as region_mod
     reg = region_mod.load(d)
@@ -435,6 +452,7 @@ def step_region(s: Step, d, ctx) -> None:
         s.add(TODO, f"timetable expired on {end}: {TIMETABLE_REFRESH}")
     elif end and end <= (date.today() + timedelta(days=TIMETABLE_WARN_DAYS)).isoformat():
         s.add(TODO, f"timetable valid until {end} only: {TIMETABLE_REFRESH}")
+    _routing(s, ctx)
     if not any(r["status"] == MISSING for r in s.rows):
         s.add(DONE, f"{reg.get('id') or d.raw['region']['preset']}"
                     + (f" · timetable valid until {end}" if end else ""))
@@ -490,7 +508,12 @@ def step_start(s: Step, d, ctx) -> None:
     conn = _ro(d.path("db"))
     if conn is not None:
         try:
-            if "legacy_fields" in _tables(conn):
+            from .db import legacy_pending
+            if legacy_pending(conn):
+                s.add(TODO, "values of the former version (effective surface, office room, cat-safe outdoor space) "
+                            "not copied yet: start the server, or run any command that opens appart.db, before "
+                            "anything recomputes the features (legacy_fields_v1)")
+            elif "legacy_fields" in _tables(conn):
                 n = conn.execute("SELECT COUNT(*) FROM legacy_fields").fetchone()[0]
                 if n:
                     s.add(DONE, f"{n} listing(s) keep values of the former version (effective surface, office room, "

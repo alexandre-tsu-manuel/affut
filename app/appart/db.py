@@ -774,6 +774,26 @@ def migrate(conn: sqlite3.Connection) -> None:
                 conn.execute(f"ALTER TABLE criteria_evals ADD COLUMN {name} {typ}")
 
 
+def migrate_existing(path: str | Path) -> bool:
+    """The additive migrations of an existing appart.db (connect runs them), at server start-up: the one-time copies
+    (legacy_fields_v1 first of all, before any command recomputes the features) then do not wait for the first
+    command that writes. A missing database is not created. Returns whether it existed."""
+    if not Path(path).is_file():
+        return False
+    connect(path).close()
+    return True
+
+
+def legacy_pending(conn: sqlite3.Connection) -> bool:
+    """A database of the former version whose legacy_fields_v1 copy has not run yet (read-only check)."""
+    have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "features" not in have or ("meta" in have and conn.execute(
+            "SELECT 1 FROM meta WHERE key = 'legacy_fields_v1'").fetchone()):
+        return False
+    return conn.execute("SELECT 1 FROM features WHERE data LIKE '%surface_eff%' OR data LIKE '%office_room%' "
+                        "OR data LIKE '%cat_safe%' LIMIT 1").fetchone() is not None
+
+
 def connect_readonly(path: str | Path) -> sqlite3.Connection:
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
     conn.row_factory = sqlite3.Row

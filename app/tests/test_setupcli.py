@@ -365,3 +365,24 @@ def test_start_names_the_frozen_legacy_data_and_the_former_formulas(tmp_path, mo
     assert any(t.startswith("1 listing(s) keep values of the former version") and "frozen legacy data" in t
                for t in rows), rows
     assert any("former member formulas bound to retired lines" in t and "migrate-formulas" in t for t in rows), rows
+
+
+def test_start_says_when_the_former_values_are_not_copied_yet(tmp_path, monkeypatch):
+    for k, v in SECRETS.items():
+        monkeypatch.setenv(k, v)
+    cfg = complete_install(tmp_path)
+    c = connect(tmp_path / "var" / "appart.db")
+    from appart.store import upsert_listing
+    from conftest import record
+    lid = upsert_listing(c, c.execute("SELECT id FROM runs LIMIT 1").fetchone()[0], NOW, "bienici", "a", record())[0]
+    c.execute("INSERT INTO features(listing_id, computed_at, rules_version, data) VALUES (?, ?, 1, ?)",
+              (lid, NOW, json.dumps({"home": {"layout": {"office_room": True}}})))
+    c.execute("DELETE FROM meta WHERE key = 'legacy_fields_v1'")
+    c.commit()
+    c.close()
+    rows = _step(setupcli.status(str(cfg)), "start")["rows"]
+    assert any(r["status"] == "todo" and "not copied yet: start the server" in r["text"] for r in rows), rows
+    c = connect(tmp_path / "var" / "appart.db")                     # what the server's start-up does
+    c.close()
+    rows = _step(setupcli.status(str(cfg)), "start")["rows"]
+    assert any(r["text"].startswith("1 listing(s) keep values of the former version") for r in rows), rows

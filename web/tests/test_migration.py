@@ -49,6 +49,12 @@ def reopen(path: Path) -> sqlite3.Connection:
     return userdb.connect(path)
 
 
+def backup_dir() -> Path:
+    """[paths] backup_dir of the test deploy (<var_dir>/backup), where backup_v1 copies dashboard.db."""
+    from appart import deploy
+    return deploy.get().path("backup_dir")
+
+
 @pytest.fixture
 def db(tmp_path):
     return tmp_path / "dashboard.db"
@@ -66,8 +72,9 @@ def test_the_former_database_becomes_members_p1_p2(db, authkit):
                        {"id": "p2", "display_name": "Profil B", "role": "member", "color": 1, "disabled_at": None}]
     assert counts(db) == before
     assert {"backup_v1", "members_v1", "household_v1"} <= set(flags)
-    backups = list((db.parent / "backup").glob("dashboard-*.db"))
+    backups = list(backup_dir().glob("dashboard-*.db"))
     assert len(backups) == 1 and flags["backup_v1"].endswith(backups[0].name)
+    assert backup_dir().parent != db.parent and not (db.parent / "backup").exists()   # <var_dir>/backup, not beside the db
     assert counts(backups[0]) == before                                              # the copy holds the data
     # the capture tables get their member_id once capture.connect added the columns
     conn = capture.connect(db)
@@ -93,7 +100,7 @@ def test_the_migrations_run_once(db, authkit):
     assert conn.execute("SELECT COUNT(*) FROM members").fetchone()[0] == 2
     conn.close()
     capture.connect(db).close()
-    assert counts(db) == once and len(list((db.parent / "backup").glob("dashboard-*.db"))) == 1
+    assert counts(db) == once and len(list(backup_dir().glob("dashboard-*.db"))) == 1
 
 
 def test_a_new_database_has_no_ghost_member(db, authkit):
@@ -102,7 +109,7 @@ def test_a_new_database_has_no_ghost_member(db, authkit):
     assert conn.execute("SELECT COUNT(*) FROM profiles").fetchone()[0] == 0
     assert conn.execute("SELECT value FROM meta WHERE key = 'backup_v1'").fetchone()[0].endswith("empty")
     conn.close()
-    assert not (db.parent / "backup").exists()
+    assert not backup_dir().exists()
 
 
 def test_a_single_user_database_gets_neutral_member_names(db, authkit):
@@ -220,4 +227,34 @@ def test_a_login_mapped_after_the_first_start_is_caught_up_and_starts_are_idempo
     conn.close()
     assert dbsql(db, "SELECT * FROM capture_gone ORDER BY id") == before
     assert "attributed" not in caplog.text
-    assert len(list((db.parent / "backup").glob("dashboard-*.db"))) == 1
+    assert len(list(backup_dir().glob("dashboard-*.db"))) == 1
+
+
+def test_server_start_up_copies_the_former_computed_values_of_appart_db(tmp_path, monkeypatch):
+    """legacy_fields_v1 runs at server start (create_app registers migrate_main_db), not at the first command."""
+    import json
+    from dash import app as app_mod
+    from appart import db as appdb
+    assert app_mod.migrate_main_db in app_mod.create_app().router.on_startup
+    path = tmp_path / "appart.db"
+    c = appdb.connect(path)
+    lid = c.execute("INSERT INTO listings(source, source_id, first_seen_at, last_seen_at, updated_at) "
+                    "VALUES ('bienici', 'a', '2026-01-01', '2026-01-01', '2026-01-01')").lastrowid
+    c.execute("INSERT INTO features(listing_id, computed_at, rules_version, data) VALUES (?, '2026-01-01', 1, ?)",
+              (lid, json.dumps({"home": {"surface_eff": 48.0}})))
+    c.executescript("DELETE FROM legacy_fields; DELETE FROM meta WHERE key = 'legacy_fields_v1';")
+    c.commit()
+    c.close()
+    ro = appdb.connect_readonly(path)
+    assert appdb.legacy_pending(ro)
+    ro.close()
+    monkeypatch.setattr(app_mod.adapter, "main_db_path", lambda: path)
+    app_mod.migrate_main_db()
+    ro = appdb.connect_readonly(path)
+    assert [tuple(r) for r in ro.execute("SELECT listing_id, data FROM legacy_fields")] == [(lid, '{"surface_eff": 48.0}')]
+    assert not appdb.legacy_pending(ro)
+    ro.close()
+    missing = tmp_path / "none.db"
+    monkeypatch.setattr(app_mod.adapter, "main_db_path", lambda: missing)
+    app_mod.migrate_main_db()
+    assert not missing.exists()                                  # never created by the server
