@@ -111,7 +111,7 @@ def enrich_conf(cfg) -> dict:
         if not conf.get("model") and base.get("model"):
             conf["model"] = base["model"]
     if conf.get("backend") in ("openai", "openai_compatible") and not ("base_url" in conf and "api_key_env" in conf):
-        d = _deploy(cfg)        # config.py does not copy these two keys: take them from the deploy
+        d = _deploy(cfg)        # a Config built without config.py's layer 4: take them from the deploy
         base = ((d.raw.get("enrich") if d is not None else None) or {})
         for k in ("base_url", "api_key_env"):
             if k not in conf and base.get(k):

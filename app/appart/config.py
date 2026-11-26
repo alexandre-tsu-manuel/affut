@@ -175,8 +175,8 @@ def deploy_sections(d: deploy_mod.Deploy) -> dict:
         "paths": {k: P(k) for k in ("db", "log_dir", "cache_dir", "lock_file")},
         "collect": {"sources": list(r["sources"]["enabled"])},
         "captures": {"dir": P("captures_dir"), "dashboard_db": P("dashboard_db"), "capture_config": P("capture_config")},
-        "enrich": {k: r["enrich"][k] for k in ("enabled", "backend", "model", "claude_bin", "per_run_cap",
-                                               "timeout_seconds", "max_photos") if k in r["enrich"]}
+        "enrich": {k: r["enrich"][k] for k in ("enabled", "backend", "model", "base_url", "api_key_env",
+                                               "claude_bin", "per_run_cap", "timeout_seconds", "max_photos") if k in r["enrich"]}
                   | {"photo_dir": P("photos_dir")},
         "routing": {"enabled": bool(r["routing"]["enabled"])},
         "journeys": {"enabled": bool(r["journeys"]["enabled"]), "data_dir": str(data_dir / "transit")},
