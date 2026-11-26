@@ -1,7 +1,7 @@
 /* Appart. Layout: a working surface, left aligned; list of listings + a scoring column on desktop,
    one column with bottom sheets and a bottom tab bar on a phone. The one loud element is the score
-   ring; line badges borrow the Île-de-France signage (letter in a circle for the RER, in a square
-   for the Transilien). Everything else stays quiet. */
+   ring; line badges follow the names the timetable data gives (letter in a circle for an "RER X",
+   in a square for a "Transilien X"). Everything else stays quiet. */
 /* Every colour, font, radius, shadow and duration comes from the brand tokens (static/brand/tokens.css,
    copied from brand by sync_brand.sh). This block only maps the roles used below to
    those tokens, and adds the few values the brand does not define. */
@@ -1037,7 +1037,7 @@ select option, select optgroup { background-color: var(--surface-3); color: var(
 .chart .shade { fill: var(--muted); opacity: .13; pointer-events: none; }
 @media (max-width: 600px) { #market-clock { display: flex; width: 100%; overflow: visible; border-radius: var(--r-m); } #market-clock button { flex: 1 1 0; white-space: normal; line-height: 1.2; padding: 6px var(--s2); border-radius: var(--r-s); } }
 
-/* ---- door-to-door journeys to Châtelet (cards, detail) */
+/* ---- door-to-door journeys to the main transit destination (cards, detail) */
 .door-line .door-bike { color: var(--ink-2); white-space: nowrap; }
 table.journeys tr.headline td:first-child strong { color: var(--ink); }
 table.journeys .tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--ink); font-size: var(--t-xs); font-weight: var(--fw-semibold); white-space: nowrap; }
@@ -1078,6 +1078,8 @@ details.journey p.plan-line { margin: 0 0 var(--s2); }
 .summary > span:not(:empty) + .gone-line { margin-left: var(--s4); }
 .fav-gone { margin-top: var(--s4); text-align: center; }
 .map-gone { position: absolute; left: 50%; transform: translateX(-50%); bottom: var(--s3); z-index: 2; margin: 0; padding: 0 var(--s3); background: var(--surface-3); color: var(--ink-2); border-radius: var(--r-m); box-shadow: var(--shadow-2); width: max-content; max-width: calc(100% - 110px); text-align: center; }
+/* a phone has no room beside the map credits (bottom right): the notice sits above them */
+@media (max-width: 599px) { .map-gone { bottom: calc(var(--s3) + 40px); max-width: calc(100% - 32px); } }
 .fcard.is-removed .fbody > *:not(.actions):not(.badges):not(.field):not(.stale-note) { opacity: .55; }
 .qs-common li.is-removed .qs-common-btn > *, .cmp-pick.is-removed > *:not(.cmp-box) { opacity: .55; }
 
