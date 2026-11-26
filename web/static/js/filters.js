@@ -99,7 +99,13 @@ export const VALUES = {
 export function subOf(g, key) { const s = g.result && g.result.subs && g.result.subs[key]; return !s || s.unknown || !isNum(s.sub) ? null : s.sub; }
 // 'c:<line>': the note of a line of the formula; 'd:<destination>': the minutes to that destination.
 export const valueOf = (key, g, ctx) => {
-  if (key.startsWith('c:')) return subOf(g, key.slice(2));
+  if (key.startsWith('c:')) {
+    // a household criterion: its note under the member's formula (polarity, curve, notes), whatever its mode; null
+    // when unknown or not evaluated (sorted last)
+    const d = CUSTOM_KEY.test(key.slice(2)) ? customDef(key.slice(2)) : null;
+    if (d && d.sortValue) { const v = d.sortValue(g.l, (ctx && ctx.settings) || null); return isNum(v) ? v : null; }
+    return subOf(g, key.slice(2));
+  }
   if (key.startsWith('d:')) { const s = (ctx && ctx.settings) || DEFAULTS; return destMinutes(g.l, destsOf(s).find(d => d.id === key.slice(2)), s); }
   return VALUES[key] ? VALUES[key](g, ctx) : null;
 };
@@ -268,8 +274,9 @@ const SORT = Object.fromEntries(SORTS.map(s => [s.key, s]));
 
 // ---- rent or buy, custom criteria (lot H, docs/ARCHITECTURE-H.md §11.4). setKind(household) puts the household's
 // ranges, chips and sort keys in RANGES, FLAGS and SORTS (in place, like setLines): a household that buys gets those of
-// deal.filterDefs / deal.sortDefs in place of the rent ones; each custom criterion gets a three-state filter (CUSTOM,
-// view.custom). A household that rents without custom criterion: the lists above, as they are.
+// deal.filterDefs / deal.sortDefs in place of the rent ones; each household criterion gets a filter (CUSTOM,
+// view.custom; custom.filterDefs: three states for tri, a range for scale and number, several choices for enum) and a
+// sort key 'c:<id>' on its note (sortValue). A household that rents without custom criterion: the lists above, as they are.
 const BASE = { ranges: RANGES.slice(), flags: FLAGS.slice(), sorts: SORTS.slice(), values: { ...VALUES } };
 export const CUSTOM = [];
 const refill = (obj, entries) => { for (const k of Object.keys(obj)) delete obj[k]; Object.assign(obj, Object.fromEntries(entries)); };
@@ -298,17 +305,37 @@ export function setKind(hh) {
   return kind;
 }
 const CUSTOM_VALUES = ['yes', 'no', 'unknown'];
+const CUSTOM_KEY = /^x_[a-z0-9_]{1,40}$/;
 const customDef = key => CUSTOM.find(d => d.key === key) || null;
-export const customWord = (d, value) => { const o = (d.options || []).find(x => x[0] === value); return o ? o[1] : value; };
+// The filter value of a criterion the household does not have now (turned off, or the household not read yet): any of
+// the shapes custom.filterDefs takes (a tri state, a range {min, max}, a list of choices), cleaned; null otherwise.
+function looseCustom(x) {
+  if (CUSTOM_VALUES.includes(x)) return x;
+  if (Array.isArray(x)) { const p = [...new Set(x.filter(c => typeof c === 'string' && /^[a-z0-9_]{1,60}$/i.test(c)))]; return p.length ? p : null; }
+  if (x && typeof x === 'object') {
+    const min = isNum(x.min) ? x.min : null, max = isNum(x.max) ? x.max : null;
+    if (min == null && max == null) return null;
+    return min != null && max != null && min > max ? { min: max, max: min } : { min, max };
+  }
+  return null;
+}
+// A filter value of criterion `key`, cleaned by its definition (custom.filterDefs normalize); null: no filter.
+const customValue = (key, x) => { if (x == null) return null; const d = customDef(key); return d ? (d.normalize ? d.normalize(x) : CUSTOM_VALUES.includes(x) ? x : null) : looseCustom(x); };
+export const customWord = (d, value) => { if (d.word) return d.word(value); const o = (d.options || []).find(x => x[0] === value); return o ? o[1] : value; };
 let LINES = { lines: CRITERIA, dests: ['drive', 'paris'] };
 const critSort = ([k, label]) => ({ key: 'c:' + k, label, dir: 'desc', group: 'Score et critères' });
 // The lines of the lens formula (an effective formula): the criteria a sort can read.
 export function setLines(settings) { LINES = { lines: criteriaOf(settings), dests: destsOf(settings).filter(d => d.role === 'score').map(d => d.id) }; }
-// The sort keys offered: the score, one per line of the formula, then the others.
-export const sortChoices = () => [SORT.score, ...LINES.lines.map(critSort), ...SORTS.filter(s => s.key !== 'score' && !s.key.startsWith('c:'))];
+// The household criteria that are not a line of the lens formula (mode like or info): a sort key each, on their note.
+const customSorts = () => CUSTOM.filter(d => !LINES.lines.some(x => x[0] === d.key)).map(d => critSort([d.key, d.label]));
+// The sort keys offered: the score, one per line of the formula, the other household criteria, then the others.
+export const sortChoices = () => [SORT.score, ...LINES.lines.map(critSort), ...customSorts(), ...SORTS.filter(s => s.key !== 'score' && !s.key.startsWith('c:'))];
 const CRIT_KEY = /^c:[a-z0-9_]{1,40}$/i;
 export const sortDef = key => {
-  if (typeof key === 'string' && key.startsWith('c:')) { const l = LINES.lines.find(x => 'c:' + x[0] === key); return l ? critSort(l) : SORT.score; }
+  if (typeof key === 'string' && key.startsWith('c:')) {
+    const l = LINES.lines.find(x => 'c:' + x[0] === key), d = l ? null : customDef(key.slice(2));
+    return l ? critSort(l) : d ? critSort([d.key, d.label]) : SORT.score;
+  }
   return SORT[key] || SORT.score;
 };
 // Words for the two directions of a key: "du moins cher au plus cher" ...
@@ -408,7 +435,7 @@ export function sanitizeView(raw, ctx = {}) {
   v.order = strs(raw.order).map(id => (id === 'flag:fresh' ? 'seen' : id));
   // the filters on custom criteria: kept for a criterion the household does not have now (turned off then on again)
   if (raw.custom && typeof raw.custom === 'object') {
-    const c = Object.fromEntries(Object.entries(raw.custom).filter(([k, x]) => /^x_[a-z0-9_]{1,40}$/.test(k) && CUSTOM_VALUES.includes(x)));
+    const c = Object.fromEntries(Object.entries(raw.custom).filter(([k]) => CUSTOM_KEY.test(k)).map(([k, x]) => [k, customValue(k, x)]).filter(([, x]) => x != null));
     if (Object.keys(c).length) v.custom = c;
   }
   return syncOrder(v);
@@ -474,10 +501,12 @@ export function clearFilters(view) {
   delete view.custom;
   return view;
 }
-// The filter on a custom criterion: 'yes' | 'no' | 'unknown', or null to remove it.
+// The filter on a household criterion, by its kind (custom.filterDefs): 'yes' | 'no' | 'unknown' (tri, and scale too),
+// {min, max} (range: scale in %, number in its unit), [choice | 'unknown', …] (multi); null, or a value its definition
+// does not take, removes it.
 export function setCustom(view, key, value) {
-  const c = { ...(view.custom || {}) };
-  if (CUSTOM_VALUES.includes(value)) c[key] = value; else delete c[key];
+  const c = { ...(view.custom || {}) }, v = customValue(key, value);
+  if (v != null) c[key] = v; else delete c[key];
   if (Object.keys(c).length) view.custom = c; else delete view.custom;
   return touch(view, 'custom:' + key);
 }

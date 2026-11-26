@@ -322,18 +322,93 @@ function groupBody(id) {
     sub('Affichage'), h('div', { class: 'f-chips' }, SWITCHES.map(([k]) => chip(sw[k][0], sw[k][1], () => S.view[k], on_ => { S.view[k] = on_; })))];
 }
 
-// The custom criteria of the household in this group (filters.js CUSTOM): « Tous · oui · non · inconnu ou non évalué ».
+// The household criteria in this group (filters.js CUSTOM, custom.filterDefs), by kind:
+//   tri    « Tous · oui · non · inconnu ou non évalué »;
+//   range  a minimum and a maximum (two thumbs and two number fields), in % for a scale, in its unit for a number,
+//          between the bounds of the flats shown (d.bounds); a scale keeps « oui · non · inconnu » beside it, a number
+//          « inconnu ou non évalué »;
+//   multi  one checkbox per choice of the enum, and « inconnu ou non évalué », with the number of flats of each.
+const customHead = (d, extra = null) => h('div', { class: 'f-top' }, h('div', { class: 'f-name' }, h('span', { class: 'f-label', text: d.label }), h('small', { text: 'critère personnalisé' })), extra);
+const customVal = d => ((S.view.custom || {})[d.key] ?? null);
+// « Tous » and the states of d.options: buttons that set the filter to that one state (« Tous »: no filter)
+function customSeg(d) {
+  const opts = [[null, 'Tous'], ...d.options];
+  const btns = opts.map(([v, text]) => h('button', { type: 'button', id: `fx-${d.key}-${v || 'all'}`, text, 'aria-label': v ? `${d.label} : ${text}` : `${d.label} : peu importe`,
+    onclick: () => { setCustom(S.view, d.key, v); changed(); } }));
+  syncs.push(() => { const cur = customVal(d); btns.forEach((b, i) => b.setAttribute('aria-pressed', (typeof cur === 'string' ? cur : null) === opts[i][0] && (opts[i][0] != null || cur == null) ? 'true' : 'false')); });
+  return h('div', { class: 'seg' }, btns);
+}
+function customTri(d) {
+  return h('div', { class: 'f-range f-choice f-custom', id: `fx-${d.key}`, role: 'group', 'aria-label': d.label }, customHead(d, customSeg(d)));
+}
+function customRange(d) {
+  const unit = d.unit || '', parts = {};
+  let lo = d.min, hi = d.max;
+  const cur = () => { const v = customVal(d); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+  const write = (b, x) => {
+    const r = { min: cur().min ?? null, max: cur().max ?? null };
+    if (x == null || !Number.isFinite(x)) r[b] = null;
+    else {
+      x = Math.min(hi, Math.max(lo, x));
+      const o = r[b === 'max' ? 'min' : 'max'];
+      if (o != null) x = b === 'max' ? Math.max(x, o) : Math.min(x, o);
+      r[b] = (b === 'max' ? x >= hi : x <= lo) ? null : x;          // a thumb at its far end: no limit on that side
+    }
+    setCustom(S.view, d.key, r.min == null && r.max == null ? null : r); changed();
+  };
+  for (const b of ['min', 'max']) {
+    const word = `${d.label}, ${b === 'max' ? 'maximum' : 'minimum'}${unit ? ` en ${unit}` : ''}`;
+    const slider = h('input', { type: 'range', id: `fx-${d.key}-r${b}`, min: lo, max: hi, step: d.step, 'aria-label': word });
+    const field = h('input', { type: 'number', id: `fx-${d.key}-n${b}`, min: lo, max: hi, step: d.step, inputmode: 'decimal', placeholder: b, 'aria-label': word });
+    slider.addEventListener('input', () => write(b, +slider.value));
+    field.addEventListener('change', () => write(b, numOf(field)));
+    field.addEventListener('keydown', e => { if (e.key === 'Enter') field.blur(); });
+    parts[b] = { slider, field };
+  }
+  const track = h('div', { class: 'f-track dual' }, parts.min.slider, parts.max.slider);
+  const fields = h('div', { class: 'f-nums' }, parts.min.field, h('span', { class: 'f-to', text: 'à' }), parts.max.field, unit ? h('span', { class: 'f-unit', text: unit }) : null);
+  const el = h('div', { class: 'f-range f-custom', id: `fx-${d.key}`, role: 'group', 'aria-label': d.label },
+    customHead(d, fields), track, d.options.length ? h('div', { class: 'f-custom-states' }, customSeg(d)) : null);
+  syncs.push(() => {
+    [lo, hi] = d.bounds ? d.bounds(pool()) : [d.min, d.max];
+    if (!(hi > lo)) hi = lo + (d.step || 1);
+    const e = cur(), frac = v => (v - lo) / (hi - lo);
+    for (const b of ['min', 'max']) {
+      const { slider, field } = parts[b], v = e[b] ?? null;
+      for (const i of [slider, field]) { i.min = lo; i.max = hi; }
+      slider.value = v == null ? (b === 'max' ? hi : lo) : v;
+      slider.setAttribute('aria-valuetext', v == null ? 'sans limite' : `${fmt0(v)}${unit ? ' ' + unit : ''}`);
+      if (document.activeElement !== field) field.value = v == null ? '' : v;
+    }
+    const at = f => `calc(13px + (100% - 26px) * ${Math.min(1, Math.max(0, f)).toFixed(4)})`;
+    track.style.setProperty('--a', e.min == null ? '0%' : at(frac(e.min)));
+    track.style.setProperty('--b', e.max == null ? '100%' : at(frac(e.max)));
+    el.classList.toggle('on', e.min != null || e.max != null);
+  });
+  return el;
+}
+function customMulti(d) {
+  const picked = () => { const v = customVal(d); return Array.isArray(v) ? v : typeof v === 'string' ? [v] : []; };
+  const boxes = d.options.map(([v, text]) => {
+    const cb = h('input', { type: 'checkbox', id: `fx-${d.key}-${v}` }), n = h('small');
+    cb.addEventListener('change', () => {
+      const p = new Set(picked()); if (cb.checked) p.add(v); else p.delete(v);
+      setCustom(S.view, d.key, p.size ? [...p] : null); changed();
+    });
+    syncs.push(() => {
+      cb.checked = picked().includes(v);
+      const k = pool().filter(g => { const x = d.valueOf(g.l); return v === 'unknown' ? x == null : x === v; }).length;
+      n.textContent = fmt0(k);
+    });
+    return h('label', { class: 'chip' }, cb, h('span', {}, text, ' ', n));
+  });
+  return h('div', { class: 'f-range f-custom', id: `fx-${d.key}`, role: 'group', 'aria-label': d.label },
+    customHead(d), h('div', { class: 'f-chips', role: 'group', 'aria-label': `${d.label} : une ou plusieurs valeurs` }, boxes));
+}
 function customControls(group) {
   const defs = CUSTOM.filter(d => customGroup(d) === group);
   if (!defs.length) return null;
-  return defs.map(d => {
-    const opts = [[null, 'Tous'], ...d.options];
-    const btns = opts.map(([v, text]) => h('button', { type: 'button', id: `fx-${d.key}-${v || 'all'}`, text, 'aria-label': v ? `${d.label} : ${text}` : `${d.label} : peu importe`,
-      onclick: () => { setCustom(S.view, d.key, v); changed(); } }));
-    syncs.push(() => { const cur = (S.view.custom || {})[d.key] || null; btns.forEach((b, i) => b.setAttribute('aria-pressed', opts[i][0] === cur ? 'true' : 'false')); });
-    return h('div', { class: 'f-range f-choice f-custom', id: `fx-${d.key}`, role: 'group', 'aria-label': d.label },
-      h('div', { class: 'f-top' }, h('div', { class: 'f-name' }, h('span', { text: d.label }), h('small', { text: 'critère personnalisé' })), h('div', { class: 'seg' }, btns)));
-  });
+  return defs.map(d => (d.kind === 'range' ? customRange(d) : d.kind === 'multi' ? customMulti(d) : customTri(d)));
 }
 
 // ---- chips of the active filters, above the list

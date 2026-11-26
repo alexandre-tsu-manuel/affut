@@ -9,6 +9,7 @@ import { parseQuery, matchGroup } from './search.js';
 import { ratingOf as ratingIn } from './contact.js';
 import { enteredOf as enteredIn, changes as changesIn, applyChange } from './statuslog.js';
 import * as deal from './deal.js';
+import * as custom from './custom.js';
 import { setMe, setHousehold, me, can, members, memberName, memberColor, destinations, customCriteria } from './household.js';
 
 export const STATUS_LABELS = {
@@ -292,6 +293,9 @@ function mergeMembers(members) {
       }
     }
   }
+  // the household's criteria (l.custom): completed key by key from the other publications, unless a criterion says
+  // [merge].publications = "none" (docs/ARCHITECTURE-K.md §12.2.7)
+  custom.fillCustom(l, members, S.household);
   // Merged gallery (server: union of the photos of every publication of the flat, one per distinct picture, best
   // copy kept): the card's photos. The full listing has it whole (`photos_merged`; `photos_sources[i]` = positions in
   // `photos_pubs` of the publications showing photo i, turned into their keys here). The list only says its size

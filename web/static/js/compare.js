@@ -330,10 +330,16 @@ const dealRow = d => R(d.id, d.group || 'cout', d.label, d.dir, (f, env) => {
   if (v.value == null) return d.dir ? unk(v.text || v.note || null) : cell(v.text || UNKNOWN, null);
   return cell(v.text, Math.round(v.value), { note: v.note || null, strong: d.id === 'cost' });
 });
-const customRow = d => R(d.key, groupId(d.group), d.label, 'high', f => {
-  const v = d.value(f.l) || {};
-  if (v.missing || v.unknown) return unk(v.text || null);
-  return cell(v.text, isNum(v.note) ? Math.round(v.note * 100) : null, { note: v.evidence ? `« ${v.evidence} »` : null });
+// A household criterion's cell (custom.compareRows value(l, s) -> {text, note, evidence, unknown, missing}), under the
+// member's settings (curve, notes): not evaluated and unknown in grey with their words; a known value with its note
+// (0..100, the best one marked) or, an enum value without a note, its words alone. The evidence (untrusted text of the
+// listing) is the cell's small note, drawn as text.
+const customRow = d => R(d.key, groupId(d.group), d.label, 'high', (f, env) => {
+  const v = d.value(f.l, env && env.settings) || {};
+  const ev = v.evidence ? `« ${v.evidence} »` : null;
+  if (v.missing) return { ...unk(null), t: v.text || UNKNOWN };
+  if (v.unknown && !isNum(v.note) && v.text === custom.UNKNOWN_TEXT) return { ...unk(ev), t: v.text };
+  return cell(v.text || UNKNOWN, isNum(v.note) ? Math.round(v.note * 100) : null, { note: ev });
 });
 export const rowsFor = env => {
   const hh = (env && env.household) || null, buy = deal.compareRows(deal.kindOf(hh));

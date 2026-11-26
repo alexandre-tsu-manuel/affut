@@ -8,7 +8,8 @@ Requests that leave 127.0.0.1 are recorded and checked; the listing sites are ne
 `python -m appart criteria eval` run on the temporary installation, as the scheduler would.
 Sub-lot KP (docs/ARCHITECTURE-K.md §12.2.7): two criteria written on the server (rows of local_criteria, as
 `critlocal.sync` writes them; no folder is read by the web) listed read-only with their folder, refused in writing, and
-the detail and chips of a listing for the answers number, enum and the modes like and info, with hostile data.
+the detail and chips of a listing for the answers number, enum and the modes like and info, with hostile data; then
+two criteria written in folders (a number and an enum, no model) get a filter, a sort and a compare row in the page.
 Sections run one after the other, in this order (each one needs the state the previous one left).
 
     cd app && uv run python ../scripts/make_demo_data.py --out ../demo      # once
@@ -27,7 +28,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PWTimeout, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import browser_check as bc  # noqa: E402
@@ -38,6 +39,8 @@ WEB = Path(__file__).resolve().parents[1]
 REPO = WEB.parent
 DEMO = REPO / "demo"
 L = "[critères]"
+FONTS = re.compile(r"^https://fonts\.(googleapis|gstatic)\.com/")
+DEMO_PHOTOS = re.compile(r"^https?://([^/]*\.)?example\.invalid/")
 MODEL_OFF = "Non évalué : l'enrichissement par modèle est désactivé sur cette installation"
 TEST_PAGE = """<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Critères (essai)</title>
@@ -301,7 +304,9 @@ def disk(browser, base, outside, tmp):
       // the registry fields of a disk criterion (mode, unit, curve, asks) as the Réglages list serves them, for a
       // registry that does not carry them yet
       const listed = Object.fromEntries((await get('api/household/criteria/custom')).criteria.map(e => [e.id, e.custom]));
-      for (const c of hh.criteria) if (listed[c.id]) c.custom = { ...listed[c.id], ...(c.custom || {}) };
+      // [enrich] is off here, so the server marks these model-read criteria unavailable: the detail is checked as an
+      // installation with a model shows it
+      for (const c of hh.criteria) if (listed[c.id]) { c.custom = { ...listed[c.id], ...(c.custom || {}) }; c.available = true; }
       hh.criteria.push({ id: 'x_sol', label: 'Sol <b>x</b>', group: 'Logement', kind: 'custom', enabled: true, available: true,
         weight: null, custom: { answer: 'enum', mode: 'info', origin: 'disk', values: { parquet: 1, carrelage: 0.4 } } });
       const saved = sc.clone(sc.DEFAULTS); saved.likes = { ...(saved.likes || {}), x_piece_bureau: 9 };
@@ -336,6 +341,134 @@ def disk(browser, base, outside, tmp):
     ctx.close()
 
 
+FOLDERS = {
+    "pieces": """schema = 1
+label = 'Pièces "n" & co'
+description = "Le nombre de pièces, lu dans l'annonce."
+group = "Logement"
+answer = "number"
+unit = "pièces"
+polarity = "good"
+mode = "weight"
+weight = 3
+state = "active"
+
+[curve]
+zero = 2
+full = 5
+unknown = 0.4
+
+[[ask]]
+id = "pieces"
+analyzer = "field"
+path = "rooms"
+""",
+    "type_bien": """schema = 1
+label = "Type de bien"
+description = "Appartement ou maison."
+group = "Logement"
+answer = "enum"
+polarity = "good"
+mode = "info"
+state = "active"
+
+[values]
+flat = 0.5
+house = 1.0
+
+[[ask]]
+id = "type"
+analyzer = "field"
+path = "property_type"
+answer = "enum"
+choices = ["flat", "house"]
+""",
+}
+
+
+def wiring(browser, base, outside, tmp):
+    """KP wired into the page (lot K integration): a number and an enum criterion written on disk, computed without
+    a model by `criteria eval` (which syncs the folders first), get a filter (range, multi), a sort and a compare row
+    in the real page."""
+    S = f"{L}[page]"
+    errors: list = []
+    for slug, text in FOLDERS.items():
+        (tmp / "criteria" / slug).mkdir(parents=True, exist_ok=True)
+        (tmp / "criteria" / slug / "criterion.toml").write_text(text, encoding="utf-8")
+        for f in (tmp / "criteria", tmp / "criteria" / slug, tmp / "criteria" / slug / "criterion.toml"):
+            f.chmod(0o644 if f.is_file() else 0o755)       # critlocal refuses what the group may write
+    r = eval_cli(tmp)
+    check(r.returncode == 0, f"{S} criteria eval : dossiers lus et critères calculés ({r.stdout.strip()[-120:]}{r.stderr.strip()[-200:]})")
+    mine: list = []
+    ctx = context(browser, base, mine, viewport={"width": 1280, "height": 900}, color_scheme="light")
+    ctx.route(FONTS, lambda rt: rt.fulfill(status=200, content_type="text/css", body=""))   # no web font fetched
+    page = ctx.new_page()
+    watch(page, errors)
+    page.goto(base)
+    bc.wait_cards(page)
+    try:                                                   # a new household: the setup opens itself, put off
+        page.wait_for_selector(".setup-later", state="visible", timeout=5000)
+        page.click(".setup-later"); page.wait_for_timeout(500)
+    except PWTimeout:
+        pass
+    got = page.evaluate("""() => { const gs = [...window.__appart.S.byKey.values()];
+      return { n: gs.length, num: gs.filter(g => g.l.custom && g.l.custom.x_pieces && typeof g.l.custom.x_pieces.n === 'number').length,
+        en: gs.filter(g => g.l.custom && g.l.custom.x_type_bien && g.l.custom.x_type_bien.c).length }; }""")
+    check(got["num"] > 0 and got["en"] > 0, f"{S} les annonces portent les deux critères ({got})")
+    page.locator("#filters-toggle").click(); page.wait_for_timeout(500)
+    if page.locator("#fg-logement[open]").count() == 0:
+        page.click("#fg-logement > summary"); page.wait_for_timeout(300)
+    page.locator("#fx-x_pieces").scroll_into_view_if_needed()
+    check(page.locator("#fx-x_pieces-rmin").count() == 1 and page.locator("#fx-x_pieces-nmax").count() == 1
+          and "pièces" in page.inner_text("#fx-x_pieces"), f"{S} nombre : curseurs et champs min/max, unité dite")
+    check(page.locator("#fx-x_pieces-unknown").count() == 1, f"{S} nombre : « inconnu ou non évalué » à côté")
+    labels = page.locator("#fx-x_type_bien label").all_inner_texts()
+    check(page.locator("#fx-x_type_bien input[type=checkbox]").count() == 3 and any("inconnu" in t for t in labels),
+          f"{S} liste : une case par valeur et « inconnu » ({labels})")
+    check(page.inner_text("#fx-x_pieces .f-label") == 'Pièces "n" & co', f"{S} libellé avec guillemets et & affiché tel quel")
+    # the number field: at least 4 rooms
+    page.fill("#fx-x_pieces-nmin", "4"); page.press("#fx-x_pieces-nmin", "Tab"); page.wait_for_timeout(500)
+    rooms = page.evaluate("[...document.querySelectorAll('#cards .card')].map(c => window.__appart.S.byKey.get(c.dataset.key).l.custom.x_pieces?.n ?? null)")
+    chips = page.locator("#active-filters .fchip span").all_inner_texts()
+    check(rooms and all(x is not None and x >= 4 for x in rooms) and any(c.startswith('Pièces "n" & co') and "4" in c for c in chips),
+          f"{S} filtre « au moins 4 pièces » : {len(rooms)} cartes conformes ({chips})")
+    check(page.input_value("#fx-x_pieces-rmin") == "4", f"{S} le curseur suit le champ ({page.input_value('#fx-x_pieces-rmin')})")
+    page.fill("#fx-x_pieces-nmin", ""); page.press("#fx-x_pieces-nmin", "Tab"); page.wait_for_timeout(400)
+    check(page.locator("#active-filters .fchip").count() == 0, f"{S} champ vidé : plus de filtre")
+    # the enum: houses only
+    page.locator("#fx-x_type_bien-house").check(); page.wait_for_timeout(500)
+    kinds = page.evaluate("[...document.querySelectorAll('#cards .card')].map(c => window.__appart.S.byKey.get(c.dataset.key).l.custom.x_type_bien?.c ?? null)")
+    check(kinds and set(kinds) == {"house"}, f"{S} filtre « house » : {len(kinds)} cartes, toutes des maisons")
+    page.locator("#fx-x_type_bien-house").uncheck(); page.wait_for_timeout(400)
+    check(page.locator("#active-filters .fchip").count() == 0, f"{S} case décochée : plus de filtre")
+    bad = page.evaluate(MARKUP_ATTR)
+    check(not bad, f"{S} aucun attribut ne contient de balise ({bad})")
+    shot(page, "custom-filters")
+    page.locator("#fsheet-close").click(); page.wait_for_timeout(400)
+    # the sort on the criterion's note
+    opts = page.evaluate("[...document.querySelectorAll('#sort-key-list [data-value]')].map(o => o.dataset.value)")
+    check("c:x_pieces" in opts and "c:x_type_bien" in opts, f"{S} tri : les deux critères proposés")
+    bc.pick(page, "#sort-key", "c:x_pieces"); page.wait_for_timeout(500)
+    ns = page.evaluate("[...document.querySelectorAll('#cards .card')].slice(0, 30).map(c => window.__appart.S.byKey.get(c.dataset.key).l.custom.x_pieces?.n ?? -1)")
+    check(ns == sorted(ns, reverse=True) and ns[0] == 5 and 4 in ns, f"{S} tri par pièces, décroissant ({ns[::5]})")
+    # the comparison: one row each, the value and its evidence as text
+    codes = page.evaluate("[...document.querySelectorAll('#cards .card')].slice(0, 2).map(c => window.__appart.S.byKey.get(c.dataset.key).code)")
+    page.goto(base + "#comparer=" + ",".join(codes)); page.wait_for_selector('tr[data-row="x_pieces"]', timeout=15000); page.wait_for_timeout(500)
+    cells = page.evaluate("""r => [...document.querySelectorAll(`tr[data-row="${r}"] td`)].map(td => td.innerText.trim().replace(/\\s+/g, ' '))""", "x_pieces")
+    kinds = page.evaluate("""r => [...document.querySelectorAll(`tr[data-row="${r}"] td`)].map(td => td.innerText.trim().replace(/\\s+/g, ' '))""", "x_type_bien")
+    head = page.inner_text('tr[data-row="x_pieces"] th')
+    check(len(cells) == 2 and all(c.startswith("5 pièces") for c in cells) and all("rooms = 5" in c for c in cells),
+          f"{S} comparaison : ligne « {head.strip()} », valeur et preuve ({cells})")
+    check(len(kinds) == 2 and all(k.split(" ")[0] in ("flat", "house") for k in kinds), f"{S} comparaison : ligne du type de bien ({kinds})")
+    bad = page.evaluate(MARKUP_ATTR)
+    check(not bad, f"{S} comparaison : aucun attribut ne contient de balise ({bad})")
+    shot(page, "custom-compare")
+    check(not errors, f"{S} aucune erreur de console ({errors[:3]})")
+    ctx.close()
+    # the demo's photos are on a fictitious host that new_ctx answers itself (a blank image, nothing leaves)
+    outside.extend(u for u in mine if not FONTS.match(u) and not DEMO_PHOTOS.match(u))
+
+
 def main():
     if not (DEMO / "var" / "appart.db").is_file() or not (DEMO / "data" / "communes_all.json").is_file():
         sys.exit("demo data missing: cd app && uv run python ../scripts/make_demo_data.py --out ../demo")
@@ -352,6 +485,7 @@ def main():
                 block(browser, base, outside, tmp)
                 phone_dark(browser, base, outside)
                 disk(browser, base, outside, tmp)
+                wiring(browser, base, outside, tmp)
             finally:
                 browser.close()
     finally:

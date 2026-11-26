@@ -716,7 +716,7 @@ export function buildDetails(g) {
   const badgeBox = h('div', { class: 'badges' });
   // the custom criteria of the formula, line by line, and those not evaluated yet (customview.detail); empty otherwise
   let customBox = null;
-  const customFill = () => { if (customBox) customBox.remove(); customBox = customview.detail(l, g.result); if (customBox) bd.el.after(customBox); };
+  const customFill = () => { if (customBox) customBox.remove(); customBox = customview.detail(l, g.result, S.household); if (customBox) bd.el.after(customBox); };
   const sc = stateControls(g, { temporary: true, thread: 'full' });
   const el = h('div', { class: 'details' },
     pics.length ? h('section', { class: 'gallery' }, strip, pics.length > 1 || l.photo_loose ? counter : null,
