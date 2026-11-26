@@ -105,7 +105,9 @@ def _llm_off(cfg, name: str) -> bool:
 # Commands with their own parser (docs/ARCHITECTURE.md §8.7, §5.4): everything after the name is theirs.
 DELEGATED = {"criteria": ("customcli", "custom criteria: eval, list, add, test, set, enable, disable, remove, status"),
              "household": ("householdcli", "household settings after the first start: show, set, destination add|archive"),
-             "setup": ("setupcli", "state of the installation, step by step: status [--json] [--online]")}
+             "setup": ("setupcli", "state of the installation, step by step: status [--json] [--online]"),
+             "assistant": ("assistantcli", "the conversation with the assistant: wait, say, reply, done, status, "
+                                           "history, serve (prompts/assistant.md)")}
 
 
 def _delegated(argv: list[str]) -> tuple[str, list[str]] | None:

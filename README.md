@@ -132,6 +132,28 @@ confirm you are allowed to, and never turns on the extension's automatic browsin
 Prefer to do it by hand? [docs/INSTALL.md](docs/INSTALL.md) covers Docker (`deploy/compose.yaml`) and systemd, with
 nginx and Caddy examples.
 
+## First step after installing: talk to your assistant
+
+Once the page opens, tell Affût what you are looking for **in your own words**, in a conversation, instead of filling
+boxes: the assistant asks you the questions (rent or buy, where, budget, who commutes where), then turns each wish,
+even the ones no form has a box for ("a room for the piano", "not on a busy street"), into criteria that score every
+listing. It is your coding agent, running on your server, that answers you in the page.
+
+```sh
+git clone https://github.com/alexandre-tsu-manuel/affut.git && cd affut
+# start Affût (see Install above), sign in as the owner, then, in the same folder:
+claude "Follow prompts/assistant.md"     # or start your own coding agent and tell it: Follow prompts/assistant.md
+```
+
+Then open the page: the first-run screen opens on "Parlez à votre assistant" (also in the account menu). The agent
+waits for your messages and answers them; it shows you a few real listings with its verdict before turning a
+criterion on, asks before any command as root or any model call, and writes only in the installation's own criteria
+folder. Tested with Claude Code; any agent that can read files and run commands will do. The conversation is for
+the household's owner only and stays off until they turn it on. Optionally, `[assistant] command` in `affut.toml`
+lets a server-side service start the agent for each message instead (spawned mode, off by default:
+[docs/CUSTOMIZE.md](docs/CUSTOMIZE.md#talk-to-your-assistant), [docs/SECURITY.md](docs/SECURITY.md)). Prefer forms?
+The first-run screen keeps a link to fill in the settings yourself.
+
 ## How it works
 
 ```mermaid
@@ -161,8 +183,8 @@ Affût does not ship anyone's taste. What counts is yours to say: your destinati
 budget and your hard limits, which criteria matter and how much, member by member.
 
 Beyond the built-in criteria (travel, cost, surface, outdoor space, safety, shops nearby…), a criterion of your own
-starts as one sentence you tell your coding agent: "a bakery within ten minutes' walk", "a room to work from home",
-"no close vis-à-vis". The agent writes it as a small folder on your server: a definition file, optionally a short
+starts as one sentence you tell your assistant in the page (or your coding agent in a terminal): "a bakery within ten
+minutes' walk", "a room to work from home", "no close vis-à-vis". The agent writes it as a small folder on your server: a definition file, optionally a short
 Python module that combines answers, and a few test cases. The criterion asks questions; the core answers them with
 generic analysers that read:
 

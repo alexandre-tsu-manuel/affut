@@ -17,14 +17,58 @@ The household settings (zone, destinations, budget, criteria) live in the databa
 them in the **Réglages** (settings) page. On the very first start they may also come from the seed `[household]` of `affut.toml`
 ([CONFIGURATION.md](CONFIGURATION.md)); after that the Réglages page is authoritative and the seed is ignored.
 
-You can set everything yourself in the page. You can also ask a coding agent (for example Claude Code) started in
-the repository folder on the server to guide you: describe your search in plain words, it tells you what to set and
-where, and it can write the seed of a new installation or a criterion folder (see
-[INSTALL-WITH-AN-AGENT.md](INSTALL-WITH-AN-AGENT.md)). Example requests:
+The easiest way is to **talk to your assistant** (next section): describe your search in plain words, in the page,
+and the agent running on your server sets it and writes your own criteria. You can also set everything yourself in
+the page, or talk to the same agent in a terminal on the server. Example requests:
 
 - "We are looking for a 3-room flat at most 45 minutes by public transport from both our workplaces, 1,600 € max."
 - "Parking does not matter to us, but no ground floor."
 - "Widen the zone to department 91 and drop department 94."
+- "I play the piano: I want a room where it does not bother anyone."
+
+## Talk to your assistant
+
+The panel « Parlez à votre assistant » (first-run screen, account menu, and a block of Réglages) is a conversation
+between the household's **owner** and a coding agent that runs **on your server**. Affût itself calls no model for it:
+the agent is yours, with its own login and its own cost. Tested with Claude Code; any agent that can read files and
+run shell commands will do.
+
+1. Turn it on: Réglages, block « Assistant » (or the button of the panel), or `[assistant] enabled = true` in
+   `affut.toml`. Only an owner sees it.
+2. On the server, in the repository folder, start your coding agent and tell it **Follow prompts/assistant.md**
+   (with Claude Code: `claude "Follow prompts/assistant.md"`). The panel shows « Assistant connecté ».
+3. Write in the panel. The agent greets you, asks what you look for, and for each wish chooses a setting, a built-in
+   criterion, a criterion created like those of the page, or a small criterion folder (section 3). It tries each one on
+   a few real listings and shows you the verdicts before turning it on, keeps `criteria-wishlist.md` next to
+   `affut.toml`, says what it cannot evaluate and what it would cost in model calls, and asks before any command as
+   root, any model call and anything irreversible.
+
+Your messages wait in a queue while no agent is connected; the stop button withdraws one. The agent stops by itself
+after an hour without a message (start it again when you want to talk). `appart assistant status` and `setup status`
+(step 5) show whether it is on and connected; `appart assistant history` prints the conversation.
+
+**Spawned mode (optional).** Instead of keeping a terminal open, the server can start the agent for each message:
+set `[assistant] command`, the command line of your agent in non-interactive mode, which reads the brief and the
+message on its standard input and prints its answer; then run `appart assistant serve` as a service
+(`deploy/systemd/affut-assistant.service`). Placeholders: `{prompt_file}`, `{repo}`, `{criteria_dir}`. Examples, to
+check against your agent's version (`--help`):
+
+```toml
+[assistant]
+enabled = true
+# Claude Code, headless: flags checked with `claude --help` (2026-11-26); not run against a real model by the tests
+command = "claude -p --output-format text --permission-mode acceptEdits --allowedTools 'Bash(python -m appart:*)' Read Edit Write --max-budget-usd 1"
+# another agent CLI that reads its task on standard input (untested): command = "codex exec -"
+timeout_seconds = 900
+pass_env = ["ANTHROPIC_API_KEY"]      # only what the agent itself needs; the server's secrets are not passed on
+```
+
+The command runs with the rights of the service user (`affut`): it can read and write what that user can. `serve`
+refuses to start when `public_url` is not https or the sign-in is the localhost demo (unless `allow_insecure =
+true`), and as root. Under Docker the image ships no agent: use the attached mode, with the agent on the host running
+`appart` through `docker compose -f deploy/compose.yaml exec -T scheduler /opt/affut/deploy/entrypoint.sh appart …`
+and writing its criteria in `deploy/criteria/`. Details: [ARCHITECTURE.md](ARCHITECTURE.md) §14,
+[SECURITY.md](SECURITY.md).
 
 ## Destinations
 

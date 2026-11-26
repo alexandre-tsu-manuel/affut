@@ -1,0 +1,44 @@
+# Affût - the assistant in spawned mode (optional, off by default; docs/ARCHITECTURE.md §14, docs/SECURITY.md).
+# Only when [assistant] command is set in affut.toml. The default is the attached session (README: your coding agent
+# runs in the repository and follows prompts/assistant.md) and needs no unit.
+#   sudo cp deploy/systemd/affut-assistant.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now affut-assistant.service
+# It runs `[assistant] command` once per message of the owner, AS THE USER affut: the agent has the rights of that
+# user (it can read and write what affut can, including /var/lib/affut). It receives a small environment: the secrets
+# of affut.env are NOT passed on, except the variables named in [assistant] pass_env (e.g. the agent's own API key).
+# It refuses to start when [server] public_url is not https or the authentication is the localhost demo, unless
+# [assistant] allow_insecure = true, and it refuses to run as root.
+[Unit]
+Description=Affût - assistant (spawned mode)
+After=network-online.target affut-web.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=affut
+Group=affut
+Environment=AFFUT_CONFIG=/etc/affut/affut.toml
+EnvironmentFile=/etc/affut/affut.env
+WorkingDirectory=/opt/affut/app
+ExecStart=/opt/affut/app/.venv/bin/python -m appart assistant serve
+Restart=on-failure
+RestartSec=30
+# a refusal (exit code 2) is a configuration problem: do not restart in a loop
+RestartPreventExitStatus=2
+
+# hardening: the agent writes the household's criteria under /var/lib/affut (paths.criteria_dir) and nowhere else.
+# Its command and its own login files must be readable by affut (e.g. under /opt or /var/lib/affut, not /home).
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/affut
+StateDirectory=affut
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

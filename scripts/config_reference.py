@@ -110,6 +110,19 @@ ROLES = {
     "routing.enabled": "False: straight-line estimate.",
     "journeys": "Public-transport journeys.",
     "journeys.enabled": "False: no door-to-door journey.",
+    "assistant": "The conversation with the household's assistant, a coding agent that runs on the server "
+                 "(docs/ARCHITECTURE.md §14, `prompts/assistant.md`).",
+    "assistant.enabled": "Turns the conversation on for the owners. The Réglages page (owner) can override it; "
+                         "`setup status` shows the result.",
+    "assistant.command": "Optional. A command launched by `python -m appart assistant serve` for each message "
+                         "(spawned mode): prompt and message on its standard input, its output is the answer. Split "
+                         "like a shell line, never run through a shell; `{prompt_file}`, `{repo}`, `{criteria_dir}` "
+                         "are replaced. Runs with the rights of the user of `serve`.",
+    "assistant.timeout_seconds": "Spawned mode: the command is stopped after this delay.",
+    "assistant.pass_env": "Spawned mode: environment variables given to the command (e.g. the key of your agent). "
+                          "No other variable of the server's environment is passed on.",
+    "assistant.allow_insecure": "Spawned mode: also start when `server.public_url` is not https or in demo mode "
+                                "(refused otherwise: anyone reaching the page could run commands on the server).",
     "household": "Seed of the household: copied into the database on the first start, ignored afterwards.",
     "advanced": "Overrides of the algorithm parameters.",
     "advanced.<key>": "Section of `app/appart/defaults.toml`, of the region or of a pack.",

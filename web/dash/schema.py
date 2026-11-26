@@ -182,7 +182,9 @@ def now_utc() -> str:
 
 def ensure(conn: sqlite3.Connection) -> None:
     """Create the tables of §2.1 when missing (no other change)."""
+    from appart import assistant              # the assistant's conversation (§14): its DDL lives with its queue
     conn.executescript(DDL)
+    assistant.ensure_schema(conn)
 
 
 def _tables(conn) -> set[str]:
