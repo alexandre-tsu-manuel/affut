@@ -113,13 +113,30 @@ or renamed. A one-time data move writes a flag in `meta` once it has run, and is
 | `backup_v1` | dashboard | Copies `dashboard.db` with the SQLite backup API to `<backup_dir>/dashboard-YYYYMMDD-HHMMSS.db` (mode 0600) before the account migration. With no user data it records `empty` and copies nothing. A failed copy raises `MigrationError` and stops the following steps. |
 | `members_v1` | dashboard | Creates a member for each former profile, role `member`. |
 | `household_v1` | dashboard | Writes the seed (settings, destinations, page criteria) when `household_settings` is empty. |
-| `capture_members_v1` | dashboard | Fills `member_id` of captures from their profile and from `[auth.legacy_basic.logins]`. Deferred until the columns exist. |
+| `capture_members_v1` | dashboard | Runs at server start (`capture.startup` first adds the capture tables and their `member_id` columns, empty when nothing was ever captured). Fills only `member_id IS NULL`: `captures.member_id` from `captures.profile` when it is a member; `capture_walks`, `capture_gone`, `capture_walk_start` from their `login` through `[auth.legacy_basic.logins]` (login to member id), read even with `enabled = false` (data, not access). An unmapped login, a login mapped to an unknown member or a profile that is not a member is never guessed: row left NULL, warning with the login and the count. After the flag, each start fills the NULL rows of a login mapped since. |
 | `features_dest_v1` | appart | Copies the former per-listing travel features into `features_dest` under the ids `drive` and `paris`. |
 | `journey_cache_v2` | appart | Copies the former `journey_cache` into `journey_cache2` under `paris`. |
 | `analyzer_answers_v1` | appart | Copies the model answers of `criteria_evals` into `analyzer_answers`. |
+| `legacy_fields_v1` | appart | Before the current code rewrites `features.data.home` without them, copies the values the former version computed and the current one no longer produces (`home.surface_eff`, `home.layout.office_room`, `home.outdoor.cat_safe`) into `legacy_fields(listing_id, data, computed_at)` as `{"surface_eff", "office_room", "cat_safe"}` (keys holding a value only). Frozen legacy data: never refreshed, absent for listings collected later. A local criterion reads them as `listing.legacy` (§8); `setup status` counts them. |
 
-`python -m appart migrate-config --from <config.toml> --out <affut.toml>` turns a former `app/config.toml` into an
-`affut.toml` with a `[household]` seed. The migration is tested in `web/tests/test_migration.py`.
+`python -m appart migrate-config --from <config.toml> [--out <affut.toml>] [--base <dir>]` turns a former
+`app/config.toml` into an `affut.toml` with a `[household]` seed. Relative paths resolve against the directory of the
+source file (`--base` names the former `app/` directory when the file is a copy placed elsewhere), never the current
+directory. `[server] host` and `port` come from the former `[dashboard] url`; `internal_url` is derived from them
+unless the former URL was not local. A retired section (`[surface_eff]`) is explained in the notes, never dropped
+silently. The migration is tested in `web/tests/test_migration.py` and `app/tests/test_deploy.py`.
+
+`python -m appart migrate-formulas [--apply] [--json] [--db <dashboard.db>] [--criteria-dir <dir>]`
+(`app/appart/migformulas.py`) reads every member formula (`formulas.settings` and `base`) and the shared one
+(`settings` key `scoring`) saved by the former page (version 5 or older) and lists each weight, cut, like or scale
+bound to a retired built-in criterion: the lines `layout`, `summer`, `aesthetic`, the effective surface (the `surface`
+line now reads the stated surface), `outdoor.cat_safe`, the cuts `office`, `wc`, `sofa`, the like `tiles`. A local
+criterion that declares `[takes_over] line`, `cut` or `like` (§8) receives the member's value (weight, cut, points;
+for `surface` also the member's curve), unless the member already set one; a key declared by two criteria is refused.
+Anything else is listed as dropped with the example under `examples/criteria/` to start from. Dry run by default;
+`--apply` first copies `dashboard.db` to `<backup_dir>/dashboard-YYYYMMDD-HHMMSS-formulas.db` (0600), writes each row
+only if it has not changed since it was read, and is idempotent. The former keys stay in the stored formula (the page
+ignores them). Steps: [MIGRATING.md](MIGRATING.md).
 
 ## 3. Authentication
 
@@ -215,7 +232,8 @@ The ASGI middleware `auth.Guard` does three things.
 - **Legacy basic access** for an extension older than 0.6.0, off by default. It needs `[auth.legacy_basic] enabled`, a
   header `X-Affut-Legacy-Secret` equal to `AFFUT_LEGACY_PROXY_SECRET`, a path under `api/capture`, and a `Basic` header.
   The member is mapped from the login in `[auth.legacy_basic.logins]`. The last use is kept in `meta`; a warning is
-  logged at start. The proxy examples strip that header from client requests.
+  logged at start. The proxy examples strip that header from client requests. With `enabled = false` the map grants
+  nothing but still attributes the rows recorded under a login (`capture_members_v1`, §2.4).
 
 ## 4. Household and members API
 
@@ -498,8 +516,16 @@ A folder `<criteria_dir>/<slug>/` (`[paths] criteria_dir`, `AFFUT_CRITERIA_DIR`,
   weight, cut, `state` (`active` or `off`), curve or values, params, up to six `[[ask]]`, `[value] module`, `[merge]
   publications`. Field by field: [CUSTOMIZE.md](CUSTOMIZE.md#fields-of-criteriontoml).
 - `evaluate.py`, optional: `evaluate(listing, answers, params)` and optionally `consolidate`, using only
-  `appart.critapi` (API version 1: `Listing`, `Answer`, `Result`) and a short list of standard modules.
+  `appart.critapi` (API version 1: `Listing`, `Answer`, `Result`) and a short list of standard modules. A
+  `Listing` carries its home: `flat` (`"flat-<n>"`), `group` (`{"id": "dup-<n>", "kind": "same" | "lots"}`, from
+  `listing_dups` and `dup_groups`) and `programme` (`{"id": "prg-<n>", "lots", "listings"}`, table `programmes`),
+  `None` when published once or outside any programme. `consolidate(results, listings, params)` gets the values of
+  the listings just evaluated, and in `listings` also the other publications and lots of their groups and
+  programmes, whatever their status.
 - `cases.toml`, optional: test cases replayed by `criteria check`.
+
+`[params]` holds household constants: one value for the whole household, never per member (a member's choices go
+through their formula: weight, cut, points, curve or value scores).
 
 `critlocal.sync` copies valid folders into `local_criteria`, marks removed ones and enqueues `criteria-eval` for new or
 changed ones; it runs at the start of `jobs` and of `criteria eval`. The folder and module checks are in section 12.3.
@@ -530,6 +556,10 @@ than 30 days, runs the plain analysers on every listing, then the model analyser
 cuts first (photo and plan asks only there), within `per_run_cap`, `photo_per_run_cap` and `calls_per_day`. With the
 model off, model asks answer `model_off` and the criterion is served unavailable. Modules run within `module_seconds`;
 20 failures in a row suspend a criterion for the run. `--dry-run` writes and calls nothing and prints the plan.
+A criterion is evaluated even when every member's formula gives it weight 0, no points and no cut: the run cannot
+know that safely (a member without a stored formula scores with the page's defaults, which the server does not know;
+the value is still shown in the listing detail, filters and comparisons; a weight raised later enqueues no
+evaluation), and the answers are cached, so a model question is paid once per listing anyway.
 
 ### 8.7 Commands
 

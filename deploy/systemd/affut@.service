@@ -3,6 +3,8 @@
 # By hand: sudo systemctl start affut@collect.service ; journalctl -u affut@collect.service
 # Same assumptions as affut-web.service. The commands reach the server at [server] internal_url with the service
 # token (AFFUT_SERVICE_TOKEN, or <var_dir>/service.token written by the server).
+# Same parameters as affut-web.service (user, paths, ProtectHome, ReadWritePaths), changed with the same kind of
+# drop-in (sudo systemctl edit affut@.service: it applies to every command): override.conf.example.
 [Unit]
 Description=Affût - command %i
 After=network-online.target affut-web.service

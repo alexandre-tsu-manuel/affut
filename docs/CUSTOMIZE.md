@@ -325,7 +325,7 @@ weight = 6                                  # weight in a new formula (mode weig
 cut = false                                 # cut proposed by default in a new formula
 state = "active"                            # active | off
 
-[params]                                    # household constants, passed to the module; part of the fingerprint
+[params]                                    # household constants (not per member), passed to the module; fingerprinted
 occupied_bedrooms = 1
 
 [[ask]]                                     # one question asked to a core analyzer
@@ -400,13 +400,14 @@ Validated by `app/appart/schema/criterion.schema.json`; an unknown key is an err
 | `unit` | short text | `number` only. |
 | `[curve]` | `zero`, `full`, `unknown` | `number`: the score rises from `zero` to `full` (`zero < full`), or falls (`zero > full`). |
 | `[values]` | table value to score 0 to 1 | `enum`: the possible values and their default score. |
-| `[params]` | table of scalars and lists | Passed to the module. 2 KB at most. |
+| `[params]` | table of scalars and lists | Passed to the module. 2 KB at most. One value for the whole household, not per member: what each member chooses goes through their formula (weight, cut, points, curve or value scores). |
 | `[[ask]]` | see the analyzers below | 0 to 6 questions. With none, the module reads only the listing. |
 | `[ask].optional` | boolean, default false | True: the module is called even if this answer is not there yet. |
 | `[ask].unless_known` | list of `id` | The question is not asked when one of those already has a known answer (saves photo calls). |
 | `[value].module` | relative path, under `criteria_dir` | Two folders may share a module (variants through `[params]`). |
 | `[value].unsafe` | boolean, default false | True: the installer accepts a module that the static check of `criteria check` refuses (see [SECURITY.md](SECURITY.md)). |
 | `[merge].publications` | `fill` (default) \| `none` | `fill`: in the page, an unknown or missing value of one publication is filled from another publication of the same home. |
+| `[takes_over]` | `line` = `layout` \| `summer` \| `aesthetic` \| `surface` \| `outdoor`; `cut` = `office` \| `wc` \| `sofa`; `like` = `tiles` | Read by `python -m appart migrate-formulas` only ([MIGRATING.md](MIGRATING.md)): the criterion receives what each member's former formula gave that retired line, cut or like. `line` needs `mode = "weight"`, `like` needs `mode = "like"`, `cut` needs `cut = true`. One criterion per key. Not part of the fingerprint. |
 | `[takes_over].answers` | list of ids | Deprecated and ignored: still accepted so that an existing file stays valid, `criteria check` warns. |
 
 ### The six core analyzers
@@ -442,10 +443,22 @@ def consolidate(results, listings, params) -> dict        # optional: values tha
 - `listing` (`critapi.Listing`, read-only): `id`, `key`, `deal`, `title`, `description`, `fields` (surface, rooms,
   bedrooms, floor, elevator, cellar, balcony, terrace, parking, year_built, dpe, rent_cc, price, city…), `facts`,
   `features`, `dest` (minutes per destination), `sheet` (the enrichment sheet as stored, or `None`), `photos`
-  (number, kind, cached; never a file path), `plan`, `flat`, `programme`.
+  (number, kind, cached; never a file path), `plan`, and the home it belongs to, read from the duplicate detection
+  and the programmes (all `None` for a listing published once and outside any programme):
+  - `flat`: `"flat-<n>"`, the home this publication shows, shared by its other publications (`n`: the smallest
+    listing id of that home); `None` when the listing is in no duplicate group.
+  - `group`: the duplicate group, `{"id": "dup-<n>", "kind": "same" | "lots"}`. `same`: one home published several
+    times (every member has the same `flat`); `lots`: twin lots of one new-build programme put on one card, each
+    lot its own `flat` (a lot may itself be published several times).
+  - `programme`: `{"id": "prg-<n>", "lots": <number of flats>, "listings": <number of publications>}` of a
+    new-build programme or residence.
+  - `legacy`: frozen legacy data of an installation migrated from a former version, values that version computed
+    and the current one no longer produces: `{"surface_eff": <m²>, "office_room": <bool>, "cat_safe": <bool>}`
+    (only the keys that held a value). Copied once at the migration, never refreshed; `None` for a listing
+    collected since, so a criterion reading it must also work without it ([MIGRATING.md](MIGRATING.md)).
 - `answers`: one `critapi.Answer` per `[[ask]]` id: `known`, `value`, `confidence`, `evidence`, `reason`
   (`unknown`, `no_text`, `no_photo`, `no_plan`, `model_off`, `failed`, `not_yet`).
-- `params`: the `[params]` table.
+- `params`: the `[params]` table, one for the whole household (never per member).
 - Returns `Result.yes(...)`, `Result.no(...)`, `Result.number(x, ...)`, `Result.choice(v, ...)`,
   `Result.score(t, ...)`, or `unknown("why")`; `evidence` is 200 characters at most, shown in the listing detail.
 
@@ -477,9 +490,13 @@ path; it is called only once every non-`optional` question is settled (until the
 for this criterion and its weight is spread over the others); its result is checked (type matching `answer`, an
 `enum` value among `[values]`, a finite number, confidence 0 to 1), otherwise the row fails with `bad_result`; an
 exception is caught and logged, twenty failures in a row suspend the criterion for the run, and a criterion never
-makes the task fail. `consolidate` is a rare extension point, called once per run after every evaluation, on the
-active listings, for a value that depends on other listings (the lots of one new-build programme, the publications
-of one home); it asks no question.
+makes the task fail. `consolidate` is a rare extension point, called once per run after every evaluation, for a
+value that depends on other listings (the lots of one new-build programme, the publications of one home); it asks no
+question. `results` holds the values just computed (`Result` per listing id: the active listings evaluated by this
+run); `listings` holds those listings plus every other publication and lot of their duplicate groups and programmes,
+whatever their status (a removed publication, an active one not evaluated yet), which have no entry in `results`.
+It returns new values for some ids of `results` (checked like those of `evaluate`); any other id is ignored.
+`scale` values are stored at full precision.
 
 ### Test cases: `cases.toml`
 
@@ -587,7 +604,7 @@ check`, cases included. See `examples/criteria/README.md` for what each one show
 
 | Example | What it shows |
 |---|---|
-| `interieur_soigne` | A judgement on the photos (`photos`, `scale`), and `consolidate` across the lots of a programme. |
+| `interieur_soigne` | A judgement on the photos (`photos`, `scale`), and a `consolidate` that spreads the scores over the listings evaluated (min-max). |
 | `sol_des_pieces` | A category read on the photos (`photos`, `enum`), scored per value by each member. |
 | `wc_separes` | One field, yes / no (`field`, `tri`). |
 | `grand_sejour` | One field as a number with a curve (`field`, `number`). |

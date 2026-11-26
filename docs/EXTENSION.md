@@ -25,6 +25,15 @@ Supported sites: Leboncoin and SeLoger from installation; PAP and other sites on
 Updating: download the `.zip` again, replace the folder, then click the extension's reload arrow in
 `chrome://extensions`.
 
+From 0.5.x (login and password of the proxy, profile chosen by hand): update **in the same folder**, as above. Chrome
+derives the id of an unpacked extension from its folder: another folder installs a second extension, with empty
+settings, beside the old one. At each start, version 0.6.0 erases the login, the password and the profile left in its
+storage by 0.5.x (they no longer mean anything). Then create your API token (step 4), paste it in the settings,
+check the server address (your `public_url`) and test the connection: who you are now comes from the token. The
+autopilot declarations appeared with 0.6.0: tick yours again for each site, once the owner has declared the site
+(below). Going back to 0.5.x means typing the login and password again. While some members still run 0.5.x, the
+server can accept their captures through a transition access ([MIGRATING.md](MIGRATING.md)).
+
 ## What the token does
 
 - It is used to send captures and to read what the extension needs (scope `capture`): capture configuration and
