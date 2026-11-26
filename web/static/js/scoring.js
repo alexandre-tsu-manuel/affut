@@ -271,7 +271,7 @@ export function mergeSettings(saved, base = DEFAULTS) {
     keep(out, saved);
     // buy (lot H): the scale of the monthly cost, not in DEFAULTS (a formula that rents never gets it); read in buy only
     if (saved.cost_buy && typeof saved.cost_buy === 'object' && !('cost_buy' in out)) out.cost_buy = clone(saved.cost_buy);
-    for (const part of ['weights', 'cuts']) if (out[part] && saved[part] && typeof saved[part] === 'object') keep(out[part], saved[part]);
+    for (const part of ['weights', 'cuts', 'likes']) if (out[part] && saved[part] && typeof saved[part] === 'object') keep(out[part], saved[part]);
   }
   // a formula saved with other criteria (version < 4: Loyer, Chambres, Cave, Vie de quartier): its weights are dropped
   if (saved && typeof saved.version === 'number' && saved.version < 4) out.weights = clone(base.weights);
@@ -716,6 +716,7 @@ export function score(l, settings) {
   });
   // likes and dislikes: points on top of (or off) the weighted note, kept within 0..100
   const ft = featuresOf(l), likes = LIKES.map(([key, label]) => ({ key, label, points: ft[key] === true && s.likes ? +s.likes[key] || 0 : 0 })).filter(x => x.points);
+  likes.push(...custom.likes(l, s));                  // household criteria of mode "like" (docs/ARCHITECTURE-K.md §12.2.7)
   const withLikes = clamp(total + likes.reduce((a, x) => a + x.points, 0), 0, 100);
   return { score: withLikes, base: total, likes, cut: cuts.length > 0, cuts, flags, lines, capHint: capHint(l, s), subs, unrated: custom.unrated(l, s) };
 }

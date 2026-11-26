@@ -62,6 +62,7 @@ Le tableau ci-dessous est généré depuis le schéma et les valeurs par défaut
 | `paths.backup_dir` | chemin | `<var_dir>/backup` |  | Sauvegardes faites par les migrations. |
 | `paths.capture_config` | chemin | `<var_dir>/capture_config.json` |  | Configuration de capture de l'extension. |
 | `paths.lock_file` | chemin | `<var_dir>/collect.lock` |  | Verrou de `collect`. |
+| `paths.criteria_dir` | chemin | `criteria/` next to `affut.toml` |  | Criteria written on the server (`<slug>/criterion.toml`), read by the scheduled tasks only. Default: `criteria/` next to `affut.toml`. |
 | **`[auth]`** | table |  |  | Sessions et invitations. |
 | `auth.session_days` | entier | `30` | ≥ 1, ≤ 365 | Durée maximale d'une session. |
 | `auth.session_idle_days` | entier | `14` | ≥ 1, ≤ 365 | Durée maximale sans activité. |
@@ -129,6 +130,12 @@ Le tableau ci-dessous est généré depuis le schéma et les valeurs par défaut
 | `advanced.criteria.test_sample` | entier | `5` | ≥ 1, ≤ 20 | Annonces d'un essai. |
 | `advanced.criteria.max_description_chars` | entier | `6000` | ≥ 100 | Caractères de description envoyés par annonce. |
 | `advanced.criteria.model` | texte | `"sonnet"` |  | Modèle du backend `cli` ; avec `api`, c'est `enrich.model`. |
+| `advanced.criteria.photo_per_run_cap` | entier | `10` | ≥ 0 | Model calls `photos` and `plan` per run. |
+| `advanced.criteria.calls_per_day` | entier | `150` | ≥ 0 | Every model call of the household's criteria in one day. |
+| `advanced.criteria.max_photos` | entier | `4` | ≥ 1, ≤ 20 | Photos per `photos` call, at most. |
+| `advanced.criteria.max_model` | entier | `8` | ≥ 0, ≤ 50 | Active criteria with a question read by a model (former name `max_active`). |
+| `advanced.criteria.max_total` | entier | `30` | ≥ 0, ≤ 200 | Active criteria of the household, every origin. |
+| `advanced.criteria.module_seconds` | entier | `120` | ≥ 1 | Total run time of the local criterion modules per run. |
 | **`[advanced.<clé>]`** | table | — |  | Section de `app/appart/defaults.toml`, de la région ou d'un pack. |
 
 <!-- fin du tableau généré -->

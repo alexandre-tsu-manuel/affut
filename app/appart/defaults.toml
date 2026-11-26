@@ -195,6 +195,13 @@ tests_per_day = 20                    # trials from the Réglages page (one call
 test_sample = 5                       # listings of a trial
 max_description_chars = 6000          # description sent per listing
 model = "sonnet"                      # backend cli only; with backend api: [enrich] model
+# Generic criteria framework (docs/ARCHITECTURE-K.md §12.2.5): budgets of the core analyzers.
+photo_per_run_cap = 10                # `photos` and `plan` calls per run
+calls_per_day = 150                   # every model call of the criteria in one day (table analyzer_calls)
+max_photos = 4                        # photos per call, at most
+max_model = 8                         # active criteria with a question read by a model (former name: max_active)
+max_total = 30                        # active criteria of the household, every origin
+module_seconds = 120                  # total run time of the local modules per run
 
 [answer_notes]
 # Free-text answers of the Questions page (appart/answernotes.py). The code's own defaults apply

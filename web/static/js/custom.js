@@ -193,6 +193,12 @@ export function cutText(id, hh) {
   return `${d.label} : écarter les annonces où ${d.polarity === 'bad' ? "c'est le cas" : "ce n'est pas le cas"}`;
 }
 
+// Points of the household criteria of mode "like" (docs/ARCHITECTURE-K.md §12.2.7): [{key, label, points}] for the
+// criteria whose value is yes on this listing and that the member gave points (s.likes[x_id]). Lot K hook; KP fills it.
+export function likes(l, s) { // eslint-disable-line no-unused-vars
+  return [];
+}
+
 // The criteria that get weight questions (questions.js setCustomCriteria builds one row and one item each).
 export function questionDefs(hh) {
   const defs = customOf(hh).map(info);

@@ -45,7 +45,7 @@ CONFIG_ENV = "AFFUT_CONFIG"
 SEARCH_PATHS = (Path("affut.toml"), Path("/etc/affut/affut.toml"))   # after $AFFUT_CONFIG; the first is cwd-relative
 
 PATH_NAMES = ("var_dir", "data_dir", "routing_dir", "db", "dashboard_db", "captures_dir", "photos_dir", "mail_dir",
-              "log_dir", "cache_dir", "backup_dir", "capture_config", "lock_file")
+              "log_dir", "cache_dir", "backup_dir", "capture_config", "lock_file", "criteria_dir")
 UNDER_VAR = {"db": "appart.db", "dashboard_db": "dashboard.db", "captures_dir": "captures", "photos_dir": "photos",
              "mail_dir": "mail", "log_dir": "log", "cache_dir": "cache", "backup_dir": "backup",
              "capture_config": "capture_config.json", "lock_file": "collect.lock"}
@@ -53,7 +53,8 @@ UNDER_VAR = {"db": "appart.db", "dashboard_db": "dashboard.db", "captures_dir": 
 PATH_ENV = {"db": ("AFFUT_DB", "APPART_DB"), "data_dir": ("AFFUT_DATA_DIR", "APPART_DATA_DIR"), "dashboard_db": ("AFFUT_DASHBOARD_DB", "APPART_DASHBOARD_DB"),
             "routing_dir": ("AFFUT_ROUTING_DIR", "APPART_GEO_DIR"),
             "captures_dir": ("AFFUT_CAPTURES_DIR", "APPART_CAPTURES_DIR"),
-            "capture_config": ("AFFUT_CAPTURE_CONFIG", "APPART_CAPTURE_CONFIG")}
+            "capture_config": ("AFFUT_CAPTURE_CONFIG", "APPART_CAPTURE_CONFIG"),
+            "criteria_dir": ("AFFUT_CRITERIA_DIR",)}
 SECRET_VARS = ("AFFUT_SECRET_KEY", "AFFUT_SERVICE_TOKEN", "AFFUT_LEGACY_PROXY_SECRET", "AFFUT_JINKA_TOKEN",
                "AFFUT_IMAP_USER", "AFFUT_IMAP_PASSWORD", "ANTHROPIC_API_KEY")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
@@ -408,7 +409,8 @@ class Deploy:
     # ---- paths
     def path(self, name: str) -> Path:
         """db | dashboard_db | var_dir | data_dir | routing_dir | captures_dir | photos_dir | mail_dir | log_dir |
-        cache_dir | backup_dir | capture_config | lock_file. Variable, then affut.toml, then the default."""
+        cache_dir | backup_dir | capture_config | lock_file | criteria_dir. Variable, then affut.toml, then the default
+        (criteria_dir: the folder `criteria/` next to affut.toml, docs/ARCHITECTURE-K.md §12.2.2)."""
         if name not in PATH_NAMES:
             raise KeyError(name)
         for i, var in enumerate(PATH_ENV.get(name, ())):
@@ -421,6 +423,8 @@ class Deploy:
         if value:
             p = Path(value).expanduser()
             return p if p.is_absolute() else (self.base_dir / p).resolve()
+        if name == "criteria_dir":
+            return (self.base_dir / "criteria").resolve()
         return self.path("var_dir") / UNDER_VAR[name]
 
     # ---- secrets (environment only, or the two files the server creates)

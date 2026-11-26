@@ -432,7 +432,7 @@ def test_handle_job_and_trials(cfg, conn, fake):
 def test_purge_keeps_current_versions(conn):
     lid = listing(conn, "p")
     for ver, at in (("old", "2026-09-01T00:00:00Z"), ("keep", "2026-09-01T00:00:00Z"), ("new", NOW)):
-        conn.execute("INSERT INTO criteria_evals VALUES (?, ?, 'h', 'keyword', 'ok', 'yes', 1, 1, '', NULL, ?, NULL)",
+        conn.execute("INSERT INTO criteria_evals(listing_id, version, input_hash, method, status, value, score, confidence, evidence, model, computed_at, error) VALUES (?, ?, 'h', 'keyword', 'ok', 'yes', 1, 1, '', NULL, ?, NULL)",
                      (lid, ver, at))
     conn.commit()
     assert customcrit.purge(conn, ["keep"]) == 1

@@ -265,8 +265,11 @@ export function setCustomCriteria(list) {
   for (const arr of [ITEMS, ROWS]) for (let i = arr.length - 1; i >= 0; i--) if (arr[i].custom) { delete (arr === ITEMS ? ITEM : ROW)[arr[i].id]; arr.splice(i, 1); }
   for (const [, keys] of FAMILIES) for (let i = keys.length - 1; i >= 0; i--) if (keys[i].startsWith('x_')) keys.splice(i, 1);
   for (let i = KEYS.length - 1; i >= 0; i--) if (KEYS[i].startsWith('x_')) KEYS.splice(i, 1);
+  for (let i = FEATURES.length - 1; i >= 0; i--) if (FEATURES[i].custom) { delete FEATURE[FEATURES[i].id]; FEATURES.splice(i, 1); }
   for (const q of custom.questionDefs({ criteria: Array.isArray(list) ? list : [] }) || []) {
     if (!q || typeof q.id !== 'string' || !q.id.startsWith('x_') || ITEM[q.id] || ROW[q.id]) continue;
+    // a criterion of mode "like" is a line of the likes track, not a weighted row (docs/ARCHITECTURE-K.md §12.2.7)
+    if (q.mode === 'like') { if (!FEATURE[q.id]) { const f = { id: q.id, label: String(q.label || q.id), must: null, dynamic: true, custom: true }; FEATURES.push(f); FEATURE[q.id] = f; } continue; }
     const id = q.id, good = q.polarity !== 'bad', label = String(q.label || id);
     const group = GROUP_NAMES.includes(q.group) ? q.group : 'Logement';
     const yes = { custom: { [id]: 1 } }, no = { custom: { [id]: 0 } };
@@ -706,7 +709,7 @@ export function costSuggestion(ans, settings = DEFAULTS) {
 export const PROMPTS = ["Décris l'appartement idéal en deux phrases", "Qu'est-ce qui t'a fait fuir dans un appart visité ?", "Qu'est-ce qu'on a oublié de te demander ?", 'Autre chose à dire ?'];
 // What the job may refer to: ids and labels of the items and of the features, nothing else.
 export const catalog = c => [...ITEMS.map(i => ({ id: i.id, label: i.curve ? `${i.label(c)} (${i.vs(c, thresholds(i.crit))})` : `${i.label(c)} (plutôt que ${i.vs(c, null)})` })), ...FEATURES.map(f => ({ id: f.id, label: f.label }))];
-const FEATURE = Object.fromEntries(FEATURES.map(f => [f.id, f]));
+const FEATURE = Object.fromEntries(FEATURES.map(f => [f.id, f]));      // setCustomCriteria keeps it in step
 // The answer to store for a step on a target: {item} or {row} (importance, `steps` quarters of a mark up or down) or
 // {feature} (`steps` marks toward "j'adore" or "rédhibitoire"). From what the profile said so far (res = resolve()).
 export function nudgeWrite(res, target, steps) {

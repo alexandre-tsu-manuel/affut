@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://affut.example.org/schema/criterion.schema.json",
+  "title": "A criterion written on the server: <criteria_dir>/<slug>/criterion.toml (docs/ARCHITECTURE-K.md §12.2.2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["label", "answer"],
+  "properties": {
+    "schema": { "const": 1 },
+    "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "description": { "type": "string", "maxLength": 200 },
+    "group": { "enum": ["Logement", "Quartier", "Prix", "Trajets"] },
+    "answer": { "$ref": "#/$defs/answer" },
+    "polarity": { "enum": ["good", "bad"] },
+    "mode": { "enum": ["weight", "like", "info"] },
+    "weight": { "type": "number", "minimum": 0, "maximum": 100 },
+    "cut": { "type": "boolean" },
+    "state": { "enum": ["active", "off"] },
+    "unit": { "type": "string", "minLength": 1, "maxLength": 12 },
+    "curve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["zero", "full"],
+      "properties": {
+        "zero": { "type": "number" },
+        "full": { "type": "number" },
+        "unknown": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "values": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/choice" },
+      "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 }
+    },
+    "params": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$" },
+      "additionalProperties": {
+        "anyOf": [
+          { "type": ["string", "number", "boolean"] },
+          { "type": "array", "items": { "type": ["string", "number", "boolean"] } }
+        ]
+      }
+    },
+    "ask": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/ask" } },
+    "value": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "module": { "type": "string", "pattern": "^[A-Za-z0-9_./-]+\\.py$", "maxLength": 120 },
+        "unsafe": { "type": "boolean" }
+      }
+    },
+    "merge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "publications": { "enum": ["fill", "none"] } }
+    },
+    "takes_over": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "answers": { "type": "array", "maxItems": 20,
+                     "items": { "type": "string", "pattern": "^[a-z0-9_]{1,40}$" } }
+      }
+    }
+  },
+  "$defs": {
+    "answer": { "enum": ["tri", "scale", "number", "enum"] },
+    "choice": { "type": "string", "pattern": "^[a-z0-9_]{1,30}$" },
+    "ask": {
+      "title": "One question put by the core to one of its analyzers (§12.2.3)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "analyzer"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$", "maxLength": 30 },
+        "analyzer": { "enum": ["text", "photos", "plan", "field", "keyword", "poi"] },
+        "question": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "guidance": { "type": "string", "maxLength": 2000 },
+        "answer": { "$ref": "#/$defs/answer" },
+        "choices": { "type": "array", "minItems": 2, "maxItems": 12, "uniqueItems": true,
+                     "items": { "$ref": "#/$defs/choice" } },
+        "select": { "enum": ["photos", "plan", "all"] },
+        "max_photos": { "type": "integer", "minimum": 1, "maximum": 20 },
+        "path": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "op": { "enum": ["==", "!=", ">=", "<=", ">", "<", "in"] },
+        "value": {},
+        "zero": { "type": "number" },
+        "full": { "type": "number" },
+        "any": { "type": "array", "maxItems": 30, "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+        "none": { "type": "array", "maxItems": 30, "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+        "absent": { "enum": ["unknown", "no"] },
+        "category": { "type": "string", "pattern": "^[a-z_]{1,30}$" },
+        "max_walk_min": { "type": "number", "minimum": 1, "maximum": 60 },
+        "full_min": { "type": "number", "minimum": 0, "maximum": 60 },
+        "zero_min": { "type": "number", "minimum": 0, "maximum": 120 },
+        "optional": { "type": "boolean" },
+        "unless_known": { "type": "array", "maxItems": 6,
+                          "items": { "type": "string", "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$" } }
+      }
+    }
+  }
+}

@@ -64,10 +64,9 @@ FIELD_PATHS = {
     "year_built": ("int", "listing"), "surface": ("num", "listing"), "rooms": ("int", "listing"),
     "bedrooms": ("int", "listing"), "dpe": ("letter", "listing"), "ges": ("letter", "listing"),
     "property_type": ("text", "listing"),
-    "home.surface_eff": ("num", "feature"),
     "sheet.kitchen_layout": ("text", "sheet"), "sheet.kitchen_equipped": ("text", "sheet"),
     "sheet.cooling": ("text", "sheet"), "sheet.through": ("text", "sheet"), "sheet.top_floor": ("text", "sheet"),
-    "sheet.under_roof": ("text", "sheet"), "sheet.floor_type": ("text", "sheet"),
+    "sheet.under_roof": ("text", "sheet"),
     "sheet.building_period": ("text", "sheet"), "sheet.renovated_or_recent": ("text", "sheet"),
     "home.wc_separate": ("bool", "home"), "home.bathroom_count": ("int", "home"),
     "home.bedroom_count": ("int", "home"), "home.living_m2": ("num", "home"),
@@ -727,9 +726,6 @@ def read_path(path: str, l: dict, ctx: Ctx):
     kind, origin = FIELD_PATHS[path]
     if origin == "listing":
         v = l.get(path)
-    elif origin == "feature":
-        home = (l.get("_features") or {}).get("home")
-        v = home.get("surface_eff") if isinstance(home, dict) else None
     else:
         sheet = l.get("_sheet") or {}
         if origin == "sheet":
@@ -960,7 +956,7 @@ EVAL_SCHEMA = {
                     "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                     "evidence": {"type": "string", "maxLength": EVIDENCE_MAX}}}}}}}},
 }
-_SHEET_FIELDS = ("kitchen_layout", "floor_type", "exposure", "through", "top_floor", "sun_protection")
+_SHEET_FIELDS = ("kitchen_layout", "exposure", "through", "top_floor", "sun_protection")
 
 
 class Rejected(Exception):
@@ -1153,7 +1149,7 @@ def household_now(cfg):
             conn = connect_readonly(path)
             try:
                 if "custom_criteria" in _tables(conn):
-                    custom = household_mod.read_custom(conn)
+                    custom = household_mod.read_custom(conn) + household_mod.read_local(conn)
                     settings = {}
                     if "household_settings" in _tables(conn):
                         r = conn.execute("SELECT data FROM household_settings WHERE id = 1").fetchone()
@@ -1167,10 +1163,12 @@ def household_now(cfg):
     return h if h is not None else SimpleNamespace(custom=[], settings={})
 
 
-def criteria_of(household, criterion_id: str | None = None, active_only: bool = True) -> list[dict]:
-    """Non-archived custom criteria of a household (spec decoded, version set): the active ones (or every one with
-    active_only=False), or the one of `criterion_id` whatever its state."""
-    rs = _prepared(getattr(household, "custom", None))
+def criteria_of(household, criterion_id: str | None = None, active_only: bool = True,
+                origins: tuple[str, ...] = ("page", "disk")) -> list[dict]:
+    """Non-archived criteria of a household (spec decoded, version set), of both origins (docs/ARCHITECTURE-K.md
+    §12.2.1: `page` rows of custom_criteria, `disk` rows of local_criteria): the active ones (or every one with
+    active_only=False), or the one of `criterion_id` whatever its state. `origins` narrows the list."""
+    rs = [c for c in _prepared(getattr(household, "custom", None)) if c.get("origin", "page") in origins]
     if criterion_id is not None:
         return [c for c in rs if c["id"] == criterion_id]
     return [c for c in rs if c.get("state") == "active"] if active_only else rs

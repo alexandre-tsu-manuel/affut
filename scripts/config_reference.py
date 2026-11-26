@@ -46,6 +46,8 @@ ROLES = {
     "paths.backup_dir": "Sauvegardes faites par les migrations.",
     "paths.capture_config": "Configuration de capture de l'extension.",
     "paths.lock_file": "Verrou de `collect`.",
+    "paths.criteria_dir": "Criteria written on the server (`<slug>/criterion.toml`), read by the scheduled tasks "
+                          "only. Default: `criteria/` next to `affut.toml`.",
     "auth": "Sessions et invitations.",
     "auth.session_days": "Durée maximale d'une session.",
     "auth.session_idle_days": "Durée maximale sans activité.",
@@ -116,6 +118,12 @@ ROLES = {
     "advanced.criteria.test_sample": "Annonces d'un essai.",
     "advanced.criteria.max_description_chars": "Caractères de description envoyés par annonce.",
     "advanced.criteria.model": "Modèle du backend `cli` ; avec `api`, c'est `enrich.model`.",
+    "advanced.criteria.photo_per_run_cap": "Model calls `photos` and `plan` per run.",
+    "advanced.criteria.calls_per_day": "Every model call of the household's criteria in one day.",
+    "advanced.criteria.max_photos": "Photos per `photos` call, at most.",
+    "advanced.criteria.max_model": "Active criteria with a question read by a model (former name `max_active`).",
+    "advanced.criteria.max_total": "Active criteria of the household, every origin.",
+    "advanced.criteria.module_seconds": "Total run time of the local criterion modules per run.",
 }
 
 DERIVED = {
@@ -131,6 +139,7 @@ DERIVED = {
     "region.timezone": "celui du préréglage",
     "enrich.model": "`\"sonnet\"` avec `cli`",
     "sources.jinka.api": "`\"https://api.jinka.fr/apiv2\"`",
+    "paths.criteria_dir": "`criteria/` next to `affut.toml`",
 }
 for _k, _v in deploy.read_toml(deploy.DEFAULTS_FILE)["criteria"].items():           # layer 1, overridable here
     DERIVED[f"advanced.criteria.{_k}"] = "`" + json.dumps(_v, ensure_ascii=False) + "`"

@@ -1209,3 +1209,10 @@ def mail_status(conn, detail: bool = True) -> dict | None:
         out["other_from_sites"] = [dict(r) for r in conn.execute(
             f"SELECT id, date, sender, subject {base} AND kind='other' AND ({like}) ORDER BY id DESC LIMIT 5", params)]
     return out
+
+
+def check(cfg: Config) -> int:
+    """`python -m appart mail check` (docs/ARCHITECTURE-K.md §12.3): open the mailbox read-only, print the folders
+    and the recognised alert e-mails, store nothing. Exit code 1 when the connection fails. Sub-lot KC fills it."""
+    print("mail check: not available yet")
+    return 1

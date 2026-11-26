@@ -228,7 +228,8 @@ class Household:
     updated_at: str | None = None
     updated_by: str | None = None
     source: str = "default"                  # db | seed | default
-    custom: list[dict] = field(default_factory=list)   # custom_criteria rows, not archived, by position (§11.1.2)
+    custom: list[dict] = field(default_factory=list)   # custom_criteria rows, not archived, by position (§11.1.2),
+    #                                                    then local_criteria rows in the same shape (read_local)
 
     @property
     def kind(self) -> str:
@@ -309,6 +310,45 @@ def read_custom(conn, archived: bool = False) -> list[dict]:
     return out
 
 
+LOCAL_COLUMNS = ("id", "slug", "version", "state", "position", "def", "source_hash", "error", "synced_at",
+                 "removed_at")                                   # table local_criteria (docs/ARCHITECTURE-K.md §12.2.8)
+
+
+def local_row_as_custom(r: Mapping) -> dict:
+    """A row of local_criteria in the shape of a custom_criteria row (CUSTOM_COLUMNS), plus `origin: "disk"`, `slug`,
+    `def` (the validated criterion.toml) and `error`. `method` is "module" when the criterion has a module, else the
+    analyzer of its single question (a page-style method name), "none" without any question."""
+    d = _json_col(r.get("def"), {})
+    asks = d.get("ask") or []
+    module = (d.get("value") or {}).get("module")
+    if module:
+        method = "module"
+    elif len(asks) == 1:
+        method = {"text": "model"}.get(asks[0].get("analyzer"), asks[0].get("analyzer") or "none")
+    else:
+        method = "none"
+    return {
+        "id": r["id"], "label": d.get("label") or r["id"], "phrase": d.get("description") or "",
+        "grp": d.get("group") or "Logement", "answer": d.get("answer") or "tri",
+        "polarity": d.get("polarity") or "good", "method": method, "spec": {},
+        "uses_photos": int(any(a.get("analyzer") in ("photos", "plan") for a in asks)),
+        "cut_default": int(bool(d.get("cut"))), "default_weight": d.get("weight", 4),
+        "version": r.get("version") or "", "state": r.get("state") or "active",
+        "position": r.get("position") or 0, "created_by": "disk", "created_at": r.get("synced_at"),
+        "updated_at": r.get("synced_at"), "archived_at": r.get("removed_at"),
+        "origin": "disk", "slug": r.get("slug"), "def": d, "error": r.get("error"),
+    }
+
+
+def read_local(conn, removed: bool = False) -> list[dict]:
+    """Rows of local_criteria in the shape of read_custom (local_row_as_custom), by position; [] without the table.
+    Removed folders are left out unless `removed`."""
+    if "local_criteria" not in _tables(conn):
+        return []
+    sql = "SELECT * FROM local_criteria" + ("" if removed else " WHERE removed_at IS NULL") + " ORDER BY position, id"
+    return [local_row_as_custom({k: r[k] for k in LOCAL_COLUMNS if k in r.keys()}) for r in conn.execute(sql)]
+
+
 def _seed_custom_rows(d: deploy_mod.Deploy) -> list[dict]:
     rows = seed_custom(d)
     for x in rows:
@@ -330,7 +370,8 @@ def load(deploy: deploy_mod.Deploy | None = None) -> Household:
                 settings = default_settings(pack_fr)                     # keys added after the row was written
                 deploy_mod.deep_merge(settings, json.loads(row["data"]))
                 return Household(settings, read_destinations(conn), read_members(conn), row["revision"],
-                                 row["updated_at"], row["updated_by"], "db", read_custom(conn))
+                                 row["updated_at"], row["updated_by"], "db",
+                                 read_custom(conn) + read_local(conn))
         members = read_members(conn) if conn is not None else []
     except sqlite3.Error:
         members = []

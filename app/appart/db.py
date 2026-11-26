@@ -432,6 +432,39 @@ CREATE TABLE IF NOT EXISTS criteria_evals (
 CREATE INDEX IF NOT EXISTS criteria_evals_version ON criteria_evals(version);
 """
 
+# Generic criteria framework (docs/ARCHITECTURE-K.md §12.2.5). `criteria_evals` gains `num` (answer `number`) and
+# `cat` (answer `enum`) by migrate(). analyzer_answers is the costly cache: one answer of a core analyzer to one
+# [[ask]] question, keyed by the question's fingerprint (ask_fp), shared by every criterion that asks it.
+# analyzer_calls counts the model calls of the criteria per day, for the daily cap.
+ANALYZER_DDL = """
+CREATE TABLE IF NOT EXISTS analyzer_answers (
+    listing_id   INTEGER NOT NULL REFERENCES listings(id),
+    ask_fp       TEXT NOT NULL,
+    input_hash   TEXT NOT NULL,
+    analyzer     TEXT,                      -- text | photos | plan | field | keyword | poi
+    status       TEXT NOT NULL,             -- ok | failed
+    value        TEXT,                      -- yes | no | unknown
+    score        REAL,
+    num          REAL,
+    choice       TEXT,
+    confidence   REAL,
+    evidence     TEXT,
+    reason       TEXT,                      -- when unknown: unknown | no_text | no_photo | no_plan | model_off | failed
+    model        TEXT,
+    computed_at  TEXT NOT NULL,
+    error        TEXT,
+    PRIMARY KEY (listing_id, ask_fp)
+);
+CREATE INDEX IF NOT EXISTS analyzer_answers_fp ON analyzer_answers(ask_fp);
+
+CREATE TABLE IF NOT EXISTS analyzer_calls (
+    day       TEXT NOT NULL,                -- YYYY-MM-DD, UTC
+    analyzer  TEXT NOT NULL,
+    n         INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, analyzer)
+);
+"""
+
 # Nature of a sale (docs/ARCHITECTURE-H.md §11.2.3), computed like ad_kinds. No row for a rental.
 SALE_KINDS_DDL = """
 CREATE TABLE IF NOT EXISTS sale_kinds (
@@ -609,6 +642,20 @@ def migrate_destinations(conn: sqlite3.Connection) -> None:
         conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('journey_cache_v2', ?)", (utcnow(),))
 
 
+def migrate_analyzer_answers(conn: sqlite3.Connection) -> None:
+    """analyzer_answers_v1 (docs/ARCHITECTURE-K.md §12.2.5): for a criterion of origin `page`, the ask_fp of its one
+    question IS its version, so its `model` rows of criteria_evals are copied into analyzer_answers once: no answer
+    already paid for is asked again. Guarded by a flag in `meta`; rows already there are never overwritten."""
+    if _flag(conn, "analyzer_answers_v1"):
+        return
+    conn.execute(
+        "INSERT OR IGNORE INTO analyzer_answers(listing_id, ask_fp, input_hash, analyzer, status, value, score, "
+        "confidence, evidence, model, computed_at, error) "
+        "SELECT listing_id, version, input_hash, 'text', status, value, score, confidence, evidence, model, "
+        "computed_at, error FROM criteria_evals WHERE method = 'model'")
+    conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('analyzer_answers_v1', ?)", (utcnow(),))
+
+
 def utcnow() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -635,9 +682,11 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.executescript(ORIGIN_FILL_DDL)
     conn.executescript(DEST_DDL)
     conn.executescript(CRITERIA_DDL)
+    conn.executescript(ANALYZER_DDL)
     conn.executescript(SALE_KINDS_DDL)
     migrate(conn)
     migrate_destinations(conn)
+    migrate_analyzer_answers(conn)
     conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
     conn.commit()
     return conn
@@ -667,6 +716,11 @@ def migrate(conn: sqlite3.Connection) -> None:
         for name, typ in ENRICH_ADDED:
             if name not in have:
                 conn.execute(f"ALTER TABLE enrichments ADD COLUMN {name} {typ}")
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='criteria_evals'").fetchone():
+        have = {r[1] for r in conn.execute("PRAGMA table_info(criteria_evals)")}
+        for name, typ in (("num", "REAL"), ("cat", "TEXT")):
+            if name not in have:
+                conn.execute(f"ALTER TABLE criteria_evals ADD COLUMN {name} {typ}")
 
 
 def connect_readonly(path: str | Path) -> sqlite3.Connection:
