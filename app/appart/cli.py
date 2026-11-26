@@ -42,7 +42,7 @@ def _config_command(args) -> int:
     if args.cmd == "migrate-config":
         from .config import migrate_text
         try:
-            text, notes = migrate_text(args.src)
+            text, notes = migrate_text(args.src, args.base)
         except (OSError, deploy.ConfigError) as e:
             print(f"migrate-config: {e}", file=sys.stderr)
             return 1
@@ -105,6 +105,8 @@ def _llm_off(cfg, name: str) -> bool:
 # Commands with their own parser (docs/ARCHITECTURE.md §8.7, §5.4): everything after the name is theirs.
 DELEGATED = {"criteria": ("customcli", "custom criteria: eval, list, add, test, set, enable, disable, remove, status"),
              "household": ("householdcli", "household settings after the first start: show, set, destination add|archive"),
+             "migrate-formulas": ("migformulas", "carry the member formulas of a former installation over to local "
+                                                 "criteria: dry run, --apply to write (docs/MIGRATING.md)"),
              "setup": ("setupcli", "state of the installation, step by step: status [--json] [--online]")}
 
 
@@ -262,6 +264,8 @@ def main(argv=None) -> int:
     p = sub.add_parser("migrate-config", help="write an affut.toml equivalent to a former config.toml (and its "
                                               "work place file): deployment, [household] seed, [advanced.*]")
     p.add_argument("--from", dest="src", required=True, help="the former config.toml")
+    p.add_argument("--base", help="directory its relative paths are relative to (default: the file's directory; "
+                                   "give the former app/ directory when migrating a copy)")
     p.add_argument("--out", help="file to write (refused when it exists); default: stdout")
     args = ap.parse_args(argv)
     if args.cmd in ("config", "migrate-config"):

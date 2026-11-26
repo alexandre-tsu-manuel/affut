@@ -280,5 +280,19 @@ def test_takes_over_is_accepted_but_ignored_with_a_warning(cfg, tmp_path):
     out = critlocal.check(cfg)
     item = out["criteria"][0]
     assert out["ok"] and item["errors"] == []
-    assert item["warnings"] == [{"path": "piece_bureau/criterion.toml: takes_over",
+    assert item["warnings"] == [{"path": "piece_bureau/criterion.toml: takes_over.answers",
                                  "message": "deprecated and ignored: remove it"}]
+
+
+def test_takes_over_of_a_retired_line_is_checked(cfg, tmp_path):
+    """[takes_over] line / cut / like (read by migrate-formulas) must fit the criterion's mode and cut."""
+    cdir = setup_dirs(cfg, tmp_path)
+    write(cdir, toml=TOML.replace('state = "active"', 'state = "active"\ncut = true')
+          + '\n[takes_over]\nline = "layout"\ncut = "office"\n')
+    out = critlocal.check(cfg)
+    assert out["ok"] and out["criteria"][0]["warnings"] == []
+    write(cdir, toml=TOML + '\n[takes_over]\ncut = "office"\nlike = "tiles"\n')
+    errs = {e["path"] for e in critlocal.check(cfg)["criteria"][0]["errors"]}
+    assert errs == {"piece_bureau/criterion.toml: takes_over.cut", "piece_bureau/criterion.toml: takes_over.like"}
+    write(cdir, toml=TOML + '\n[takes_over]\nline = "kitchen"\n')
+    assert not critlocal.check(cfg)["ok"]                         # not a retired line: refused by the schema

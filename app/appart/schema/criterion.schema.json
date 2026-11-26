@@ -58,12 +58,17 @@
       "properties": { "publications": { "enum": ["fill", "none"] } }
     },
     "takes_over": {
-      "description": "Deprecated and ignored (accepted so that an existing file stays valid; criteria check warns)",
+      "description": "What this criterion takes over from a retired line of the formula: read by `python -m appart migrate-formulas` only",
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "line": { "enum": ["layout", "summer", "aesthetic", "surface", "outdoor"],
+                  "description": "Each member's weight of that line (and, for surface and a number answer, its scale)" },
+        "cut": { "enum": ["office", "wc", "sofa"], "description": "Each member's on / off of that retired cut" },
+        "like": { "enum": ["tiles"], "description": "Each member's points of that retired like (mode = like)" },
         "answers": { "type": "array", "maxItems": 20,
-                     "items": { "type": "string", "pattern": "^[a-z0-9_]{1,40}$" } }
+                     "items": { "type": "string", "pattern": "^[a-z0-9_]{1,40}$" },
+                     "description": "Deprecated and ignored (accepted so that an existing file stays valid; criteria check warns)" }
       }
     }
   },

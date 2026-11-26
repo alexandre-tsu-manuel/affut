@@ -65,7 +65,7 @@ MIN_SECRET_KEY_BYTES = 32
 DEFAULTS: dict = {
     "schema": 1,
     "server": {"public_url": "http://localhost:8767/", "host": "127.0.0.1", "port": 8767,
-               "trusted_proxies": ["127.0.0.1"]},                      # internal_url: http://127.0.0.1:<port>
+               "trusted_proxies": ["127.0.0.1"]},                      # internal_url: http://<host>:<port>
     "paths": {"var_dir": "./var", "data_dir": "./data", "routing_dir": "./routing/data"},
     "auth": {"session_days": 30, "session_idle_days": 14, "bootstrap_ttl_hours": 24, "invitation_ttl_hours": 72,
              "providers": {}, "legacy_basic": {"enabled": False, "logins": {}}},
@@ -536,6 +536,17 @@ class Deploy:
         return out
 
 
+def local_url(host: str, port: int) -> str:
+    """The URL at which a process on this machine reaches a server listening on host:port (a wildcard address is
+    reached through the loopback)."""
+    host = str(host or "127.0.0.1").strip("[]")
+    if host in ("0.0.0.0", "", "*"):
+        host = "127.0.0.1"
+    elif host == "::":
+        host = "::1"
+    return f"http://[{host}]:{int(port)}" if ":" in host else f"http://{host}:{int(port)}"
+
+
 def _resolved(doc: Mapping) -> dict:
     """affut.toml with every default filled in."""
     raw = copy.deepcopy(DEFAULTS)
@@ -544,7 +555,7 @@ def _resolved(doc: Mapping) -> dict:
     srv = raw["server"]
     if not srv["public_url"].endswith("/"):
         srv["public_url"] += "/"
-    srv.setdefault("internal_url", f"http://127.0.0.1:{srv['port']}")
+    srv.setdefault("internal_url", local_url(srv["host"], srv["port"]))
     srv["internal_url"] = srv["internal_url"].rstrip("/")
     if raw["enrich"]["backend"] == "cli":
         raw["enrich"].setdefault("model", "sonnet")
@@ -844,6 +855,30 @@ def legacy_household(legacy: Mapping, base: Path, notes: list[str]) -> dict:
     return seed
 
 
+def legacy_server(url, notes: list[str]) -> dict:
+    """[server] from the former [dashboard] url (where the former server listened): host and port, so that the new
+    server takes its place and server.internal_url is derived from them; a non-local URL is kept as internal_url."""
+    if not url:
+        notes.append("set [server] public_url (the address members open) and check [server] host / port")
+        return {}
+    u = urlsplit(str(url))
+    try:
+        port = u.port
+    except ValueError:
+        port = None
+    if u.hostname in LOCAL_HOSTS and u.path in ("", "/"):
+        out = {"host": u.hostname if u.hostname != "localhost" else "127.0.0.1"}
+        if port:
+            out["port"] = port
+        notes.append(f"[server] host / port taken from the former [dashboard] url {url}: the new server listens where "
+                     "the former one did (stop it first), and internal_url is derived from them; to run both side "
+                     "by side, change [server] port. Set [server] public_url (the address members open)")
+        return out
+    notes.append(f"former [dashboard] url {url} is not a local address: kept as [server] internal_url; set [server] "
+                 "host / port / public_url")
+    return {"internal_url": str(url)}
+
+
 def legacy_to_affut(legacy: Mapping, base: Path) -> tuple[dict, list[str]]:
     """A former config.toml (paths relative to `base`) as an affut.toml document, every path absolute, without
     [advanced.*] (appart.config.migrate_legacy adds them). Returns (document, notes)."""
@@ -867,8 +902,9 @@ def legacy_to_affut(legacy: Mapping, base: Path) -> tuple[dict, list[str]]:
         if v:
             out_paths[k] = P(v)
     doc: dict = {"schema": 1, "paths": out_paths}
-    if legacy.get("dashboard", {}).get("url"):
-        doc["server"] = {"internal_url": legacy["dashboard"]["url"]}
+    server = legacy_server(legacy.get("dashboard", {}).get("url"), notes)
+    if server:
+        doc["server"] = server
     sources: dict = {"enabled": [s for s in legacy.get("collect", {}).get("sources", []) if s in SOURCES]}
     dropped = [s for s in legacy.get("collect", {}).get("sources", []) if s not in SOURCES]
     if dropped:

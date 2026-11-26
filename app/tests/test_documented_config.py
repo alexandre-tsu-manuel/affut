@@ -106,8 +106,7 @@ SCHEMAS = {
 }
 # keys accepted for compatibility only and documented as ignored (each with its reason)
 IGNORED = {
-    ("criterion.schema.json", "takes_over"): "deprecated, ignored with a warning by `criteria check`",
-    ("criterion.schema.json", "takes_over.answers"): "deprecated, see takes_over",
+    ("criterion.schema.json", "takes_over.answers"): "deprecated, ignored with a warning by `criteria check`",
 }
 
 
