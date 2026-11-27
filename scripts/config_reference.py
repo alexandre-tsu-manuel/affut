@@ -34,6 +34,11 @@ ROLES = {
     "server.default_language": "Language of the page (`fr` or `en`) for a visitor whose browser asks for neither and "
                                "who has not chosen one; a member's own choice (account menu) and the browser's "
                                "`Accept-Language` come first.",
+    "server.remote_fonts": "`true`: the page and the brand page load their two typefaces (Bricolage Grotesque, "
+                           "Figtree) from Google Fonts, a third-party request to `fonts.googleapis.com` and "
+                           "`fonts.gstatic.com` on every visit. `false`: no font link is served, the "
+                           "Content-Security-Policy drops both hosts and the pages use the system fonts "
+                           "(docs/SECURITY.md).",
     "paths": "Paths. Relative ones: from the folder of `affut.toml`.",
     "paths.var_dir": "Databases, logs, cache, captures, photos, mail, backups, `secret.key`, `service.token`.",
     "paths.data_dir": "Reference data built for the region.",

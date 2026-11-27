@@ -239,7 +239,7 @@ def create_app() -> FastAPI:
         configure instead (never the application without authentication)."""
         if not auth.configured() and not auth.demo():
             return auth.setup_page("", request)
-        html = lang.html((STATIC / "index.html").read_text(encoding="utf-8"), lang.for_request(request))
+        html = auth.fonts_html(lang.html((STATIC / "index.html").read_text(encoding="utf-8"), lang.for_request(request)))
         return HTMLResponse(html, headers={"Cache-Control": "no-cache", "Vary": "Cookie, Accept-Language"})
 
     @app.get("/marque")
@@ -249,7 +249,7 @@ def create_app() -> FastAPI:
     @app.get("/marque/")
     def brand_page():
         """The brand showcase (self-contained copy of brand/index.html)."""
-        html = (STATIC / "brand" / "index.html").read_text(encoding="utf-8")
+        html = auth.fonts_html((STATIC / "brand" / "index.html").read_text(encoding="utf-8"))
         return auth.html_with_hashes(html, headers={"Cache-Control": "no-cache"})
 
     def encode(o, language: str = "fr") -> bytes:

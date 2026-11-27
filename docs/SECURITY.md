@@ -47,6 +47,32 @@ counters) are in [ARCHITECTURE.md](ARCHITECTURE.md) §12; the essentials:
   always refused (ARCHITECTURE.md §12.2). Listing texts and photos travel as data inside a delimited block,
   never as instructions.
 
+## What the browser asks of third parties
+
+The server itself sends nothing to a font or map service. The browser of a member, while the page is open, asks:
+
+- **Google Fonts** (`fonts.googleapis.com` for the stylesheet, `fonts.gstatic.com` for the font files), on every
+  visit of the page and of the brand page (`marque/`), **with the default `[server] remote_fonts = true`**. Google
+  then sees the member's IP address, their browser and the time of each visit, and the origin of the page (the
+  address of the installation) in the `Referer`. To turn it off, set in `affut.toml`:
+
+  ```toml
+  [server]
+  remote_fonts = false
+  ```
+
+  and restart the server. The pages are then served without any link to Google Fonts, the
+  `Content-Security-Policy` no longer allows either host (`style-src` and `font-src` are `'self'` plus cdnjs for the
+  map's stylesheet), and the text falls back to the system fonts (`ui-sans-serif`, `system-ui`, Segoe UI, Roboto,
+  Helvetica Neue, Arial: `--font-display` and `--font-text` of `web/static/brand/tokens.css`). The look changes, not
+  the function. The login pages never load remote fonts.
+- **cdnjs** (`cdnjs.cloudflare.com`): the MapLibre library and its stylesheet, when the map is first shown.
+- **OpenFreeMap** (`tiles.openfreemap.org`): the map style and its tiles, for the area being viewed.
+- **Listing photos and links**: the photos come from the listing sites' own servers, as the listings give them, and
+  the links of a listing lead there.
+
+Nothing else is allowed by the `Content-Security-Policy` of the HTML answers (`web/dash/auth.py`, `_csp`).
+
 ## Criteria written on the server (local criterion modules)
 
 A household criterion written on the server (`<criteria_dir>/<slug>/`, see [CUSTOMIZE.md](CUSTOMIZE.md)) may

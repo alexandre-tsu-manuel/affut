@@ -68,14 +68,14 @@ role = "score"
 
 
 def config_text(var_dir: Path, public_url: str = PUBLIC_URL, providers: str | None = None, legacy: bool = True,
-                logins: dict | None = None, extra: str = "", seed: str = SEED) -> str:
+                logins: dict | None = None, extra: str = "", seed: str = SEED, server: str = "") -> str:
     prov = providers if providers is not None else (
         f'[auth.providers.{PROVIDER}]\npreset = "oidc"\nclient_id = "{CLIENT_ID}"\nissuer = "{ISSUER}"\n'
         'label = "Fournisseur de test"\n')
     lb = f"[auth.legacy_basic]\nenabled = {'true' if legacy else 'false'}\n"
     if logins:
         lb += "[auth.legacy_basic.logins]\n" + "".join(f'"{k}" = "{v}"\n' for k, v in logins.items())
-    return (f'schema = 1\n[server]\npublic_url = "{public_url}"\n[paths]\nvar_dir = "{var_dir.as_posix()}"\n'
+    return (f'schema = 1\n[server]\npublic_url = "{public_url}"\n{server}[paths]\nvar_dir = "{var_dir.as_posix()}"\n'
             + prov + lb + seed + extra)
 
 
@@ -88,7 +88,8 @@ class Kit:
         self.idp = FakeIdP()
 
     def configure(self, **kw) -> None:
-        """Rewrite affut.toml (public_url=, providers=, legacy=, logins=, extra=, seed=) and forget the caches.
+        """Rewrite affut.toml (public_url=, providers=, legacy=, logins=, extra=, seed=, server= more lines of
+        [server]) and forget the caches.
         `seed=""`: no [household] seed at all (a new installation, or a former one not migrated yet)."""
         from appart import deploy
         from dash import adapter, auth

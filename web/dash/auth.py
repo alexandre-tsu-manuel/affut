@@ -64,25 +64,50 @@ STATIC_AUTH = Path(__file__).resolve().parent.parent / "static" / "auth"
 CAPTURE_PREFIX = "/api/capture"
 
 # Content-Security-Policy of every HTML answer (§12.1 threat 14). Hosts: MapLibre and its style (cdnjs), the map tiles,
-# Google Fonts. blob: for the MapLibre workers and images. Styles keep 'unsafe-inline': the page sets style
-# attributes from its scripts (once they no longer do, this word can go).
+# Google Fonts (only while `[server] remote_fonts` is true, the default). blob: for the MapLibre workers and images.
+# Styles keep 'unsafe-inline': the page sets style attributes from its scripts (once they no longer do, this word can go).
 CSP_SCRIPT_HOSTS = ("https://cdnjs.cloudflare.com",)
 CSP_CONNECT_HOSTS = ("https://tiles.openfreemap.org",)
+FONT_CSS_HOST, FONT_FILE_HOST = "https://fonts.googleapis.com", "https://fonts.gstatic.com"
 
 
-def _csp(script_hashes: tuple[str, ...] = ()) -> str:
+def remote_fonts() -> bool:
+    """`[server] remote_fonts` of affut.toml: whether the pages load their two typefaces from Google Fonts (a
+    third-party request on every visit) or use the system fonts. A configuration problem keeps the default (true): it
+    is reported elsewhere, and the pages stay as they look."""
+    try:
+        return deploy_mod.get().raw.get("server", {}).get("remote_fonts", True) is not False
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _csp(script_hashes: tuple[str, ...] = (), fonts: bool | None = None) -> str:
+    fonts = remote_fonts() if fonts is None else fonts
     scripts = " ".join(("'self'",) + CSP_SCRIPT_HOSTS + tuple(f"'sha256-{h}'" for h in script_hashes))
+    styles = " ".join(("'self'", "'unsafe-inline'") + ((FONT_CSS_HOST,) if fonts else ()) + CSP_SCRIPT_HOSTS)
+    font_src = " ".join(("'self'",) + ((FONT_FILE_HOST,) if fonts else ()))
     return ("default-src 'self'; "
             f"script-src {scripts}; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
-            "font-src 'self' https://fonts.gstatic.com; "
+            f"style-src {styles}; "
+            f"font-src {font_src}; "
             "img-src 'self' data: blob: https:; "
             f"connect-src 'self' {' '.join(CSP_CONNECT_HOSTS)}; "
             "worker-src 'self' blob:; child-src blob:; "
             "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
 
 
-CSP = _csp()
+_FONT_LINK = re.compile(r'[ \t]*<link\b[^>]*\bhref="https://fonts\.(?:googleapis|gstatic)\.com[^"]*"[^>]*>[ \t]*\n?', re.I)
+
+
+def csp() -> str:
+    """The policy of an HTML answer without inline script, for the current configuration."""
+    return _csp()
+
+
+def fonts_html(html: str) -> str:
+    """`html` as served: with `[server] remote_fonts = false`, without its <link>s to Google Fonts (the CSS then falls
+    back to the system font stacks of tokens.css). Constant files of static/ only, never request data."""
+    return html if remote_fonts() else _FONT_LINK.sub("", html)
 
 
 # ================================================================================================ actor
@@ -1015,7 +1040,7 @@ def page(name: str, root: str, status: int = 200, reason: str | None = None, req
     if reason is not None:
         html = html.replace("__REASON__", reason if reason in ERROR_REASONS else "bad_request")
     html = lang_mod.html(html, lang_mod.for_request(request) if request is not None else lang_mod.installation_default())
-    return HTMLResponse(html, status_code=status, headers={"Cache-Control": "no-store"})
+    return HTMLResponse(fonts_html(html), status_code=status, headers={"Cache-Control": "no-store"})
 
 
 def error_page(reason: str, root: str = "../../", request: Request | None = None) -> HTMLResponse:
@@ -1231,7 +1256,7 @@ class Guard:
                 names = {k.lower() for k, _ in hs}
                 ctype = next((v for k, v in hs if k.lower() == b"content-type"), b"")
                 if ctype.startswith(b"text/html") and b"content-security-policy" not in names:
-                    hs.append((b"content-security-policy", CSP.encode()))
+                    hs.append((b"content-security-policy", csp().encode()))
                 if b"x-content-type-options" not in names:
                     hs.append((b"x-content-type-options", b"nosniff"))
                 if is_auth:

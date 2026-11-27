@@ -83,8 +83,8 @@
   --logo-dot: var(--accent);
 
   /* ---- Typography ---- */
-  --font-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
-  --font-text: "Figtree", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", ui-sans-serif, system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-text: "Figtree", "Segoe UI", ui-sans-serif, system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-num: var(--font-text); /* use with font-variant-numeric: tabular-nums */
 
   /* scale 1.25 (major third) on 16 px */
