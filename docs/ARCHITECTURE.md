@@ -63,8 +63,12 @@ The page, the login pages, the server's own texts and the extension speak French
   language buttons of the login pages), the browser's `Accept-Language` (by decreasing quality), `[server] default_language`
   of `affut.toml` (default `fr`). The server writes the result in `<html lang>` of the page and of the login pages; the
   page reads it there. Changing the language reloads the page.
-- **Server texts** (advice, registry labels, notes of the area figures...) follow the language of the request: `lang.pick`
-  chooses among `{fr, en}` texts. Machine-readable values and codes are never translated.
+- **Server texts** (advice, registry labels, validation messages, notes of the area figures...) follow the language of
+  the request. They are written as `appart.texts.Bi` (a `str` that IS the French text and carries `.en`, so the command
+  line, the logs and the database keep French); `web/dash/langjson.py` (the app's JSON response class, a middleware and
+  the HTTPException handler) swaps every `Bi` of a response for the request's language, and leaves a French response
+  untouched. Elsewhere `lang.pick` chooses among `{fr, en}` texts. Codes and machine-readable values are never
+  translated; a French text stored in the database without a code next to it stays French.
 - **Extension.** `extension/_locales/{fr,en}/messages.json` and `chrome.i18n`: it follows the browser's language, not the
   household's (it has no member session in the page).
 - **Never translated:** what the listings say (titles, descriptions, towns, addresses, quoted evidence), what the household
