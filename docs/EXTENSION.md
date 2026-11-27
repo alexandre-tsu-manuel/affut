@@ -75,7 +75,12 @@ this mode only if the site expressly allows you to ([SOURCES.md](SOURCES.md)).
 cd extension && node --test              # unit tests, no network
 python3 extension/build.py               # rebuilds the .zip served by ext/
 python3 extension/build.py --builtin     # copies the built-in configuration again from web/dash/capture_config.json
+cd web && uv run python ../extension/tests/e2e/run_e2e.py   # end-to-end test (Playwright's Chromium, local pages)
 ```
 
-The end-to-end test (`extension/tests/e2e/`) starts a local test server and Chrome; continuous integration does not
-run it.
+`lib/config.builtin.js` is generated: run `build.py --builtin` after every change of `web/dash/capture_config.json`
+(`tests/config.test.js` fails while the two differ).
+
+The end-to-end test (`extension/tests/e2e/`) starts the real dashboard app on a temp database (with a seeded member
+and API token) and a headless Chromium whose name resolution sends the listing sites to invented local pages; it
+needs `uv run playwright install chromium` once. Continuous integration does not run it.

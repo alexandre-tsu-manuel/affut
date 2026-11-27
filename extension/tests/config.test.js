@@ -43,6 +43,13 @@ test.afterEach(() => C.resetConfig());
 const T = 'https://www.annonces-test.example', PAP = 'https://www.pap.fr';
 const PAP_SEARCH = PAP + '/annonce/location-appartement-maison-vide-ville-inventee-78-g111g222-a-partir-du-3-pieces-entre-1000-et-2000-euros';
 
+test('config: the built-in document is the server\'s file reduced to the built-in sites, metadata included', () => {
+  // lib/config.builtin.js is generated from web/dash/capture_config.json: a config_version or updated_at that moved
+  // on without it makes the offline fallback report (popup, captures) another version than the rules it applies
+  const expected = { ...SHIPPED, sites: SHIPPED.sites.filter(s => ['leboncoin', 'seloger'].includes(s.id)) };
+  assert.deepEqual(BUILTIN, expected, 'lib/config.builtin.js is stale: run python3 extension/build.py --builtin');
+});
+
 test('config: the built-in document and the shipped server document are valid; the built-in sites are the server\'s', () => {
   assert.deepEqual(C.validateConfig(BUILTIN, { extVersion: '0.5.0' }), { ok: true, errors: [], needsUpdate: false });
   assert.deepEqual(C.validateConfig(SHIPPED, { extVersion: '0.5.0', serverHost: 'affut.example.net' }), { ok: true, errors: [], needsUpdate: false });

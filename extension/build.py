@@ -33,8 +33,9 @@ BUILTIN_HEAD = """// Affût extension: the BUILT-IN capture configuration (data,
 
 
 def write_builtin() -> None:
-    """lib/config.builtin.js from the server's capture_config.json, reduced to the sites of the manifest. To run when
-    a new version of the extension is packaged (never needed for a rule change: the server's file is what counts)."""
+    """lib/config.builtin.js from the server's capture_config.json, reduced to the sites of the manifest. To run after
+    every change of that file (tests/config.test.js fails while the two differ): a running server serves its own file
+    anyway, but the built-in copy is the extension's fallback offline and before its first fetch."""
     doc = json.loads((EXT.parent / "web" / "dash" / "capture_config.json").read_text(encoding="utf-8"))
     doc["sites"] = [s for s in doc["sites"] if s["id"] in BUILTIN_SITES]
     body = json.dumps(doc, ensure_ascii=False, indent=2).replace("\n", "\n  ")
