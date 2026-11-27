@@ -691,6 +691,66 @@
       }
     }
   },
+  "net_401": {
+    "message": "Jeton refusé : il est invalide, révoqué ou expiré. Créez-en un dans Affût et collez-le dans les réglages de l'extension"
+  },
+  "net_403": {
+    "message": "Accès refusé par Affût : ce jeton ne permet pas cette action (403)"
+  },
+  "net_404": {
+    "message": "Adresse du serveur incorrecte (404)"
+  },
+  "net_413": {
+    "message": "Page trop volumineuse"
+  },
+  "net_422": {
+    "message": "Capture refusée par le serveur"
+  },
+  "net_5xx": {
+    "message": "Erreur du serveur ($STATUS$)",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "net_config": {
+    "message": "Extension à configurer"
+  },
+  "net_configRefused": {
+    "message": "Configuration refusée, la précédente est conservée : $ERRORS$",
+    "placeholders": {
+      "errors": {
+        "content": "$1"
+      }
+    }
+  },
+  "net_noConfig": {
+    "message": "Ce serveur ne sert pas encore de configuration : règles intégrées utilisées"
+  },
+  "net_notAffut": {
+    "message": "Réponse inattendue : ce n'est pas Affût"
+  },
+  "net_other": {
+    "message": "Réponse inattendue ($STATUS$)",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "net_photosFull": {
+    "message": "Déjà 30 photos pour cette annonce"
+  },
+  "net_sep": {
+    "message": " ; "
+  },
+  "net_slow": {
+    "message": "Serveur trop lent à répondre"
+  },
+  "net_unreachable": {
+    "message": "Serveur injoignable"
+  },
   "photo_blocked": {
     "message": "Photos : le serveur d'images a refusé ($STATUS$), arrêt pour cette page",
     "placeholders": {

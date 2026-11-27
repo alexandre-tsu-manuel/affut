@@ -25,21 +25,21 @@
   }
 
   function explain(status) {
-    if (status === 401) return 'Jeton refusé : il est invalide, révoqué ou expiré. Créez-en un dans Affût et collez-le dans les réglages de l\'extension';
-    if (status === 403) return 'Accès refusé par Affût : ce jeton ne permet pas cette action (403)';
-    if (status === 404) return 'Adresse du serveur incorrecte (404)';
-    if (status === 413) return 'Page trop volumineuse';
-    if (status === 422 || status === 400) return 'Capture refusée par le serveur';
-    if (status >= 500) return 'Erreur du serveur (' + status + ')';
-    return 'Réponse inattendue (' + status + ')';
+    if (status === 401) return C.tr('net_401');
+    if (status === 403) return C.tr('net_403');
+    if (status === 404) return C.tr('net_404');
+    if (status === 413) return C.tr('net_413');
+    if (status === 422 || status === 400) return C.tr('net_422');
+    if (status >= 500) return C.tr('net_5xx', String(status));
+    return C.tr('net_other', String(status));
   }
 
   // call('api/capture/status') / call('api/capture', {body: object}) -> {ok, status, data, error}
   async function call(path, opts, cfg) {
     const o = opts || {};
     cfg = cfg || await getConfig();
-    if (!cfg.server || !cfg.token) return { ok: false, status: 0, data: null, error: 'Extension à configurer' };
-    const headers = { Accept: 'application/json', Authorization: C.bearerAuth(cfg.token) };
+    if (!cfg.server || !cfg.token) return { ok: false, status: 0, data: null, error: C.tr('net_config') };
+    const headers = { Accept: 'application/json', Authorization: C.bearerAuth(cfg.token), 'X-Affut-Lang': C.uiLang() };
     const init = { method: o.body === undefined ? 'GET' : 'POST', headers, credentials: 'omit', cache: 'no-store', redirect: 'error' };
     if (o.body !== undefined) {
       const text = JSON.stringify(o.body);
@@ -56,10 +56,10 @@
       let data = null;
       try { data = await r.json(); } catch (e) { /* not JSON */ }
       if (!r.ok) return { ok: false, status: r.status, data, error: explain(r.status) };
-      if (!data || typeof data !== 'object') return { ok: false, status: r.status, data: null, error: 'Réponse inattendue : ce n\'est pas Affût' };
+      if (!data || typeof data !== 'object') return { ok: false, status: r.status, data: null, error: C.tr('net_notAffut') };
       return { ok: true, status: r.status, data };
     } catch (e) {
-      return { ok: false, status: 0, data: null, error: e && e.name === 'AbortError' ? 'Serveur trop lent à répondre' : 'Serveur injoignable' };
+      return { ok: false, status: 0, data: null, error: C.tr(e && e.name === 'AbortError' ? 'net_slow' : 'net_unreachable') };
     } finally {
       clearTimeout(timer);
     }
@@ -68,17 +68,17 @@
   // upload('api/capture/photo?...', blob) -> {ok, status, data, error}: one photo, raw body.
   async function upload(path, blob, cfg) {
     cfg = cfg || await getConfig();
-    if (!cfg.server || !cfg.token) return { ok: false, status: 0, data: null, error: 'Extension à configurer' };
-    const headers = { Accept: 'application/json', 'Content-Type': blob.type || 'image/jpeg', Authorization: C.bearerAuth(cfg.token) };
+    if (!cfg.server || !cfg.token) return { ok: false, status: 0, data: null, error: C.tr('net_config') };
+    const headers = { Accept: 'application/json', 'Content-Type': blob.type || 'image/jpeg', Authorization: C.bearerAuth(cfg.token), 'X-Affut-Lang': C.uiLang() };
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
     try {
       const r = await fetch(cfg.server + path, { method: 'POST', headers, body: blob, credentials: 'omit', cache: 'no-store', redirect: 'error', signal: ctl.signal });
       let data = null;
       try { data = await r.json(); } catch (e) { /* not JSON */ }
-      if (!r.ok) return { ok: false, status: r.status, data, error: r.status === 409 ? 'Déjà 30 photos pour cette annonce' : explain(r.status) };
-      return { ok: !!(data && data.ok), status: r.status, data, error: data && data.ok ? null : 'Réponse inattendue : ce n\'est pas Affût' };
+      if (!r.ok) return { ok: false, status: r.status, data, error: r.status === 409 ? C.tr('net_photosFull') : explain(r.status) };
+      return { ok: !!(data && data.ok), status: r.status, data, error: data && data.ok ? null : C.tr('net_notAffut') };
     } catch (e) {
-      return { ok: false, status: 0, data: null, error: e && e.name === 'AbortError' ? 'Serveur trop lent à répondre' : 'Serveur injoignable' };
+      return { ok: false, status: 0, data: null, error: C.tr(e && e.name === 'AbortError' ? 'net_slow' : 'net_unreachable') };
     } finally {
       clearTimeout(timer);
     }
@@ -110,16 +110,16 @@
   async function refreshConfig() {
     const cfg = await getConfig(), now = Date.now();
     const state = { checked_at: now, ok: false, error: null, needs_update: false, served_version: null };
-    if (!cfg.ready) state.error = 'Extension à configurer';
+    if (!cfg.ready) state.error = C.tr('net_config');
     else {
       const r = await call('api/capture/config', { timeout: 15000 }, cfg);
-      if (!r.ok) state.error = r.status === 404 ? 'Ce serveur ne sert pas encore de configuration : règles intégrées utilisées' : r.error;
+      if (!r.ok) state.error = r.status === 404 ? C.tr('net_noConfig') : r.error;
       else {
         state.served_version = Number.isInteger(r.data.config_version) ? r.data.config_version : null;
         const v = C.useConfig(r.data, await configOpts());
         state.ok = v.ok; state.needs_update = !!v.needsUpdate;
         if (v.ok) await chrome.storage.local.set({ remoteConfig: { doc: r.data, fetched_at: now } });
-        else state.error = 'Configuration refusée, la précédente est conservée : ' + v.errors.slice(0, 3).join(' ; ');
+        else state.error = C.tr('net_configRefused', v.errors.slice(0, 3).join(C.tr('net_sep')));
       }
     }
     await chrome.storage.local.set({ configState: state });
@@ -208,7 +208,7 @@
     cfg = cfg || await getConfig();
     const all = await consents(), todo = Object.keys(all).filter(k => all[k] && !all[k].sent && C.siteRules(k));
     if (!todo.length) return { ok: true, error: null, sent: 0 };
-    if (!cfg.ready) return { ok: false, error: 'Extension à configurer', sent: 0 };
+    if (!cfg.ready) return { ok: false, error: C.tr('net_config'), sent: 0 };
     let sent = 0, error = null;
     for (const site of todo) {
       const c = all[site];

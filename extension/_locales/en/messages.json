@@ -691,6 +691,66 @@
       }
     }
   },
+  "net_401": {
+    "message": "Token refused: it is invalid, revoked or expired. Create one in Affût and paste it in the extension’s settings"
+  },
+  "net_403": {
+    "message": "Access refused by Affût: this token does not allow this action (403)"
+  },
+  "net_404": {
+    "message": "Wrong server address (404)"
+  },
+  "net_413": {
+    "message": "Page too large"
+  },
+  "net_422": {
+    "message": "Capture refused by the server"
+  },
+  "net_5xx": {
+    "message": "Server error ($STATUS$)",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "net_config": {
+    "message": "The extension needs setting up"
+  },
+  "net_configRefused": {
+    "message": "Configuration refused, the previous one is kept: $ERRORS$",
+    "placeholders": {
+      "errors": {
+        "content": "$1"
+      }
+    }
+  },
+  "net_noConfig": {
+    "message": "This server does not serve a configuration yet: built-in rules used"
+  },
+  "net_notAffut": {
+    "message": "Unexpected answer: this is not Affût"
+  },
+  "net_other": {
+    "message": "Unexpected answer ($STATUS$)",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "net_photosFull": {
+    "message": "Already 30 photos for this listing"
+  },
+  "net_sep": {
+    "message": "; "
+  },
+  "net_slow": {
+    "message": "Server too slow to answer"
+  },
+  "net_unreachable": {
+    "message": "Server unreachable"
+  },
   "photo_blocked": {
     "message": "Photos: the image server refused ($STATUS$), stopped for this page",
     "placeholders": {
