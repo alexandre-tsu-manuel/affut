@@ -94,7 +94,7 @@ test('every category is counted and listed, the biggest first; fixed categories 
   const st = categoryStats(OBS, o => o.city);
   assert.deepEqual(st.map(s => [s.name, s.n, s.events]), [['Trappes', 9, 6], ['Bezons', 8, 2], ['Chatou', 7, 5], ['Argenteuil', 3, 3], ['Poissy', 1, 0]]);
   const bands = categoryStats([O('x', true, 5), O('x', false, 95), O('x', true, 100), O('x', false, null)], o => scoreBand(o.score), SCORE_BANDS);
-  assert.equal(bands.length, 10); assert.deepEqual(bands.map(b => b.n), [1, 0, 0, 0, 0, 0, 0, 0, 0, 2]); assert.deepEqual(bands[9], { name: '90 à 100', n: 2, events: 1 });
+  assert.equal(bands.length, 10); assert.deepEqual(bands.map(b => b.n), [1, 0, 0, 0, 0, 0, 0, 0, 0, 2]); assert.deepEqual(bands[9], { key: '90 à 100', name: '90 à 100', n: 2, events: 1 });
 });
 
 test('default curves: the best-documented categories that reach the minimum of removals, never more than the maximum', () => {
