@@ -37,10 +37,11 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from PIL import Image
 
 from . import adapter, auth, capture_config, userdb
+from . import lang as dash_lang
 
 MAX_BYTES = 3 * 1024 * 1024                 # of the request body, and of the JSON once un-gzipped
 DEDUP_SECONDS = 600                         # same URL and same content again within this time: not stored twice
@@ -389,11 +390,31 @@ DIRECT_SOURCES = ("bienici", "inli", "cdchabitat", "jinka")     # collected by t
 TODO_MAX = 500
 MAX_AD_FAILURES = 2             # ad-page captures of one listing processed without completing it; beyond: `problems`
 DESCRIPTION_MIN = 80            # under this many characters a listing has no usable description (= appart/enrich.py)
-VERIFY_REASON = "à vérifier : absente du dernier parcours"
-UNOPENABLE_REASON = "adresse non ouvrable par l'extension : {host} n'est pas une page d'annonce de {site}"
+# The texts the popup shows beside an item (`reason`): given in the language of the request (`_lang`), French by default.
+# `_say(table, lang)` picks one; `{site}`, `{host}`, `{n}` are filled by the caller.
+VERIFY_REASON = {"fr": "à vérifier : absente du dernier parcours", "en": "to re-check: missing from the last walk"}
+UNOPENABLE_REASON = {"fr": "adresse non ouvrable par l'extension : {host} n'est pas une page d'annonce de {site}",
+                     "en": "address the extension cannot open: {host} is not a listing page of {site}"}
 TODO_CRITERIA = ("all", "in")   # ?criteria=in: without the listings out of the owners' criteria (priority 3)
-PHOTOS_REASON = "photos à récupérer"
-RECHECK_REASONS = {"removed": "à vérifier : retirée sur {site}", "missing": "à vérifier : absente sur {site}"}
+PHOTOS_REASON = {"fr": "photos à récupérer", "en": "photos to fetch"}
+RECHECK_REASONS = {"removed": {"fr": "à vérifier : retirée sur {site}", "en": "to re-check: withdrawn on {site}"},
+                   "missing": {"fr": "à vérifier : absente sur {site}", "en": "to re-check: missing on {site}"}}
+REASON_OUT = {"fr": "hors critères : ", "en": "outside the criteria: "}
+REASON_IN = {"fr": "dans les critères", "en": "within the criteria"}
+REASON_DUP = {"fr": "dans les critères, doublon d'une annonce ", "en": "within the criteria, duplicate of a listing "}
+REASON_BARE = {"fr": ", sans description", "en": ", no description"}
+REASON_PHOTOS_FAILED = {"fr": "photos non récupérées après {n} ouvertures de la page", "en": "photos not fetched after {n} openings of the page"}
+REASON_NOT_COMPLETED = {"fr": "page capturée et lue, mais l'annonce n'a pas été complétée", "en": "page captured and read, but the listing was not completed"}
+
+
+def _say(table: dict, lang: str) -> str:
+    return dash_lang.pick(table, lang)
+
+
+def _lang(request) -> str:
+    """The language of the texts for the extension: the one it says it is in (X-Affut-Lang: its browser's language),
+    else the request's (dash/lang.py)."""
+    return dash_lang.norm(request.headers.get("x-affut-lang")) or dash_lang.for_request(request)
 RECHECK_RETRY_SECONDS = 12 * 3600           # a publication to re-check is opened at most once per 12 h
 PHOTO_EXTENSION = (0, 4, 0)     # first extension version that uploads an ad's own gallery (SeLoger: from the ad's blob)
 PHOTO_TRIES = 2                 # ad page opened this many times by such an extension without a photo of the ad: `problems`
@@ -416,28 +437,29 @@ def _num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def hard_cuts(l: dict, c: dict | None = None) -> list[str]:
-    """Why the household's hard cuts reject this (dashboard-shaped) listing; [] when it passes. `c`: cuts()."""
+def hard_cuts(l: dict, c: dict | None = None, lang: str = "fr") -> list[str]:
+    """Why the household's hard cuts reject this (dashboard-shaped) listing, in `lang`; [] when it passes. `c`: cuts()."""
     c = c or cuts()
+    en = lang == "en"
     rent, surface, rooms, out = l.get("rent"), l.get("surface"), l.get("rooms"), []
     if _num(rent) and _num(c["rent_max"]) and rent > c["rent_max"]:
-        out.append(f"loyer {round(rent)} € > {c['rent_max']:g} €")
+        out.append(f"rent €{round(rent)} > €{c['rent_max']:g}" if en else f"loyer {round(rent)} € > {c['rent_max']:g} €")
     if _num(surface) and _num(c["surface_min"]) and surface < c["surface_min"]:
-        out.append(f"surface {surface:g} m² < {c['surface_min']:g} m²")
+        out.append(f"floor area {surface:g} m² < {c['surface_min']:g} m²" if en else f"surface {surface:g} m² < {c['surface_min']:g} m²")
     if _num(rooms) and _num(c["rooms_min"]) and rooms < c["rooms_min"]:
-        out.append(f"{rooms:g} pièce(s) < {c['rooms_min']:g}")
+        out.append(f"{rooms:g} room(s) < {c['rooms_min']:g}" if en else f"{rooms:g} pièce(s) < {c['rooms_min']:g}")
     if l.get("furnished") is True and not c["furnished"]:
-        out.append("meublé")
+        out.append("furnished" if en else "meublé")
     if l.get("employer_scheme") == "reserved":            # cuts "employer" / "employer_probable", both on by default
-        out.append("réservé Action Logement")
+        out.append("reserved for Action Logement" if en else "réservé Action Logement")
     elif l.get("employer_scheme") == "probable":
-        out.append("barème Foncière Logement")
+        out.append("Foncière Logement scale" if en else "barème Foncière Logement")
     if _num(rent) and _num(surface) and _num(c["ppm_min"]) and surface > 0 and rent / surface < c["ppm_min"]:
-        out.append(f"{rent / surface:.1f} €/m² < {c['ppm_min']:g} €/m²")
+        out.append(f"€{rent / surface:.1f}/m² < €{c['ppm_min']:g}/m²" if en else f"{rent / surface:.1f} €/m² < {c['ppm_min']:g} €/m²")
     drive = l.get("drive") if isinstance(l.get("drive"), dict) else {}
     t, top = drive.get("mid"), c["drive_max"]
     if _num(t) and _num(top) and t > top and not (drive.get("estimate") and t - top <= c["drive_margin"]):
-        out.append(f"trajet {round(t)} min > {top:g} min")
+        out.append(f"journey {round(t)} min > {top:g} min" if en else f"trajet {round(t)} min > {top:g} min")
     return out
 
 
@@ -548,7 +570,7 @@ def _buying() -> bool:
         return False
 
 
-def todo_state(db_path: Path | None = None, site: str | None = None, photos: bool = False) -> tuple[list[dict], list[dict]]:
+def todo_state(db_path: Path | None = None, site: str | None = None, photos: bool = False, lang: str = "fr") -> tuple[list[dict], list[dict]]:
     """(items, problems). `items`: the active listings of the two sites whose ad page the backend has not merged yet,
     most useful first (see `priority` below); `problems`: those whose ad page was captured more than MAX_AD_FAILURES
     times without completing the listing — not proposed again, shown instead.
@@ -587,7 +609,7 @@ def todo_state(db_path: Path | None = None, site: str | None = None, photos: boo
     of which no stored `gallery` photo is one — the pictures older extensions uploaded for them were those of other
     ads. Opening the page again is enough: the extension uploads the photos even when the page itself is unchanged.
     They come last of what is to open, with `priority` 4, `photos: true` and the reason PHOTOS_REASON (those passing
-    the cuts first). A page opened PHOTO_TRIES times by such an extension without any photo of the ad arriving is
+    the cuts first). The `reason` texts are in `lang` ("fr" or "en"; `_lang(request)` on the route). A page opened PHOTO_TRIES times by such an extension without any photo of the ad arriving is
     not proposed again: it goes to `problems`.
 
     A household that BUYS (§10.3): nothing to open, ([], []). The captures read sale pages (app/appart/
@@ -640,7 +662,7 @@ def todo_state(db_path: Path | None = None, site: str | None = None, photos: boo
             day = _day(rc["at"])
             items.append({"key": l.get("key"), "source": src, "origin": "listing", "title": l.get("title"), "city": l.get("city"),
                           "price": l.get("rent"), "url": url, "captured_at": max(told, default=None), "priority": 0,
-                          "reason": RECHECK_REASONS.get(rc["status"], RECHECK_REASONS["removed"]).format(site=rc["site"]) + (f" ({day})" if day else ""),
+                          "reason": _say(RECHECK_REASONS.get(rc["status"], RECHECK_REASONS["removed"]), lang).format(site=rc["site"]) + (f" ({day})" if day else ""),
                           "recheck": True, "recheck_site": rc["site"], "recheck_status": rc["status"], "recheck_at": rc["at"],
                           "recheck_requested_at": rc["requested_at"], "recheck_reason": rc["reason"], **({"verify": True} if verify else {}),
                           "_sort": (bool(told), 0, False, False, 0.0), "_seen": "", "_since": rc["requested_at"]})
@@ -650,14 +672,14 @@ def todo_state(db_path: Path | None = None, site: str | None = None, photos: boo
                 if "gone" in gone.get(ident, {}):            # its page was reported gone: no photo to fetch there
                     continue
                 tries = sorted(r["received_at"] for r in mine.values() if _version(r.get("extension_version")) >= PHOTO_EXTENSION)
-                failed = hard_cuts(l, limits)
+                failed = hard_cuts(l, limits, lang)
                 base = {"key": l.get("key"), "source": src, "origin": "listing", "title": l.get("title"), "city": l.get("city"),
                         "price": l.get("rent"), "url": url}
                 if len(tries) >= PHOTO_TRIES:
                     problems.append({**base, "failures": len(tries), "last_capture_at": tries[-1],
-                                     "reason": f"photos non récupérées après {len(tries)} ouvertures de la page"})
+                                     "reason": _say(REASON_PHOTOS_FAILED, lang).format(n=len(tries))})
                 else:
-                    items.append({**base, "captured_at": None, "priority": 4, "reason": PHOTOS_REASON, "photos": True,
+                    items.append({**base, "captured_at": None, "priority": 4, "reason": _say(PHOTOS_REASON, lang), "photos": True,
                                   "_sort": (False, 4, bool(failed), False, 0.0), "_seen": str(l.get("first_seen") or "")})
             continue
         since = str(l.get("missing_since") or "") if verify else ""
@@ -669,9 +691,9 @@ def todo_state(db_path: Path | None = None, site: str | None = None, photos: boo
                 "price": l.get("rent"), "url": url}
         if len(tried) > MAX_AD_FAILURES:
             problems.append({**base, "failures": len(tried), "last_capture_at": tried[-1]["received_at"],
-                             "reason": log[tried[-1]["id"]] or "page capturée et lue, mais l'annonce n'a pas été complétée"})
+                             "reason": log[tried[-1]["id"]] or _say(REASON_NOT_COMPLETED, lang)})
             continue
-        failed = hard_cuts(l, limits)
+        failed = hard_cuts(l, limits, lang)
         direct = groups.get(l.get("dup_group")) if l.get("dup_group") else None
         bare = len((l.get("description") or "").strip()) < DESCRIPTION_MIN
         rent, surface = l.get("rent"), l.get("surface")
@@ -681,16 +703,16 @@ def todo_state(db_path: Path | None = None, site: str | None = None, photos: boo
             waiting += [{"received_at": at} for state, at in told.items()
                         if at >= since and at >= retry_since.get(state, unknown_since)]
             captured_at = max((r["received_at"] for r in waiting), default=None)
-            items.append({**base, "captured_at": captured_at, "priority": 2, "reason": VERIFY_REASON, "verify": True,
+            items.append({**base, "captured_at": captured_at, "priority": 2, "reason": _say(VERIFY_REASON, lang), "verify": True,
                           "_sort": (captured_at is not None, 1.5, False, False, 0.0), "_seen": "", "_since": since})
             continue
         if failed:
-            priority, reason = 3, "hors critères : " + ", ".join(failed)
+            priority, reason = 3, _say(REASON_OUT, lang) + ", ".join(failed)
         elif direct:
-            priority, reason = 2, "dans les critères, doublon d'une annonce " + " / ".join(direct)
+            priority, reason = 2, _say(REASON_DUP, lang) + " / ".join(direct)
         else:
-            priority, reason = 1, "dans les critères"
-        reason += ", sans description" if bare else ""
+            priority, reason = 1, _say(REASON_IN, lang)
+        reason += _say(REASON_BARE, lang) if bare else ""
         # the extension already told that this ad's page is gone (or redirected, less than 12 h ago): nothing to open,
         # the backend will settle it at its next run
         told = gone.get(ident, {})
@@ -713,7 +735,7 @@ def todo_state(db_path: Path | None = None, site: str | None = None, photos: boo
             host = "?"
         problems.append({k: it.get(k) for k in ("key", "source", "title", "city", "price", "url")}
                         | {"failures": 0, "last_capture_at": "", "kind": "unopenable", "priority": it["priority"],
-                           "reason": UNOPENABLE_REASON.format(host=host, site=capture_config.get().labels.get(it["source"], it["source"]))})
+                           "reason": _say(UNOPENABLE_REASON, lang).format(host=host, site=capture_config.get().labels.get(it["source"], it["source"]))})
     items = kept
     items.sort(key=lambda it: str(it["key"]))
     items.sort(key=lambda it: it["_seen"], reverse=True)     # newer first; the sorts are stable
@@ -1650,7 +1672,7 @@ def todo_counts(items: list[dict]) -> tuple[dict, dict]:
 
 
 @router.get("/api/capture/todo")
-def get_todo(site: str | None = None, limit: int = TODO_MAX, photos: int = 0, criteria: str = "all"):
+def get_todo(request: Request, site: str | None = None, limit: int = TODO_MAX, photos: int = 0, criteria: str = "all"):
     """Listings of leboncoin / seloger still to complete (active, ad page never merged by the backend) or to verify
     (`missing`: absent from the last complete walk of their search), in the order to open them, for the extension's
     popup and its autopilot. First of all (`recheck: true`, priority 0): the publications to re-check because another
@@ -1662,14 +1684,15 @@ def get_todo(site: str | None = None, limit: int = TODO_MAX, photos: int = 0, cr
     city, price, url, failures, last_capture_at, reason}]}: `total` before the limit; `counts` ({priority: n}) and
     `counts_by_site` ({site: {priority: n}}) are those of everything still to open, BEFORE `criteria` and the limit —
     so the popup can say "105 hors critères, non ouvertes"; `problems` are left out of `items` (see `todo_state`),
-    among them the listings whose address the extension cannot open (`kind: "unopenable"`, counted in `unopenable`)."""
+    among them the listings whose address the extension cannot open (`kind: "unopenable"`, counted in `unopenable`).
+    The `reason` texts are in the language of the extension (header X-Affut-Lang), else of the request (dash/lang.py)."""
     if site is not None and site not in SITES:
         raise HTTPException(422, f"site attendu : {' ou '.join(sorted(SITES))}")
     if not 1 <= limit <= TODO_MAX:
         raise HTTPException(422, f"limit attendu : entier de 1 à {TODO_MAX}")
     if criteria not in TODO_CRITERIA:
         raise HTTPException(422, f"criteria attendu : {' ou '.join(TODO_CRITERIA)}")
-    every, problems = todo_state(site=site, photos=bool(photos))
+    every, problems = todo_state(site=site, photos=bool(photos), lang=_lang(request))
     counts, by_site = todo_counts(every)
     if criteria == "in":
         every = [it for it in every if it["priority"] != 3]
@@ -1734,3 +1757,12 @@ def ext_redirect():
 @router.get("/ext/")
 def ext_redirect_slash():
     return RedirectResponse("../static/ext/index.html")
+
+
+@router.get("/static/ext/index.html")
+def ext_page(request: Request):
+    """The install page itself, with its <html lang> set to the language of the request (dash/lang.py), as the
+    dashboard's page is. Registered before the static mount, so it wins over the plain file of the same address; the
+    page's own texts come from the catalogue (static/i18n/{fr,en}/ext.js, filled by static/ext/index.js)."""
+    text = (Path(__file__).resolve().parent.parent / "static" / "ext" / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(dash_lang.html(text, dash_lang.for_request(request)), headers={"Cache-Control": "no-cache", "Vary": "Cookie, Accept-Language"})

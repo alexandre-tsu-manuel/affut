@@ -686,6 +686,14 @@ def test_todo_order_cuts_then_direct_duplicates_then_no_description_then_value_t
     assert [cut(k) for k in ("1000010", "1000011", "1000012", "1000013", "1000014", "1000015")] == [
         "loyer 2001 € > 2000 €", "surface 64 m² < 65 m²", "2 pièce(s) < 3", "meublé", "trajet 51 min > 45 min", "8.3 €/m² < 9 €/m²"]
     assert client.get("/api/capture/todo").json() == d                                  # deterministic
+    # the reasons in English when the extension says it is in English (X-Affut-Lang), else by the request's language (lang.py)
+    for headers in ({"X-Affut-Lang": "en"}, {"Accept-Language": "en-GB,en;q=0.8"}):
+        en = {it["key"].split(":")[1]: it for it in client.get("/api/capture/todo", headers=headers).json()["items"]}
+        assert en["1000003"]["reason"] == "within the criteria, no description" and en["1000001"]["reason"] == "within the criteria"
+        assert en["26AAAAAAAAA1"]["reason"] == "within the criteria, duplicate of a listing bienici"
+        assert [en[k]["reason"].removeprefix("outside the criteria: ").removesuffix(", no description") for k in ("1000010", "1000011", "1000012", "1000013", "1000014", "1000015")] == [
+            "rent €2001 > €2000", "floor area 64 m² < 65 m²", "2 room(s) < 3", "furnished", "journey 51 min > 45 min", "€8.3/m² < €9/m²"]
+    assert client.get("/api/capture/todo", headers={"X-Affut-Lang": "fr", "Accept-Language": "en"}).json() == d      # the extension's own language wins
 
 
 def test_the_server_cuts_are_the_default_cuts_of_the_client_scoring(env):
@@ -826,7 +834,8 @@ def test_events_file_is_rotated_when_large(env, monkeypatch):
 def test_install_page_and_zip_are_served_with_relative_links(client):
     assert 'href="static/ext/index.html"' in client.get("/").text            # footer of the dashboard
     page = client.get("/static/ext/index.html")
-    assert page.status_code == 200 and "Charger l'extension non empaquetée" in page.text
+    assert page.status_code == 200 and 'data-i18n="ext.s3b"' in page.text and '<html lang="fr">' in page.text
+    assert "Charger l\\'extension non empaquetée" in (WEB / "static" / "i18n" / "fr" / "ext.js").read_text(encoding="utf-8")    # the texts are in the catalogue
     assert 'href="affut-extension.zip"' in page.text and 'href="../../"' in page.text
     assert 'href="/' not in page.text and 'src="/' not in page.text
     if not (WEB / "static" / "ext" / "affut-extension.zip").exists():      # built file, not in the repository
@@ -837,6 +846,33 @@ def test_install_page_and_zip_are_served_with_relative_links(client):
     for short, target in (("/ext", "static/ext/index.html"), ("/ext/", "../static/ext/index.html")):
         r = client.get(short, follow_redirects=False)
         assert r.status_code == 307 and r.headers["location"] == target
+
+
+def test_install_page_follows_the_language_of_the_request(client):
+    """The page is served with <html lang> set (dash/lang.py: cookie, then Accept-Language, then the default), as the
+    dashboard's page is; static/ext/index.js then fills its texts from the catalogue of that language."""
+    assert '<html lang="fr">' in client.get("/static/ext/index.html").text
+    assert '<html lang="en">' in client.get("/static/ext/index.html", headers={"Accept-Language": "en-GB,en;q=0.8"}).text
+    assert '<html lang="en">' in client.get("/static/ext/index.html", headers={"Cookie": "affut_lang=en"}).text
+    assert '<html lang="fr">' in client.get("/static/ext/index.html", headers={"Accept-Language": "de"}).text
+    r = client.get("/static/ext/index.html", headers={"Accept-Language": "en"})
+    assert r.headers["content-type"].startswith("text/html") and "Accept-Language" in r.headers["vary"]
+    assert 'src="index.js"' in r.text and client.get("/static/ext/index.js").status_code == 200       # still relative: works under a prefix
+    assert 'href="/' not in r.text and 'src="/' not in r.text
+
+
+def test_reason_texts_exist_in_both_languages_with_the_same_fields():
+    tables = [capture.VERIFY_REASON, capture.UNOPENABLE_REASON, capture.PHOTOS_REASON, capture.REASON_OUT, capture.REASON_IN, capture.REASON_DUP,
+              capture.REASON_BARE, capture.REASON_PHOTOS_FAILED, capture.REASON_NOT_COMPLETED, *capture.RECHECK_REASONS.values()]
+    for t in tables:
+        assert set(t) == {"fr", "en"} and t["fr"] != t["en"]
+        assert re.findall(r"\{\w+\}", t["fr"]) == re.findall(r"\{\w+\}", t["en"])
+    assert capture._say(capture.VERIFY_REASON, "en") == "to re-check: missing from the last walk" and capture._say(capture.PHOTOS_REASON, "fr") == "photos à récupérer"
+    assert capture._say(capture.REASON_PHOTOS_FAILED, "en").format(n=2) == "photos not fetched after 2 openings of the page"
+    cuts = {"rent_max": 900, "surface_min": 40, "rooms_min": 2, "ppm_min": 10, "furnished": False, "drive_max": 30, "drive_margin": 0}
+    flat = {"rent": 1000, "surface": 30, "rooms": 1, "furnished": True, "employer_scheme": "reserved", "drive": {"mid": 40}}
+    fr, en = capture.hard_cuts(flat, cuts), capture.hard_cuts(flat, cuts, "en")
+    assert len(fr) == len(en) == 6 and fr[3:5] == ["meublé", "réservé Action Logement"] and en[3:5] == ["furnished", "reserved for Action Logement"]
 
 
 def test_under_the_appart_prefix(env):
@@ -1089,6 +1125,8 @@ def test_todo_puts_the_publications_to_recheck_before_everything_else(client, en
     assert first["recheck_reason"] == "une autre publication de ce logement a été retirée (inli, 12/11/2026)"
     assert second["reason"] == "à vérifier : absente sur pap (12/11/2026)" and second["source"] == "seloger"
     assert third["reason"] == "à vérifier : retirée sur jinka (12/11/2026)" and third["captured_at"] is None
+    en = client.get("/api/capture/todo", headers={"X-Affut-Lang": "en"}).json()["items"]
+    assert [it["reason"] for it in en[:3]] == ["to re-check: withdrawn on inli (12/11/2026)", "to re-check: missing on pap (12/11/2026)", "to re-check: withdrawn on jinka (12/11/2026)"]
     assert set(third) == {"key", "source", "title", "city", "price", "url", "captured_at", "origin", "priority", "reason", "recheck",
                           "recheck_site", "recheck_status", "recheck_at", "recheck_requested_at", "recheck_reason"}
     assert d["to_open"] == 5 and keys(client.get("/api/capture/todo?site=seloger").json()) == ["26AAAAAAAAA1"]
@@ -1402,6 +1440,8 @@ def test_an_address_the_extension_cannot_open_is_not_to_open_it_is_a_problem_wit
     p = {x["key"].split(":")[1]: x for x in d["problems"]}
     assert set(p) == {"26AAAAAAAAA1", "2900000003", "2900000004"} and all(x["kind"] == "unopenable" and x["failures"] == 0 for x in p.values())
     assert p["26AAAAAAAAA1"]["reason"] == "adresse non ouvrable par l'extension : click.by.seloger.com n'est pas une page d'annonce de SeLoger"
+    pe = {x["key"].split(":")[1]: x for x in client.get("/api/capture/todo", headers={"X-Affut-Lang": "en"}).json()["problems"]}
+    assert pe["26AAAAAAAAA1"]["reason"] == "address the extension cannot open: click.by.seloger.com is not a listing page of SeLoger"
     assert client.get("/api/capture/status").json()["todo"] == 1
     assert capture.openable("seloger", SL_AD) and capture.openable("leboncoin", LBC_AD) and not capture.openable("seloger", LBC_AD)
     assert not capture.openable("leboncoin", "https://www.leboncoin.fr/compte/part/2900000001") and not capture.openable("leboncoin", "http://www.leboncoin.fr/ad/locations/2900000001")

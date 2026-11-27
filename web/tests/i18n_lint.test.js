@@ -14,7 +14,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // fully translated). A listed file that holds no French any more fails the test: take it off the list.
 const PENDING = new Set([
   'web/static/brand/logo.js',
-  'web/static/ext/index.html',
   'web/static/js/accountview.js',
   'web/static/js/app.js',
   'web/static/js/assistantview.js',

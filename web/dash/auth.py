@@ -639,7 +639,7 @@ _V = P_VIEWER
 POLICY: dict[tuple[str, str], str] = {
     # public
     ("GET", "/"): P_PUBLIC, ("GET", "/marque"): P_PUBLIC, ("GET", "/marque/"): P_PUBLIC,
-    ("GET", "/ext"): P_PUBLIC, ("GET", "/ext/"): P_PUBLIC, ("GET", "/healthz"): P_PUBLIC,
+    ("GET", "/ext"): P_PUBLIC, ("GET", "/ext/"): P_PUBLIC, ("GET", "/static/ext/index.html"): P_PUBLIC, ("GET", "/healthz"): P_PUBLIC,
     ("GET", "/auth/login"): P_PUBLIC, ("GET", "/auth/providers"): P_PUBLIC, ("GET", "/auth/login/{}"): P_PUBLIC,
     ("GET", "/auth/callback/{}"): P_PUBLIC, ("POST", "/auth/callback/{}"): P_PUBLIC,
     ("POST", "/auth/logout"): P_PUBLIC,                      # the route itself requires a session

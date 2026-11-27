@@ -68,10 +68,9 @@
       return k ? ph[k].content.replace(/\$([1-9])/g, (a, d) => list[d - 1] || '') : all;
     });
   }
-  // 'fr' | 'en': the language the messages are in
+  // 'fr' | 'en': the language the messages are in (each catalogue says which one it is)
   function uiLang() {
-    const l = hasChromeI18n() ? String(chrome.i18n.getMessage('@@ui_locale') || '') : testLang;
-    return /^fr/i.test(l) ? 'fr' : 'en';
+    return tr('ext_lang') === 'fr' ? 'fr' : 'en';          // the language of the messages in force (Chrome's own fallback included)
   }
   const LOCALES = { fr: 'fr-FR', en: 'en-GB' };        // i18n-ok: the locales of the two catalogues (dates, numbers)
   const locale = () => LOCALES[uiLang()];

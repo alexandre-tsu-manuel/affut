@@ -746,6 +746,9 @@
   "ext_description": {
     "message": "When you view a listing or a search on Leboncoin, SeLoger or a site you have allowed, copies what the page shows (text and photos) to your Affût server."
   },
+  "ext_lang": {
+    "message": "en"
+  },
   "ext_name": {
     "message": "Affût — listing capture"
   },

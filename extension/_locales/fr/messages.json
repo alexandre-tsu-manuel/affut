@@ -746,6 +746,9 @@
   "ext_description": {
     "message": "Quand vous consultez une annonce ou une recherche sur Leboncoin, SeLoger ou un site que vous avez autorisé, copie ce que la page affiche (texte et photos) vers votre serveur Affût."
   },
+  "ext_lang": {
+    "message": "fr"
+  },
   "ext_name": {
     "message": "Affût — capture d'annonces"
   },
