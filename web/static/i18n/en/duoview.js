@@ -1,2 +1,22 @@
+// duoview.js: the one-time notice of a formula of one's own.
 export default {
+  'of.vowel': '{name}\'s',
+  'of.other': '{name}\'s',
+  'of.none': 'the other profile\'s',
+  'of.others': 'the other members\'',
+  'entered': 'new, was no. {was}',
+  'toast.undone': 'Previous formula restored, for you only. The one from your answers is still offered in Questions, Summary.',
+  'toast.kept': 'Noted: your formula is your own.',
+  'toast.failed': 'Saving failed. Check the connection, then try again.',
+  'title': '{me}, your formula no longer depends on {of} answers',
+  'body.one': 'Everyone now has their own score: weights, curves, likes and hard limits. Yours was recomputed from your answers alone, and {of} from theirs. No more average between you: you agree between yourselves, outside the page.',
+  'body.many': 'Everyone now has their own score: weights, curves, likes and hard limits. Yours was recomputed from your answers alone, and the others\' from theirs. No more average between you: you agree between yourselves, outside the page.',
+  'ok': 'Got it, keep my formula',
+  'undo': 'Go back to the previous formula',
+  'undoTitle': 'The copy of the formula you shared; it stays yours alone',
+  'top.moved': { one: 'Your top 10 listings: {n} changes rank', other: 'Your top 10 listings: {n} change rank' },
+  'top.none': 'Your top 10 listings: none changes rank',
+  'out': { one: 'Leaves the top 10: {items}.', other: 'Leave the top 10: {items}.' },
+  'outItem': '{what} (no. {was}, now no. {rank})',
+  'sep': '; ',
 };

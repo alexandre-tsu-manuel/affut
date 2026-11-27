@@ -1,2 +1,20 @@
+// mapcluster.js: the card of a merged bubble of the map.
 export default {
+  'closeAria': 'Fermer la liste de ce point',
+  'area': '{v} m²',
+  'areaUnknown': 'surface ?',
+  'rooms': { one: '{n} pièce', other: '{n} pièces' },
+  'perMonth': ' par mois',
+  'cityUnknown': 'Ville ?',
+  'approx': 'position approximative (centre de la commune)',
+  'favOff': 'Retirer de mes favoris',
+  'favOn': 'Ajouter à mes favoris',
+  'title.same': '{count} appartements au même endroit',
+  'title.near': '{count} appartements proches',
+  'approxNote': 'Position approximative : ces annonces ne donnent que leur commune, elles sont placées en son centre. Ce n\'est pas une adresse.',
+  'listLabel': '{count} appartements d\'un point de la carte',
+  'zoom': 'Zoomer ici',
+  'listAll': 'Voir les {count} dans la liste',
+  'list': 'Voir dans la liste',
+  'first': 'Les {n} premiers selon le tri en cours.',
 };

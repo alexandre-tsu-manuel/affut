@@ -7,11 +7,13 @@ import { S, peer, peers, profileName, stateOf, formulaNotice, settleFormula } fr
 import { score } from './scoring.js';
 import { rankChanges } from './questions.js';
 import { otherMark } from './duo.js';
-import { deName } from './filters.js';
+import { t } from './i18n.js';
 import { bandOf } from './ui.js';
 
 export const otherName = () => { const o = peer(); return o && S.profile ? profileName(o) : null; };
 export const myName = () => (S.profile ? profileName(S.profile) : null);
+// "d'Alice" / "de Bruno" in French, "Alice's" in English (the French elision reads the name's first letter)
+const ofName = n => (n ? t(/^[aeiouyhéèêàâîôûœ]/i.test(n) ? 'duoview.of.vowel' : 'duoview.of.other', { name: n }) : t('duoview.of.none'));
 
 // "Chloé : 71" beside the lens member's ring (card, favourite card, detail). Hidden when there is no other score.
 export function markBox() {
@@ -33,25 +35,25 @@ export function markBox() {
 // Returns null when there is nothing to say.
 export function noticeEl({ describe, openDetails, done, toast }) {
   const n = formulaNotice(); if (!n) return null;
-  const other = peers().length === 1 ? otherName() : 'des autres membres';
+  const one = peers().length === 1, of = one ? ofName(otherName()) : t('duoview.of.others');
   const pool = S.groups.filter(g => g.status !== 'removed' && stateOf(g).status !== 'ecarte' && !g.result.cut), by = new Map(pool.map(g => [g.key, g]));
   const rc = rankChanges(pool.map(g => ({ key: g.key, before: score(g.l, n.before).score, after: g.result.score })));
-  const line = t => { const g = by.get(t.key), cls = t.delta > 0 ? 'up' : t.delta < 0 ? 'down' : '';
-    return h('li', {}, h('button', { class: 'qs-rank', type: 'button', 'data-key': t.key, onclick: () => openDetails(g) }, h('b', { text: t.rank }), h('span', { class: 'qs-rank-txt', text: describe(g) }),
-      h('span', { class: 'qs-delta ' + cls, text: t.entered ? `entre, était ${t.was}e` : t.delta > 0 ? `▲ ${t.delta}` : t.delta < 0 ? `▼ ${-t.delta}` : '=' }))); };
+  const line = x => { const g = by.get(x.key), cls = x.delta > 0 ? 'up' : x.delta < 0 ? 'down' : '';
+    return h('li', {}, h('button', { class: 'qs-rank', type: 'button', 'data-key': x.key, onclick: () => openDetails(g) }, h('b', { text: x.rank }), h('span', { class: 'qs-rank-txt', text: describe(g) }),
+      h('span', { class: 'qs-delta ' + cls, text: x.entered ? t('duoview.entered', { was: String(x.was) }) : x.delta > 0 ? `▲ ${x.delta}` : x.delta < 0 ? `▼ ${-x.delta}` : '=' }))); };
   let busy = false;
   const close = undo => async () => {
     if (busy) return; busy = true;
-    try { await settleFormula(undo); toast(undo ? 'Formule d\'avant rétablie, pour toi seul. Celle de tes réponses reste proposée dans Questions, Bilan.' : 'C\'est noté : ta formule est la tienne.'); }
-    catch { toast("L'enregistrement a échoué. Vérifie la connexion puis réessaie.", { error: true }); busy = false; return; }
+    try { await settleFormula(undo); toast(undo ? t('duoview.toast.undone') : t('duoview.toast.kept')); }
+    catch { toast(t('duoview.toast.failed'), { error: true }); busy = false; return; }
     done();
   };
   return h('section', { class: 'fnotice', id: 'formula-notice', role: 'region', 'aria-labelledby': 'fnotice-title' },
-    h('h2', { id: 'fnotice-title', text: `${myName()}, ta formule ne dépend plus des réponses ${other.startsWith('des ') ? other : deName(other)}` }),
-    h('p', { text: `Chacun a maintenant son propre score : poids, courbes, goûts et seuils éliminatoires. La tienne a été recalculée à partir de tes réponses seules ; ${peers().length === 1 ? `celle ${deName(other)}, à partir des siennes` : 'celles des autres, à partir des leurs'}. Plus aucune moyenne entre vous : vous vous mettez d'accord entre vous, hors de la page.` }),
-    h('div', { class: 'fnotice-btns' }, h('button', { class: 'btn primary', type: 'button', id: 'fnotice-ok', text: 'Compris, garder ma formule', onclick: close(false) }),
-      h('button', { class: 'btn', type: 'button', id: 'fnotice-undo', text: "Revenir à la formule d'avant", title: 'La copie de la formule que vous partagiez ; elle reste à toi seul', onclick: close(true) })),
-    rc.top.length ? h('details', { class: 'fold', id: 'fnotice-top', open: true }, h('summary', { text: rc.moved ? `Tes 10 premières annonces : ${rc.moved} ${rc.moved > 1 ? 'changent' : 'change'} de rang` : 'Tes 10 premières annonces : aucune ne change de rang' }),
+    h('h2', { id: 'fnotice-title', text: t('duoview.title', { me: myName(), of }) }),
+    h('p', { text: t(one ? 'duoview.body.one' : 'duoview.body.many', { of }) }),
+    h('div', { class: 'fnotice-btns' }, h('button', { class: 'btn primary', type: 'button', id: 'fnotice-ok', text: t('duoview.ok'), onclick: close(false) }),
+      h('button', { class: 'btn', type: 'button', id: 'fnotice-undo', text: t('duoview.undo'), title: t('duoview.undoTitle'), onclick: close(true) })),
+    rc.top.length ? h('details', { class: 'fold', id: 'fnotice-top', open: true }, h('summary', { text: rc.moved ? t('duoview.top.moved', { n: rc.moved }) : t('duoview.top.none') }),
       h('ol', { class: 'qs-top10', id: 'fnotice-top10' }, rc.top.map(line)),
-      rc.out.length ? h('p', { class: 'dim', id: 'fnotice-out', text: `Sort${rc.out.length > 1 ? 'ent' : ''} des 10 premières : ${rc.out.map(x => `${describe(by.get(x.key))} (${x.was}e, devient ${x.rank}e)`).join(' ; ')}.` }) : null) : null);
+      rc.out.length ? h('p', { class: 'dim', id: 'fnotice-out', text: t('duoview.out', { n: rc.out.length, items: rc.out.map(x => t('duoview.outItem', { what: describe(by.get(x.key)), was: String(x.was), rank: String(x.rank) })).join(t('duoview.sep')) }) }) : null) : null);
 }

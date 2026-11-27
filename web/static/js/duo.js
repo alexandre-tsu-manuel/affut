@@ -7,6 +7,7 @@ import { ROWS, CURVES, thresholds, resolve } from './questions.js';
 import * as deal from './deal.js';
 import * as custom from './custom.js';
 import { criteria as hhCriteria, kind as hhKind } from './household.js';
+import { t, num } from './i18n.js';
 
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 
@@ -20,8 +21,9 @@ export function otherResult(l, settings) {
 // the other profile's own hard cuts exclude the flat. {text, cut, title}; null when there is no other score.
 export function otherMark(other, name) {
   if (!other || !isNum(other.score) || !name) return null;
-  if (other.cut) return { text: `${name} : exclu par ses seuils`, cut: true, score: null, title: `Les seuils éliminatoires de ${name} excluent cette annonce : ${other.cuts.join(' ; ')}. Son score, sans ses seuils : ${Math.round(other.score)} sur 100.` };
-  return { text: `${name} : ${Math.round(other.score)}`, cut: false, score: Math.round(other.score), title: `Score de cette annonce avec la formule de ${name} : ${Math.round(other.score)} sur 100. Pour information : il ne change rien à votre score ni à votre classement.` };
+  const sc = String(Math.round(other.score));
+  if (other.cut) return { text: t('duo.mark.cut', { name }), cut: true, score: null, title: t('duo.mark.cutTitle', { name, cuts: other.cuts.join(t('duo.sep')), score: sc }) };
+  return { text: t('duo.mark.score', { name, score: sc }), cut: false, score: Math.round(other.score), title: t('duo.mark.scoreTitle', { name, score: sc }) };
 }
 // Value read by the "score de l'autre" sort key and filter: null (last, and out of the filter) when the other
 // profile's cuts exclude the flat or when there is no other formula.
@@ -50,7 +52,7 @@ export function commonTop(rows, n = 20) {
 }
 
 // ---- "Vos deux formules côte à côte" ------------------------------------------------------
-const norm100 = (w, lines) => { const t = lines.reduce((a, [k]) => a + Math.max(0, +w[k] || 0), 0) || 1; return k => Math.max(0, +w[k] || 0) / t * 100; };
+const norm100 = (w, lines) => { const tot = lines.reduce((a, [k]) => a + Math.max(0, +w[k] || 0), 0) || 1; return k => Math.max(0, +w[k] || 0) / tot * 100; };
 // Weights of the two formulas, each out of 100 on its own total: [{key, label, a, b, gap}]. The lines are those of the
 // formulas (the household's destinations, its criteria turned on: scoring.js criteriaOf), the first one's order.
 export function weightSides(a = DEFAULTS, b = DEFAULTS) {
@@ -65,14 +67,14 @@ export function curveSides(a = DEFAULTS, b = DEFAULTS) {
 }
 // Hard cuts of a formula in words, the ones switched on only: [{key, text}].
 const CUT_TEXT = {
-  rent: c => `loyer charges comprises au plus ${c.max} €`, surface: c => `surface annoncée d'au moins ${c.min} m²`, rooms: c => `au moins ${c.min} pièces`, furnished: () => 'pas de meublé',
-  ppm: c => `loyer d'au moins ${String(c.min).replace('.', ',')} €/m²`, supermarket: c => `supermarché à ${c.max} min à pied au plus`,
-  parking: () => 'un parking', outdoor: () => 'un extérieur',
-  ground_floor: () => 'pas de rez-de-chaussée sans jardin', top_floor: () => 'pas de dernier étage', high_floor: () => "pas d'étage élevé (4e ou plus)",
-  employer: () => 'pas de logement réservé Action Logement', employer_probable: () => 'pas de barème Foncière Logement',
+  rent: c => t('duo.cut.rent', { max: String(c.max) }), surface: c => t('duo.cut.surface', { min: String(c.min) }), rooms: c => t('duo.cut.rooms', { min: String(c.min) }), furnished: () => t('duo.cut.furnished'),
+  ppm: c => t('duo.cut.ppm', { min: num(+c.min, 2) }), supermarket: c => t('duo.cut.supermarket', { max: String(c.max) }),
+  parking: () => t('duo.cut.parking'), outdoor: () => t('duo.cut.outdoor'),
+  ground_floor: () => t('duo.cut.groundFloor'), top_floor: () => t('duo.cut.topFloor'), high_floor: () => t('duo.cut.highFloor'),
+  employer: () => t('duo.cut.employer'), employer_probable: () => t('duo.cut.employerProbable'),
 };
 // The cut of a destination (cuts[<id>], docs/ARCHITECTURE.md §9.2): "Travail en voiture : au plus 45 min", "Gare : au plus 40 min".
-const destCutText = d => c => `${d.mode === 'drive' ? `${d.label || 'voiture'} en pointe` : d.mode === 'bike' ? `${d.label || 'vélo'} à vélo` : destTitle(d)} : au plus ${c.max} min`;
+const destCutText = d => c => t('duo.cut.dest', { dest: d.mode === 'drive' ? t('duo.cut.drive', { label: d.label || t('duo.cut.car') }) : d.mode === 'bike' ? t('duo.cut.bike', { label: d.label || t('duo.cut.bikeName') }) : destTitle(d), max: String(c.max) });
 // The cut keys of a formula and their words: its destinations first (scoring.js destsOf), then the others.
 // A household that buys: the cuts of a sale (deal.cutLabels) in place of the rent ones; its custom criteria last
 // (custom.cutText). A household that rents without custom criterion: the words above.
@@ -80,7 +82,7 @@ const cutTexts = s => {
   const hh = { criteria: hhCriteria(), search: { kind: hhKind() } }, dl = deal.cutLabels(hhKind());
   const base = { ...CUT_TEXT };
   if (dl) for (const k of dl.hide) delete base[k];
-  const own = Object.fromEntries(custom.customOf(hh).map(c => [c.id, custom.cutText(c.id, hh)]).filter(([, t]) => t).map(([id, t]) => [id, () => t]));
+  const own = Object.fromEntries(custom.customOf(hh).map(c => [c.id, custom.cutText(c.id, hh)]).filter(([, txt]) => txt).map(([id, txt]) => [id, () => txt]));
   return { ...Object.fromEntries(destsOf(s).filter(d => d.role !== 'info').map(d => [d.id, destCutText(d)])), ...(dl ? dl.text : {}), ...base, ...own };
 };
 export function cutsOf(settings = DEFAULTS) {

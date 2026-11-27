@@ -2,6 +2,7 @@
 // Beside the bubble on a desktop (it flips and shifts to stay on the map, an arrow points to the bubble); a bottom
 // sheet on a phone. One card at a time. Escape or a click outside closes; the focus stays inside and goes back.
 import { h, isNum, fmt0 } from './util.js';
+import { t } from './i18n.js';
 import { S, stateOf, setFav, sorted, on } from './store.js';
 import * as deal from './deal.js';
 import { surfaceOf } from './scoring.js';
@@ -17,7 +18,7 @@ const approx = l => l.loc_basis === 'commune_centroid' || l.loc_basis === 'city_
 export function clusterPanel(host, { onOpen, onList }) {
   const arrow = h('i', { class: 'mc-arrow', 'aria-hidden': 'true' }), title = h('h3', { id: 'mc-title' }), note = h('p', { class: 'mc-note', hidden: true });
   const list = h('div', { class: 'mc-list', role: 'list' }), foot = h('div', { class: 'mc-foot' });
-  const closeBtn = h('button', { class: 'btn ghost small', type: 'button', id: 'mc-close', 'aria-label': 'Fermer la liste de ce point', text: 'Fermer' });
+  const closeBtn = h('button', { class: 'btn ghost small', type: 'button', id: 'mc-close', 'aria-label': t('mapcluster.closeAria'), text: t('common.close') });
   const el = h('div', { class: 'mc', id: 'map-cluster', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mc-title', hidden: true }, arrow,
     h('div', { class: 'mc-head' }, title, closeBtn), note, list, foot);
   host.append(el);
@@ -45,15 +46,15 @@ export function clusterPanel(host, { onOpen, onList }) {
   function row(g) {
     const l = g.l, sf = surfaceOf(l), ring = makeRing('small');
     ring.set(g.result.score, g.result.cut);
-    const facts = [sf.used != null ? `${fmt0(sf.used)} m²` : 'surface ?', isNum(l.rooms) ? `${l.rooms} pièce${l.rooms > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ');
+    const facts = [sf.used != null ? t('mapcluster.area', { v: fmt0(sf.used) }) : t('mapcluster.areaUnknown'), isNum(l.rooms) ? t('mapcluster.rooms', { n: l.rooms }) : null].filter(Boolean).join(' · ');
     // a flat for sale: its price and, the rate entered, its monthly cost (deal.mapBubble)
     const mb = deal.mapBubble(l, S.settings, S.household);
-    const price = mb.kind === 'buy' ? [mb.text, mb.monthly].filter(Boolean).join(', ') : `${costText(l)}${isNum(l.total_cost_month) ? ' par mois' : ''}`;
+    const price = mb.kind === 'buy' ? [mb.text, mb.monthly].filter(Boolean).join(', ') : `${costText(l)}${isNum(l.total_cost_month) ? t('mapcluster.perMonth') : ''}`;
     const open = h('button', { type: 'button', class: 'mc-open', 'data-key': g.key, onclick: () => { close(false); onOpen(g); } }, photo(l, 'ph'),
       h('span', { class: 'mc-txt' }, h('b', { text: price }), h('span', { text: facts }),
-        h('span', { class: 'mc-city', text: l.city || 'Ville ?' }), approx(l) ? h('span', { class: 'mc-approx', text: 'position approximative (centre de la commune)' }) : null), ring.el);
+        h('span', { class: 'mc-city', text: l.city || t('mapcluster.cityUnknown') }), approx(l) ? h('span', { class: 'mc-approx', text: t('mapcluster.approx') }) : null), ring.el);
     const star = h('button', { type: 'button', class: 'fav', text: '★' });
-    const sync = () => { const f = stateOf(g).favourite; star.setAttribute('aria-pressed', f ? 'true' : 'false'); star.setAttribute('aria-label', f ? 'Retirer de mes favoris' : 'Ajouter à mes favoris'); };
+    const sync = () => { const f = stateOf(g).favourite; star.setAttribute('aria-pressed', f ? 'true' : 'false'); star.setAttribute('aria-label', f ? t('mapcluster.favOff') : t('mapcluster.favOn')); };
     star.addEventListener('click', () => setFav(g, !stateOf(g).favourite));
     stars.push(sync); sync();
     return h('div', { class: 'mc-row', role: 'listitem' }, open, compareToggle(g, { compact: true }), star);
@@ -81,15 +82,15 @@ export function clusterPanel(host, { onOpen, onList }) {
     show(b, groups) {
       from = document.activeElement; current = b.id; stars = [];
       const all = sorted(groups), n = all.length, shown = all.slice(0, MAX_ROWS);
-      title.textContent = `${fmt0(n)} appartements ${b.colocated ? 'au même endroit' : 'proches'}`;
+      title.textContent = t(b.colocated ? 'mapcluster.title.same' : 'mapcluster.title.near', { n, count: fmt0(n) });
       note.hidden = !b.approx;
-      note.textContent = b.approx ? "Position approximative : ces annonces ne donnent que leur commune, elles sont placées en son centre. Ce n'est pas une adresse." : '';
+      note.textContent = b.approx ? t('mapcluster.approxNote') : '';
       list.replaceChildren(...shown.map(row));
-      const label = `${fmt0(n)} appartements d'un point de la carte`;
+      const label = t('mapcluster.listLabel', { n, count: fmt0(n) });
       foot.replaceChildren(
-        b.canZoom ? h('button', { class: 'btn', type: 'button', id: 'mc-zoom', text: 'Zoomer ici', onclick: () => { close(false); b.zoom(); } }) : null,
-        h('button', { class: 'btn', type: 'button', id: 'mc-list', text: n > MAX_ROWS ? `Voir les ${fmt0(n)} dans la liste` : 'Voir dans la liste', onclick: () => { close(false); onList(all, label); } }),
-        n > MAX_ROWS ? h('span', { class: 'dim', text: `Les ${MAX_ROWS} premiers selon le tri en cours.` }) : null);
+        b.canZoom ? h('button', { class: 'btn', type: 'button', id: 'mc-zoom', text: t('mapcluster.zoom'), onclick: () => { close(false); b.zoom(); } }) : null,
+        h('button', { class: 'btn', type: 'button', id: 'mc-list', text: n > MAX_ROWS ? t('mapcluster.listAll', { count: fmt0(n) }) : t('mapcluster.list'), onclick: () => { close(false); onList(all, label); } }),
+        n > MAX_ROWS ? h('span', { class: 'dim', text: t('mapcluster.first', { n: String(MAX_ROWS) }) }) : null);
       el.hidden = false; list.scrollTop = 0;
       place(b);
       (list.querySelector('.mc-open') || closeBtn).focus({ preventScroll: true });

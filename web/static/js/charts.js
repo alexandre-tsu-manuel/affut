@@ -1,5 +1,6 @@
 // Small SVG charts (line, columns, step curves) with a crosshair, a tooltip, keyboard access and a table view.
 import { h } from './util.js';
+import { t } from './i18n.js';
 import { nearest } from './series.js';
 const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
@@ -29,17 +30,17 @@ export function chart(el, cfg) {
     const band = (W - m.l - m.r) / Math.max(1, cfg.type === 'columns' ? xs.length : 1);
     const X = cfg.type === 'columns' ? x => m.l + band * (xs.indexOf(x) + 0.5) : x => m.l + (x1 === x0 ? 0.5 : (x - x0) / (x1 - x0)) * (W - m.l - m.r);
     const Y = y => m.t + (1 - y / yMax) * (H - m.t - m.b);
-    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', tabindex: 0, 'aria-label': `${cfg.label}. Flèches gauche et droite : lire les valeurs point par point.` });
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', tabindex: 0, 'aria-label': t('charts.aria', { label: cfg.label }) });
     for (let i = 0; i <= 4; i++) {
       const v = yMax * i / 4;
       if (cfg.intY && !Number.isInteger(v)) continue;
       svg.append(s('line', { class: i ? 'grid' : 'axis', x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v) }), s('text', { x: m.l - 6, y: Y(v) + 4, 'text-anchor': 'end' }, cfg.yFmt(v)));
     }
     const nT = cfg.type === 'steps' ? (W < 420 ? 3 : 6) : Math.min(xs.length, W < 420 ? 3 : 5), ticks = [];
-    if (cfg.type === 'steps' && cfg.ticks) { const ts = cfg.ticks.filter(t => t >= x0 && t <= x1), every = Math.ceil(ts.length / (nT + 1)); ts.forEach((t, i) => { if (i % every === 0) ticks.push(t); }); }
+    if (cfg.type === 'steps' && cfg.ticks) { const ts = cfg.ticks.filter(v => v >= x0 && v <= x1), every = Math.ceil(ts.length / (nT + 1)); ts.forEach((v, i) => { if (i % every === 0) ticks.push(v); }); }
     else if (cfg.type === 'steps') for (let i = 0; i <= nT; i++) ticks.push(Math.round(x0 + (x1 - x0) * i / nT));
     else for (let i = 0; i < nT; i++) ticks.push(xs[Math.round(i * (xs.length - 1) / Math.max(1, nT - 1))]);
-    for (const t of [...new Set(ticks)]) svg.append(s('text', { x: X(t), y: H - 6, 'text-anchor': 'middle' }, cfg.xFmt(t)));
+    for (const v of [...new Set(ticks)]) svg.append(s('text', { x: X(v), y: H - 6, 'text-anchor': 'middle' }, cfg.xFmt(v)));
     // marks: x values flagged under the axis (e.g. initial stock discovered there, which the columns do not count)
     for (const x of cfg.marks || []) if (xs.includes(x)) { const px = X(x), y = Y(0); svg.append(s('path', { class: 'mark', d: `M${px - 4},${y + 1.5}L${px + 4},${y + 1.5}L${px},${y + 7}Z` })); }
     if (cfg.type === 'steps' && cfg.shadeFrom != null && cfg.shadeFrom < x1) svg.append(s('rect', { class: 'shade', x: X(Math.max(x0, cfg.shadeFrom)), y: m.t, width: X(x1) - X(Math.max(x0, cfg.shadeFrom)), height: H - m.t - m.b }));
@@ -118,8 +119,8 @@ export function chart(el, cfg) {
 export function legend(series) {
   return h('div', { class: 'legend-row' }, series.map(se => { const k = h('i', { class: 'linekey' }); k.style.borderTopColor = se.color; return h('span', { class: 'key' }, k, se.name); }));
 }
-export function tableView(headers, rows, summary = 'Voir les données en tableau') {
+export function tableView(headers, rows, summary = t('charts.table')) {
   return h('details', { class: 'tableview' }, h('summary', { text: summary }),
-    h('div', { class: 'tbl-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, headers.map((t, i) => h('th', { class: i ? 'num' : '', text: t })))),
+    h('div', { class: 'tbl-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, headers.map((txt, i) => h('th', { class: i ? 'num' : '', text: txt })))),
       h('tbody', {}, rows.map(r => h('tr', {}, r.map((c, i) => h('td', { class: i ? 'num' : '', text: c }))))))));
 }
