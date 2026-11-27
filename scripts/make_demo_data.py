@@ -81,7 +81,8 @@ WORKPLACE = {"address": "Esplanade de La Défense (lieu de démonstration)", "la
              "commune": "Puteaux", "insee": "92062", "postal_code": "92800",
              "geocoding": "demo", "source": {"dataset": "demo", "note": "fictional workplace of the demo data"}}
 WORKPLACE_RADIUS_KM = 15.0
-COVERAGE_RADIUS_KM = 26.0     # synthetic "45-minute driving zone" around the demo workplace
+COVERAGE_RADIUS_KM = 26.0     # mean radius of the synthetic "45-minute driving zone" around the demo workplace
+ISO_SEED = "demo-isochrones"  # the zones do not depend on --seed (like the network): one outline for every demo
 
 
 # ----------------------------------------------------------------------------------------------- geometry helpers
@@ -94,6 +95,95 @@ KY = 110.57
 
 def km_between(lat1, lon1, lat2, lon2) -> float:
     return math.hypot((lat2 - lat1) * KY, (lon2 - lon1) * _kx((lat1 + lat2) / 2))
+
+
+# ------------------------------------------------------------------------------------- synthetic driving isochrones
+def _wrap(a: float) -> float:
+    return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+def iso_radii(seed: str = ISO_SEED, n: int = 240) -> tuple[list[float], list[float]]:
+    """Radii in km, at n equally spaced bearings (counter-clockwise from east), of the 30 and 45 minute driving zones
+    around the workplace. Star-shaped around it, so a ring never crosses itself. What shapes them, all drawn from
+    `seed`: a handful of fast axes (reach further, in narrow lobes like motorways), a river-like barrier (a band of
+    bearings where the reach is pulled in, but for one bridge), slow sectors between the axes, a few low harmonics
+    and a small-scale ripple. The 30 minute radius stays under 0.9 of the 45 minute one; the mean radius of the 45
+    minute zone is COVERAGE_RADIUS_KM, that of the 30 minute one 0.6 of it (what the former discs were)."""
+    rng = random.Random(seed)
+    n_axes = 5
+    base = rng.uniform(0, 2 * math.pi)
+    axes = [(base + 2 * math.pi * k / n_axes + rng.uniform(-0.28, 0.28), rng.uniform(0.08, 0.14),
+             rng.uniform(0.2, 0.36)) for k in range(n_axes)]                  # (bearing, half-width rad, gain)
+    barrier = rng.uniform(0, 2 * math.pi)
+    b_width, b_depth = rng.uniform(0.35, 0.5), rng.uniform(0.09, 0.14)
+    bridge = (barrier + rng.uniform(-0.12, 0.12), 0.05, 0.1)
+    harm = [(h, rng.uniform(0.0, 0.04) / h ** 0.5, rng.uniform(0, 2 * math.pi)) for h in range(2, 6)]
+    ripple = [(h, rng.uniform(0.004, 0.012), rng.uniform(0, 2 * math.pi)) for h in range(7, 19)]
+    ripple30 = [(h, a, rng.uniform(0, 2 * math.pi)) for h, a, _ in ripple]
+    harm30 = [(h, a * 1.2, rng.uniform(0, 2 * math.pi)) for h, a, _ in harm]
+    thetas = [2 * math.pi * i / n for i in range(n)]
+
+    def shape(t: float, lobes: float, harmonics, rip) -> float:
+        v = 0.72
+        v += sum(g * lobes * math.exp(-0.5 * (_wrap(t - a) / w) ** 2) for a, w, g in axes)
+        v -= b_depth * math.exp(-0.5 * (_wrap(t - barrier) / b_width) ** 2)
+        v -= b_depth * math.exp(-0.5 * (_wrap(t - barrier - math.pi) / b_width) ** 2) * 0.6    # the river runs both ways
+        v += bridge[2] * math.exp(-0.5 * (_wrap(t - bridge[0]) / bridge[1]) ** 2) * lobes
+        v += sum(a * math.cos(h * t + ph) for h, a, ph in harmonics)
+        v += sum(a * math.cos(h * t + ph) for h, a, ph in rip)
+        return max(v, 0.35)
+
+    def scaled(vals: list[float], mean_km: float) -> list[float]:
+        k = mean_km / (sum(vals) / len(vals))
+        return [v * k for v in vals]
+
+    r45 = scaled([shape(t, 1.0, harm, ripple) for t in thetas], COVERAGE_RADIUS_KM)
+    r30 = scaled([shape(t, 0.8, harm30, ripple30) for t in thetas], COVERAGE_RADIUS_KM * 0.6)
+    r30 = [min(a, 0.9 * b) for a, b in zip(r30, r45)]
+    r30 = [(r30[i - 1] + 2 * r30[i] + r30[(i + 1) % n]) / 4 for i in range(n)]       # soften the places where the cap bit
+    return r30, r45
+
+
+def iso_rings(seed: str = ISO_SEED, n: int = 240) -> dict[int, list[list[float]]]:
+    """{30: ring, 45: ring} of [lon, lat] (closed, counter-clockwise, 5 decimals) around the workplace."""
+    kx = _kx(WORKPLACE["lat"])
+    out = {}
+    for minutes, radii in zip((30, 45), iso_radii(seed, n)):
+        ring = [[round(WORKPLACE["lon"] + r * math.cos(2 * math.pi * i / len(radii)) / kx, 5),
+                 round(WORKPLACE["lat"] + r * math.sin(2 * math.pi * i / len(radii)) / KY, 5)]
+                for i, r in enumerate(radii)]
+        out[minutes] = ring + ring[:1]
+    return out
+
+
+_ISO_CACHE: dict = {}
+
+
+def _iso_km() -> tuple[list[float], list[float]]:
+    if "r" not in _ISO_CACHE:
+        _ISO_CACHE["r"] = iso_radii()
+    return _ISO_CACHE["r"]
+
+
+def in_zone(lat: float, lon: float, minutes: int = 45) -> bool:
+    """Is the point inside the synthetic driving zone (30 or 45 minutes)?"""
+    return drive_minutes(lat, lon) <= minutes
+
+
+def drive_minutes(lat: float, lon: float) -> float:
+    """Rush-hour drive time to the workplace implied by the two outlines: piecewise linear in the distance along
+    each bearing (3 min next to the workplace, 30 on the inner outline, 45 on the outer one, then the same slope), so
+    a listing is inside the 30 minute zone exactly when it is shown at most 30 minutes by car."""
+    x, y = (lon - WORKPLACE["lon"]) * _kx(WORKPLACE["lat"]), (lat - WORKPLACE["lat"]) * KY
+    r30s, r45s = _iso_km()
+    n = len(r30s)
+    f = (math.atan2(y, x) % (2 * math.pi)) / (2 * math.pi) * n
+    i, w = int(f) % n, f - int(f)
+    a30, a45 = r30s[i] * (1 - w) + r30s[(i + 1) % n] * w, r45s[i] * (1 - w) + r45s[(i + 1) % n] * w
+    r = math.hypot(x, y)
+    if r <= a30:
+        return round(3 + 27 * r / a30, 1)
+    return round(30 + 15 * (r - a30) / (a45 - a30), 1)
 
 
 def _clip(poly: list, a: tuple, b: tuple) -> list:
@@ -133,6 +223,24 @@ def voronoi_cells(sites: list[tuple[float, float]], radius_km: float = 7.0) -> l
 
 
 # ----------------------------------------------------------------------------------------------- reference files
+def _share_inside(ring: list[tuple[float, float]], n: int = 14) -> float:
+    """Share of a commune's cell (convex ring of (lat, lon)) that lies inside the 45 minute zone, by a regular grid."""
+    lats, lons = [p[0] for p in ring], [p[1] for p in ring]
+    pts = [(la, lo) for la in (min(lats) + (max(lats) - min(lats)) * (i + 0.5) / n for i in range(n))
+           for lo in (min(lons) + (max(lons) - min(lons)) * (j + 0.5) / n for j in range(n))]
+    kx = _kx(WORKPLACE["lat"])
+    xy = [((lo - lons[0]) * kx, (la - lats[0]) * KY) for la, lo in pts]
+    cell = [((p[1] - lons[0]) * kx, (p[0] - lats[0]) * KY) for p in ring]
+    cell = cell[:-1] if cell[0] == cell[-1] else cell
+    ccw = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(cell, cell[1:] + cell[:1])) > 0
+    inside = [(la, lo) for (la, lo), (x, y) in zip(pts, xy)
+              if all((((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) >= 0) == ccw
+                     for a, b in zip(cell, cell[1:] + cell[:1]))]
+    if not inside:
+        return 1.0 if in_zone(sum(lats) / len(lats), sum(lons) / len(lons)) else 0.0
+    return round(sum(in_zone(la, lo) for la, lo in inside) / len(inside), 3)
+
+
 def build_reference(out: Path) -> dict:
     ref = json.loads(REFERENCE.read_text(encoding="utf-8"))
     data = out / "data"
@@ -147,10 +255,11 @@ def build_reference(out: Path) -> dict:
                "bbox": [min(lons), min(lats), max(lons), max(lats)],
                "polygons": [[[[lon, lat] for lat, lon in ring]]]}
         all_rows.append(row)
-        if c["scope"]:
+        share = _share_inside(ring)
+        if c["scope"]:      # the list stays the one of reference.json (other tests pin it); share_inside_zone is real
             scope_rows.append({"name": c["name"], "insee": c["insee"], "postal_codes": c["postal_codes"],
                                "department": c["department"], "population": None,
-                               "centroid_lat": c["lat"], "centroid_lon": c["lon"], "share_inside_zone": 1.0,
+                               "centroid_lat": c["lat"], "centroid_lon": c["lon"], "share_inside_zone": share,
                                "stations": []})
     meta = {"generated": GENERATED, "demo": True,
             "source": "scripts/make_demo_data.py: names and codes from scripts/demo/reference.json, synthetic contours"}
@@ -169,14 +278,9 @@ def build_reference(out: Path) -> dict:
                                    "stations": stations})
     _dump(data / "workplace.json", WORKPLACE)
 
-    # synthetic driving zones: discs around the demo workplace (30 and 45 "minutes")
-    feats = []
-    for minutes, r in ((30, COVERAGE_RADIUS_KM * 0.6), (45, COVERAGE_RADIUS_KM)):
-        kx = _kx(WORKPLACE["lat"])
-        ring = [[round(WORKPLACE["lon"] + r * math.cos(2 * math.pi * k / 48) / kx, 5),
-                 round(WORKPLACE["lat"] + r * math.sin(2 * math.pi * k / 48) / KY, 5)] for k in range(48)]
-        feats.append({"type": "Feature", "properties": {"rush_min": minutes, "demo": True},
-                      "geometry": {"type": "Polygon", "coordinates": [ring + ring[:1]]}})
+    # synthetic driving zones: irregular outlines around the demo workplace (30 and 45 "minutes", iso_radii)
+    feats = [{"type": "Feature", "properties": {"rush_min": minutes, "demo": True},
+              "geometry": {"type": "Polygon", "coordinates": [ring]}} for minutes, ring in iso_rings().items()]
     _dump(data / "iso_drive.geojson", {"type": "FeatureCollection", "features": feats})
 
     build_context(data, communes)
@@ -385,7 +489,7 @@ def _tree_paths(points: list[tuple[float, float]], root: int) -> list[list[int]]
 
 def listing_communes(ref: dict) -> list[dict]:
     """Communes of the search area that have a station within 3 km: where the demo listings are drawn."""
-    return [c for c in ref["communes"] if c["scope"] and c["department"] != "75"
+    return [c for c in ref["communes"] if c["scope"] and c["department"] != "75" and in_zone(c["lat"], c["lon"])
             and any(km_between(c["lat"], c["lon"], s["lat"], s["lon"]) < 3.0 for s in ref["stations"])]
 
 
@@ -962,9 +1066,8 @@ def write_affut_toml(out: Path, port: int = DEFAULT_PORT, kind: str = "rent") ->
         lines += ["[household.finance]"] + [f"{k} = {_toml(v)}" for k, v in DEMO_FINANCE.items()]
         lines += ["[household.search]", 'kind = "buy"']
     lines += ["[household.default_weights]"] + [f"{k} = {_toml(v)}" for k, v in DEMO_WEIGHTS.items()]
-    # the search area: a disc around the demo workplace, the one of the synthetic driving zones
-    lines += ["[household.search.zone]", 'kind = "radius"', f"lat = {WORKPLACE['lat']}", f"lon = {WORKPLACE['lon']}",
-              f"km = {COVERAGE_RADIUS_KM}"]
+    # the search area: the 45 minute driving zone of `drive` (data/iso_drive.geojson, iso_rings), as in a real install
+    lines += ["[household.search.zone]", 'kind = "isochrone"', 'destination = "drive"', "minutes = 45"]
     text = "\n".join(lines) + "\n" + household_seed_toml()
     p = out / "affut.toml"
     p.write_text(text, encoding="utf-8")
@@ -1134,6 +1237,14 @@ def build_database(out: Path, cfg_path: Path, n_listings: int, seed: int, ref: d
     from appart.db import connect
     from appart.sources.base import Check, Item, SearchResult, Source, scope_check
     from appart.store import signature
+    from appart.features import commute, compute
+
+    # the straight-line fallback of the features step, replaced by the time the two outlines imply (drive_minutes):
+    # a listing shows at most 30 minutes by car exactly when it lies inside the 30 minute outline, as with a router
+    def zone_drive_time(origin, dest, params):
+        return {"minutes": drive_minutes(origin[0], origin[1]), "method": "estimate"}
+
+    commute.drive_time = compute.drive_time = zone_drive_time
 
     cfg = load_config(cfg_path)
     db = cfg.db_path
