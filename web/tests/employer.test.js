@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import fr from '../static/i18n/fr.js';
 import { DEFAULTS, clone, mergeSettings, hardCuts, score, employerCut, employerLabel } from '../static/js/scoring.js';
 import { cutsOf, cutSides } from '../static/js/duo.js';
 
@@ -67,8 +68,10 @@ test('the duo screen lists the two cuts by name', () => {
 
 test('settings panel lists both switches; the card badge is plain text, shown only when the cut lets it through', () => {
   const panel = readFileSync(new URL('../static/js/panel.js', import.meta.url), 'utf8');
-  assert.match(panel, /\['employer', null, 'Logements réservés Action Logement \(salariés d\\'entreprises cotisantes\)'\]/);
-  assert.match(panel, /\['employer_probable', null, '…et les logements au barème Foncière Logement \(probable\)'\]/);
+  assert.match(panel, /\['employer', null, t\('panel\.cut\.employer'\)\]/);
+  assert.match(panel, /\['employer_probable', null, t\('panel\.cut\.employerProbable'\)\]/);
+  assert.equal(fr.panel['cut.employer'], "Logements réservés Action Logement (salariés d'entreprises cotisantes)");
+  assert.equal(fr.panel['cut.employerProbable'], '…et les logements au barème Foncière Logement (probable)');
   const cards = readFileSync(new URL('../static/js/cards.js', import.meta.url), 'utf8');
   const line = cards.split('\n').find(s => s.includes('employerLabel(l) && !employerCut(l, S.settings)'));
   assert.ok(line, 'cards.js adds the badge'); assert.match(line, /add\(employerLabel\(l\), 'info', /);

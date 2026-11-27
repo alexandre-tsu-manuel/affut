@@ -1,6 +1,7 @@
 // Rent or buy in the page (docs/ARCHITECTURE.md §10.2): pure, no DOM, no network. It delivers kindOf,
 // monthlyPayment and buyCost (the formula of §10.2, which the household's settings drive: changing the rate needs no
 // recomputation on the server), and WORDS, wired into the cards, the comparison and the scoring.
+import { t, num } from './i18n.js';
 
 // The kind a household searches: 'rent' | 'buy' (GET api/household `search.kind`; absent = 'rent').
 export const kindOf = hh => (hh && hh.search && hh.search.kind === 'buy' ? 'buy' : 'rent');
@@ -54,7 +55,7 @@ export function buyCost(l, finance, s) {
 //   priceBlock(l, s, hh)   cards, detail: the main figure "≈ 1 920 € par mois" and its parts on one line
 //   compareRows(kind)      compare.js: the rows of the group 'cout' in buy (replace the rent rows cost … capped)
 //   filterDefs(kind)       filters.js: ranges and flags of the group 'prix' in buy, and the rent ids to hide
-//   sortDefs(kind)         filters.js SORTS: the sorts of the group 'Valeurs' in buy, and the rent keys to hide
+//   sortDefs(kind)         filters.js SORTS: the sorts of the group 'values' in buy, and the rent keys to hide
 //   matchNumber(l, n)      search.js: a bare number is the price of a sale ("349000", "349 000 €")
 //   cutLabels(kind)        panel.js CUTS and duo.js CUT_TEXT in buy, and the rent cuts to hide
 //   pubDiff(a, primary)    store.js priceGap / dupreview.js: the gap between two publications of a sale
@@ -63,7 +64,13 @@ export function buyCost(l, finance, s) {
 
 export const isSale = l => !!l && l.deal === 'buy';
 // Sale kinds cut by s.cuts.sale_kind (scoring.js hardCuts); 'standard' and null are a plain sale and always pass.
-export const SALE_KIND_LABEL = { viager: 'viager', occupied: 'vendu loué', bare_ownership: 'nue-propriété', auction: 'vente aux enchères', share: 'vente de parts' };
+// An object whose listed properties read the catalogue at each access (a node test may switch the language).
+const texts = (fixed, keys) => {
+  for (const [p, k] of Object.entries(keys)) Object.defineProperty(fixed, p, { get: () => t(k), enumerable: true, configurable: true });
+  return fixed;
+};
+export const SALE_KIND_LABEL = texts({}, { viager: 'deal.saleKind.viager', occupied: 'deal.saleKind.occupied', bare_ownership: 'deal.saleKind.bare_ownership',
+  auction: 'deal.saleKind.auction', share: 'deal.saleKind.share' });
 // Sources whose sales are collected but not checked yet: the mirror of SALE_VALIDATED in app/appart/sources/bienici.py
 // and app/appart/sale_rules.py (a source listed there once its sales are validated leaves this list). Shown as
 // "vente : non validée" in Réglages; for mail and captures, api/household names the sites (`sale_unvalidated`).
@@ -73,13 +80,12 @@ export const SALE_SITE_TEXT = { leboncoin: 'Leboncoin', seloger: 'SeLoger', pap:
 // guessed by the tool would make every monthly cost look exact while it is not.
 export const FINANCE_HINTS = Object.freeze({ years: 25, insurance_pct: 0.3, notary_pct: 7.5, notary_pct_new: 2.5, down_payment: 0 });
 
-// French numbers: thousands grouped by a narrow no-break space (Intl fr-FR), a no-break space before the unit.
-const nf0 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
-const nf1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
-export const num0 = v => nf0.format(Math.round(v));
-export const euros = v => `${num0(v)} €`;
-export const eurosM2 = v => `${num0(v)} €/m²`;
-export const pct = v => `${nf1.format(v)} %`;
+// Numbers in the active locale (i18n.js). French: thousands grouped by a narrow no-break space, a no-break space
+// before the unit ("1 250 €", "7,5 %"); English: "€1,250", "7.5%".
+export const num0 = v => num(Math.round(v), 0);
+export const euros = v => t('deal.euros', { v: num0(v) });
+export const eurosM2 = v => t('deal.eurosM2', { v: num0(v) });
+export const pct = v => t('deal.pct', { v: num(v, 1) });
 
 const financeOf = (s, hh) => (s && '_finance' in s ? s._finance : hh && hh.finance) || null;
 const priceMaxOf = (s, hh) => {
@@ -108,13 +114,14 @@ export function priceNote(price, priceMax) {
 // The parts of a monthly cost in words: [{key, label, value, text, unknown}], value null for an unknown part (`unknown`:
 // its words then, "taxe foncière non précisée").
 // An unknown part reads "non précisé(e)", the word the comparison uses for a value the listing does not give.
-const PARTS = [['loan', 'mensualité', null], ['insurance', 'assurance', null], ['condo', 'charges copro', 'charges copro non précisées'],
-  ['energy', 'énergie', 'énergie non précisée'], ['tax', 'taxe foncière', 'taxe foncière non précisée']];
+const PARTS = [['loan', 'deal.part.loan', null], ['insurance', 'deal.part.insurance', null], ['condo', 'deal.part.condo', 'deal.part.condoUnknown'],
+  ['energy', 'deal.part.energy', 'deal.part.energyUnknown'], ['tax', 'deal.part.tax', 'deal.part.taxUnknown']];
 export function costParts(c, s) {
   const energyOn = !(s && Array.isArray(s._off) && s._off.includes('energy_cost'));
-  return PARTS.filter(([k]) => k !== 'energy' || energyOn).map(([key, label, unknown]) => {
-    const v = c[key];
-    return { key, label, value: isNum(v) ? v : null, text: isNum(v) ? `${label} ${euros(v)}` : unknown || `${label} non précisé` };
+  return PARTS.filter(([k]) => k !== 'energy' || energyOn).map(([key, labelKey, unknown]) => {
+    const v = c[key], label = t(labelKey);
+    return { key, label, value: isNum(v) ? v : null,
+      text: isNum(v) ? t('deal.part.value', { label, amount: euros(v) }) : unknown ? t(unknown) : t('deal.part.unknown', { label }) };
   });
 }
 
@@ -129,46 +136,47 @@ export function priceBlock(l, s, hh) {
   const c = buyCost(l, financeOf(s, hh), s);
   const out = { kind: 'buy', main: null, sub: null, parts: [], price: isNum(l.price) ? euros(l.price) : null,
     priceM2: priceM2Of(l) != null ? eurosM2(priceM2Of(l)) : null, total: c.total, complete: c.complete, missing: c.missing, reason: null };
-  if (c.price == null) { out.main = 'prix inconnu'; out.reason = 'price'; return out; }
-  if (c.total == null) { out.main = out.price; out.sub = "taux d'emprunt non saisi : coût par mois non calculé"; out.reason = 'rate'; return out; }
+  if (c.price == null) { out.main = t('deal.priceUnknown'); out.reason = 'price'; return out; }
+  if (c.total == null) { out.main = out.price; out.sub = t('deal.rateMissingCost'); out.reason = 'rate'; return out; }
   out.parts = costParts(c, s);
-  out.main = `≈ ${euros(c.total)} par mois`;
+  out.main = t('deal.perMonthApprox', { amount: euros(c.total) });
   out.sub = out.parts.map(p => p.text).join(' · ');
   return out;
 }
 
 // One value of a sale as the comparison and the filters read it: {value: number | null, text, note?}.
-const cell = (v, text, note) => (isNum(v) ? { value: v, text, ...(note ? { note } : {}) } : { value: null, text: note || 'inconnu' });
+const cell = (v, text, note) => (isNum(v) ? { value: v, text, ...(note ? { note } : {}) } : { value: null, text: note || t('deal.unknown') });
+const MISSING = { condo_fees: 'deal.missing.condo_fees', property_tax: 'deal.missing.property_tax', energy: 'deal.missing.energy' };
 const costCell = (l, s, hh) => {
   const c = buyCost(l, financeOf(s, hh), s);
-  if (c.price == null) return cell(null, null, 'prix inconnu');
-  if (c.total == null) return cell(null, null, "taux d'emprunt non saisi");
-  return cell(c.total, `≈ ${euros(c.total)}`, c.complete ? null : `sans ${c.missing.map(m => ({ condo_fees: 'les charges', property_tax: 'la taxe foncière', energy: "l'énergie" })[m] || m).join(', ')}`);
+  if (c.price == null) return cell(null, null, t('deal.priceUnknown'));
+  if (c.total == null) return cell(null, null, t('deal.rateMissing'));
+  return cell(c.total, `≈ ${euros(c.total)}`, c.complete ? null : t('deal.without', { list: c.missing.map(m => (MISSING[m] ? t(MISSING[m]) : m)).join(', ') }));
 };
 const partCell = key => (l, s, hh) => {
   const c = buyCost(l, financeOf(s, hh), s);
-  if (c.total == null) return cell(null, null, c.price == null ? 'prix inconnu' : "taux d'emprunt non saisi");
-  return isNum(c[key]) ? cell(c[key], euros(c[key])) : cell(null, null, 'inconnu');
+  if (c.total == null) return cell(null, null, c.price == null ? t('deal.priceUnknown') : t('deal.rateMissing'));
+  return isNum(c[key]) ? cell(c[key], euros(c[key])) : cell(null, null, t('deal.unknown'));
 };
-const perMonth = field => l => (isNum(l[field]) ? cell(l[field] / 12, euros(l[field] / 12)) : cell(null, null, 'inconnu'));
+const perMonth = field => l => (isNum(l[field]) ? cell(l[field] / 12, euros(l[field] / 12)) : cell(null, null, t('deal.unknown')));
 
 // compare.js in buy: [{id, group: 'cout', label, dir: 'low' | null, get(l, s, hh) -> {value, text, note?}}]; value null
 // = unknown (show `text` as the note). These rows replace the rent rows cost, rent_cc, rent_hc, charges, energy, ppm,
 // capped. Rent: null (keep the rent rows).
 export function compareRows(kind) {
   if (kind !== 'buy') return null;
-  const R = (id, label, dir, get) => ({ id, group: 'cout', label, dir, get });
+  const R = (id, dir, get) => ({ id, group: 'cout', label: t(`deal.row.${id}`), dir, get });
   return [
-    R('cost', 'Coût par mois estimé', 'low', costCell),
-    R('price', 'Prix', 'low', l => cell(isNum(l.price) ? l.price : null, isNum(l.price) ? euros(l.price) : null)),
-    R('price_m2', 'Prix au m²', 'low', l => { const v = priceM2Of(l); return cell(v, v != null ? eurosM2(v) : null); }),
-    R('loan', 'Mensualité du prêt', 'low', partCell('loan')),
-    R('insurance', 'Assurance emprunteur', 'low', partCell('insurance')),
-    R('condo', 'Charges de copropriété par mois', 'low', perMonth('condo_fees_year')),
-    R('tax', 'Taxe foncière par mois', 'low', perMonth('property_tax_year')),
-    R('energy', 'Énergie par mois', 'low', l => (isNum(l.energy_cost_month) ? cell(l.energy_cost_month, euros(l.energy_cost_month)) : cell(null, null, 'inconnue'))),
-    R('fees', 'Frais de notaire', 'low', partCell('fees')),
-    R('sale_kind', 'Type de vente', null, l => ({ value: null, text: SALE_KIND_LABEL[l.sale_kind] || (l.sale_kind === 'standard' ? 'vente classique' : 'non précisé') })),
+    R('cost', 'low', costCell),
+    R('price', 'low', l => cell(isNum(l.price) ? l.price : null, isNum(l.price) ? euros(l.price) : null)),
+    R('price_m2', 'low', l => { const v = priceM2Of(l); return cell(v, v != null ? eurosM2(v) : null); }),
+    R('loan', 'low', partCell('loan')),
+    R('insurance', 'low', partCell('insurance')),
+    R('condo', 'low', perMonth('condo_fees_year')),
+    R('tax', 'low', perMonth('property_tax_year')),
+    R('energy', 'low', l => (isNum(l.energy_cost_month) ? cell(l.energy_cost_month, euros(l.energy_cost_month)) : cell(null, null, t('deal.unknownF')))),
+    R('fees', 'low', partCell('fees')),
+    R('sale_kind', null, l => ({ value: null, text: SALE_KIND_LABEL[l.sale_kind] || (l.sale_kind === 'standard' ? t('deal.saleStandard') : t('deal.notStated')) })),
   ];
 }
 
@@ -179,24 +187,24 @@ export function filterDefs(kind) {
   const R = (id, label, short, unit, lo, hi, step, value, more = {}) => ({ id, group: 'prix', label, short, unit, lo, hi, step, bounds: ['max'], digits: 0, value, ...more });
   return {
     ranges: [
-      R('cost', 'Coût par mois estimé', 'Coût par mois', '€', 500, 5000, 50, (l, s, hh) => costCell(l, s, hh).value, { hint: 'mensualité, assurance, charges, énergie et taxe foncière' }),
-      R('price', 'Prix', 'Prix', '€', 50000, 1500000, 5000, l => (isNum(l.price) ? l.price : null)),
-      R('price_m2', 'Prix au m²', 'Prix au m²', '€/m²', 1000, 15000, 100, priceM2Of, { hint: 'prix divisé par la surface annoncée' }),
+      R('cost', t('deal.row.cost'), t('deal.range.costShort'), '€', 500, 5000, 50, (l, s, hh) => costCell(l, s, hh).value, { hint: t('deal.range.costHint') }),
+      R('price', t('deal.row.price'), t('deal.row.price'), '€', 50000, 1500000, 5000, l => (isNum(l.price) ? l.price : null)),
+      R('price_m2', t('deal.row.price_m2'), t('deal.row.price_m2'), '€/m²', 1000, 15000, 100, priceM2Of, { hint: t('deal.range.priceM2Hint') }),
     ],
     flags: [
-      { id: 'new_build', group: 'prix', label: 'Logement neuf', tri: l => (typeof l.new_build === 'boolean' ? l.new_build : null) },
-      { id: 'plain_sale', group: 'prix', label: 'Vente classique', exact: true, tri: l => (l.sale_kind == null ? null : l.sale_kind === 'standard') },
+      { id: 'new_build', group: 'prix', label: t('deal.flag.newBuild'), tri: l => (typeof l.new_build === 'boolean' ? l.new_build : null) },
+      { id: 'plain_sale', group: 'prix', label: t('deal.flag.plainSale'), exact: true, tri: l => (l.sale_kind == null ? null : l.sale_kind === 'standard') },
     ],
     hide: ['cost', 'rent', 'ppm', 'capped'],          // 'cost' is replaced by the range above, same id
   };
 }
 
-// filters.js SORTS in buy: {sorts: [{key, label, dir, group: 'Valeurs', value(l, s, hh)}], hide: rent keys}. Rent: null.
+// filters.js SORTS in buy: {sorts: [{key, label, dir, group: 'values', value(l, s, hh)}], hide: rent keys}. Rent: null.
 export function sortDefs(kind) {
   if (kind !== 'buy') return null;
-  const S = (key, label, value) => ({ key, label, dir: 'asc', group: 'Valeurs', value });
+  const S = (key, value) => ({ key, label: t(`deal.row.${key}`), dir: 'asc', group: 'values', value });
   return {
-    sorts: [S('cost', 'Coût par mois estimé', (l, s, hh) => costCell(l, s, hh).value), S('price', 'Prix', l => (isNum(l.price) ? l.price : null)), S('price_m2', 'Prix au m²', priceM2Of)],
+    sorts: [S('cost', (l, s, hh) => costCell(l, s, hh).value), S('price', l => (isNum(l.price) ? l.price : null)), S('price_m2', priceM2Of)],
     hide: ['cost', 'rent', 'ppm'],
   };
 }
@@ -214,9 +222,10 @@ export function matchNumber(l, n) {
 export function cutLabels(kind) {
   if (kind !== 'buy') return null;
   return {
-    panel: [['price', 'max', 'Prix maximum (€)', 5000], ['price_m2', 'max', 'Prix au m² maximum (€/m²)', 100],
-      ['sale_kind', null, 'Exclure viager, vendu loué, nue-propriété, enchères et ventes de parts']],
-    text: { price: c => `prix d'au plus ${euros(c.max)}`, price_m2: c => `au plus ${eurosM2(c.max)}`, sale_kind: () => 'ventes classiques seulement' },
+    panel: [['price', 'max', t('deal.cut.price'), 5000], ['price_m2', 'max', t('deal.cut.priceM2'), 100],
+      ['sale_kind', null, t('deal.cut.saleKind')]],
+    text: { price: c => t('deal.cutText.price', { amount: euros(c.max) }), price_m2: c => t('deal.cutText.priceM2', { amount: eurosM2(c.max) }),
+      sale_kind: () => t('deal.cutText.saleKind') },
     hide: ['rent', 'furnished', 'ppm', 'employer', 'employer_probable'],
   };
 }
@@ -229,7 +238,7 @@ export function pubDiff(a, primary) {
   const pa = a && isNum(a.price) ? a.price : null, pb = primary && isNum(primary.price) ? primary.price : null;
   if (pa == null || pb == null) return { kind: 'buy', gap: null, text: null };
   const gap = Math.round(pa - pb);
-  return { kind: 'buy', gap, text: gap === 0 ? 'même prix' : `${gap > 0 ? '+' : '−'}${euros(Math.abs(gap))}` };
+  return { kind: 'buy', gap, text: gap === 0 ? t('deal.samePrice') : `${gap > 0 ? '+' : '−'}${euros(Math.abs(gap))}` };
 }
 
 // mapview.js / mapcluster.js: what a bubble says of a sale. Rental: {kind: 'rent'}. Sale: {kind: 'buy', value, text,
@@ -238,23 +247,21 @@ export function pubDiff(a, primary) {
 export function mapBubble(l, s, hh) {
   if (!isSale(l)) return { kind: 'rent' };
   const c = buyCost(l, financeOf(s, hh), s);
-  return { kind: 'buy', value: c.price, text: c.price != null ? euros(c.price) : 'prix inconnu', monthly: c.total != null ? `≈ ${euros(c.total)} par mois` : null };
+  return { kind: 'buy', value: c.price, text: c.price != null ? euros(c.price) : t('deal.priceUnknown'),
+    monthly: c.total != null ? t('deal.perMonthApprox', { amount: euros(c.total) }) : null };
 }
 
-// The words that differ by kind. The rent values are the texts the page shows today, word for word.
-export const WORDS = {
-  rent: {
-    kind: 'rent', choice: 'Louer', price: 'Loyer', priceCC: 'Loyer CC', cost: 'Coût total', costLong: 'Coût total par mois',
-    perMonth: 'par mois', ppm: 'Loyer au m²', budget: 'Loyer maximal (€)', unknownPrice: 'coût inconnu',
-    samePrice: 'même prix', samePubs: 'Même loyer', diffPubs: 'Loyers différents', history: 'Historique du loyer',
-    searchTerm: 'loyer', wanted: 'demande de location ?', listings: 'appartements', mapRange: (lo, hi) => `de ${lo} à ${hi}`,
-  },
-  buy: {
-    kind: 'buy', choice: 'Acheter', price: 'Prix', priceCC: 'Prix', cost: 'Coût par mois estimé', costLong: 'Coût par mois estimé',
-    perMonth: 'par mois', ppm: 'Prix au m²', budget: 'Prix maximal (€)', unknownPrice: 'prix inconnu',
-    samePrice: 'même prix', samePubs: 'Même prix', diffPubs: 'Prix différents', history: 'Historique du prix',
-    searchTerm: 'prix', wanted: "demande d'achat ?", listings: 'appartements', mapRange: (lo, hi) => `de ${lo} à ${hi}`,
-    costHelp: "Coût par mois estimé : mensualité du prêt, assurance emprunteur, charges de copropriété, énergie estimée et taxe foncière. Sans taux d'emprunt saisi, la note se fait sur le prix : 100 % à la moitié du prix maximal, 0 % au prix maximal.",
-    rateMissing: "noté sur le prix : taux d'emprunt non saisi",
-  },
+// The words that differ by kind (read from the catalogue at each access). The French rent values are the texts the
+// page has always shown, word for word. The keys, written out for the catalogue check (i18n.test.js):
+// deal.rent.* and deal.buy.* = the names of KIND_WORDS, plus deal.buy.costHelp and deal.buy.rateMissing.
+const KIND_KEYS = {
+  rent: ['deal.rent.choice', 'deal.rent.price', 'deal.rent.priceCC', 'deal.rent.cost', 'deal.rent.costLong', 'deal.rent.perMonth', 'deal.rent.ppm',
+    'deal.rent.budget', 'deal.rent.unknownPrice', 'deal.rent.samePrice', 'deal.rent.samePubs', 'deal.rent.diffPubs', 'deal.rent.history',
+    'deal.rent.searchTerm', 'deal.rent.wanted', 'deal.rent.listings'],
+  buy: ['deal.buy.choice', 'deal.buy.price', 'deal.buy.priceCC', 'deal.buy.cost', 'deal.buy.costLong', 'deal.buy.perMonth', 'deal.buy.ppm',
+    'deal.buy.budget', 'deal.buy.unknownPrice', 'deal.buy.samePrice', 'deal.buy.samePubs', 'deal.buy.diffPubs', 'deal.buy.history',
+    'deal.buy.searchTerm', 'deal.buy.wanted', 'deal.buy.listings', 'deal.buy.costHelp', 'deal.buy.rateMissing'],
 };
+const kindWords = kind => texts({ kind, mapRange: (lo, hi) => t('deal.mapRange', { lo, hi }) },
+  Object.fromEntries(KIND_KEYS[kind].map(k => [k.slice(k.lastIndexOf('.') + 1), k])));
+export const WORDS = { rent: kindWords('rent'), buy: kindWords('buy') };

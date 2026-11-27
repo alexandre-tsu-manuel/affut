@@ -23,14 +23,6 @@ const PENDING = new Set([
   'extension/popup.html',
   'extension/popup.js',
   'web/static/ext/index.html',
-  'web/static/js/deal.js',
-  'web/static/js/dealview.js',
-  'web/static/js/dupreview.js',
-  'web/static/js/filters.js',
-  'web/static/js/filtersview.js',
-  'web/static/js/gloss.js',
-  'web/static/js/panel.js',
-  'web/static/js/scoring.js',
 ]);
 // The modules that own the language: the names of the languages in their own words, the locales.
 const OWNERS = new Set(['web/static/js/i18n.js']);

@@ -96,3 +96,24 @@ test('a card of lots says which publications are the same flat as the one shown'
   const [g] = buildGroups([L('bienici:a', 1500, 1, true), L('jinka:b', 1520, 1, false), L('inli:c', 1600, 3, false)]);
   assert.equal(nb(pubsText(g)), "2 lots jumeaux du même programme (3 annonces) : aussi à 1 600 € sur in'li (autre lot, +100 €), à 1 520 € sur Jinka (même logement, +20 €)");
 });
+
+test('in English: the facts, the rules, the present state and the decision labels', async () => {
+  const { setLang } = await import('../static/js/i18n.js');
+  const { DECISION_LABELS } = await import('../static/js/dupreview.js');
+  await setLang('en');
+  try {
+    const f = compareFacts({ n_photos: 2, desc_sim: 0.91, facts: { same_commune: false, distance_m: 450, surface: [68, 68.2], rooms: [3, 4], rent: [1480, 1495],
+      reference: ['267', '278'], reference_match: false, agency: ['Agence du Parc', 'agence du parc '], photos: [3, 3], placeholder: [true, false] } });
+    assert.deepEqual(f.same, ['Similar floor areas (68 and 68.2 m²)', 'Same agency (Agence du Parc)', '2 identical photos', 'Nearly identical descriptions (91% in common)']);
+    assert.deepEqual(f.diff, ['Different towns, positions 450 m apart', 'Different number of rooms (3 and 4)', 'Different rents: €1,480 and €1,495, a €15 difference',
+      'Different references (267 and 278)']);
+    assert.deepEqual(f.unknown, ['One of the listings is only known from an email alert']);
+    assert.equal(compareFacts({ n_photos: 1, facts: {} }).same[0], 'One identical photo');
+    assert.equal(ruleText({ rule: 'photo:one' }), 'Only one photo in common: not enough to group them.');
+    assert.equal(ruleText({ rule_at: 'lots:same-floor' }), 'Same photos or same text, two unit numbers on the same floor: taken as two units.');
+    assert.equal(ruleText({ rule: 'toString' }), '');
+    assert.equal(standText({ merged: 'lots' }), 'Currently grouped as twin units');
+    assert.deepEqual(Object.values(DECISION_LABELS), ['Same flat', 'Twin units', 'Different']);
+  } finally { await setLang('fr'); }
+  assert.equal(DECISION_LABELS.same, 'Même appartement');
+});
