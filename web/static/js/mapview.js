@@ -2,6 +2,7 @@
 // Driving zones are contour lines labelled on the line, with a faint fill that lights up under the pointer;
 // walking zones are soft halos around the stations.
 import { h, isNum } from './util.js';
+import { t, num } from './i18n.js';
 import { api, fullOf, S } from './store.js';
 import { journeyFeatures, shownJourney } from './journey.js';
 import { bandOf, BANDS } from './ui.js';
@@ -16,11 +17,12 @@ const STYLES = { light: 'https://tiles.openfreemap.org/styles/positron', dark: '
 const WALK_ALPHA = 0.1;
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const dark = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
-const FONT = ['Noto Sans Bold'], FONT_R = ['Noto Sans Regular'];
+const FONT = ['Noto Sans Bold'], FONT_R = ['Noto Sans Regular'];   // i18n-ok: font names of the map style
 const fc = features => ({ type: 'FeatureCollection', features });
 // The household's words on the map: its destinations by their label, the lines its region puts forward.
 const regionMap = () => { const r = region(); return (r && r.map) || {}; };
-const towards = (mode, fallback) => { const l = destLabelFor(mode, S.settings); return l ? `vers ${l}` : fallback; };
+// fallback: the key of the words used when the household has not named that destination
+const towards = (mode, fallback) => { const l = destLabelFor(mode, S.settings); return l ? t('mapview.towards', { dest: l }) : t(fallback); };
 const emphasisText = sep => EMPHASIS.join(sep);
 const parisOpts = g => ((g.result.subs.paris || {}).options || []);
 
@@ -29,7 +31,7 @@ function loadLib() {
   return new Promise((ok, ko) => {
     document.head.append(h('link', { rel: 'stylesheet', href: LIB + 'maplibre-gl.min.css' }));
     const sc = h('script', { src: LIB + 'maplibre-gl.min.js' });
-    sc.onload = ok; sc.onerror = () => ko(new Error('bibliothèque de carte injoignable'));
+    sc.onload = ok; sc.onerror = () => ko(new Error(t('mapview.libDown')));
     document.head.append(sc);
   });
 }
@@ -144,11 +146,11 @@ function describeZones(map, point) {
   const out = { text: [], step: null };
   if (map.getLayer('walk-fill')) {
     const w = map.queryRenderedFeatures(point, { layers: ['walk-fill'] }).sort((a, b) => a.properties.walk_min - b.properties.walk_min)[0];
-    if (w) out.text.push(`Moins de ${w.properties.walk_min} min à pied de la gare ${w.properties.station}`);
+    if (w) out.text.push(t('mapview.zone.walk', { min: w.properties.walk_min, station: w.properties.station }));
   }
   if (map.getLayer('drive-fill')) {
     const d = map.queryRenderedFeatures(point, { layers: ['drive-fill'] })[0];
-    if (d) { out.step = d.id; out.text.push(`${d.properties.from ? `Entre ${d.properties.from} et ${d.properties.rush_min}` : `Moins de ${d.properties.rush_min}`} min en voiture ${towards('drive', 'de la destination')} en heure de pointe, estimé`); }
+    if (d) { out.step = d.id; out.text.push(t(d.properties.from ? 'mapview.zone.driveBetween' : 'mapview.zone.driveUnder', { from: d.properties.from, min: d.properties.rush_min, dest: towards('drive', 'mapview.dest.of') })); }
   }
   return out;
 }
@@ -158,7 +160,7 @@ export function createMap(ctx) {
   let map = null, ready = false, A = null, groups = [], hovered = null, selected = null, fitted = false, zoneStep = null, selLines = null;
   // bubbles: flats too close on the screen (or at the very same place) are one bubble with their count (cluster.js)
   let bubbles = [], byId = new Map(), ofKey = new Map(), byKey = new Map(), zoomDone = null;
-  const tip = h('div', { class: 'map-tip', role: 'tooltip', hidden: true }), stTip = h('div', { class: 'st-tip', role: 'status', hidden: true }), keysBox = h('div', { class: 'map-bubbles', role: 'group', 'aria-label': 'Points de la carte : flèches pour passer de l\'un à l\'autre, Entrée pour ouvrir' });
+  const tip = h('div', { class: 'map-tip', role: 'tooltip', hidden: true }), stTip = h('div', { class: 'st-tip', role: 'status', hidden: true }), keysBox = h('div', { class: 'map-bubbles', role: 'group', 'aria-label': t('mapview.keysAria') });
   box.parentElement.append(keysBox, tip, stTip);
   const visibleLayers = { drive: true, walk: true, stations: true, listings: true, shops: true, journey: true, busnear: false }, shopMarkers = [];
   let journeyFC = fc([]), busFC = fc([]), journeyKey = null;          // journey of the selected flat to the transit destination, bus lines near it
@@ -196,18 +198,18 @@ export function createMap(ctx) {
   // What a bubble says: "12 appartements ici, de 1 100 à 1 900 € par mois" / the flat itself.
   function describe(b) {
     if (householdKind() === 'buy') return describeSale(b);
-    const gs = b.keys.map(k => byKey.get(k)), costs = gs.map(g => g.l.total_cost_month ?? g.l.rent).filter(isNum), eur = v => `${Math.round(v).toLocaleString('fr-FR')} €`;
-    const price = !costs.length ? 'coût inconnu' : Math.min(...costs) === Math.max(...costs) ? eur(costs[0]) : `de ${eur(Math.min(...costs))} à ${eur(Math.max(...costs))}`;
-    if (b.single) return `Score ${Math.round(gs[0].result.score)}, ${price} par mois, ${gs[0].l.city || 'ville inconnue'}${b.approx ? ', position approximative' : ''}`;
-    return `${b.count} appartements ${b.colocated ? 'au même endroit' : 'proches'}, ${price} par mois${b.approx ? ', position approximative (centre de la commune)' : ''}`;
+    const gs = b.keys.map(k => byKey.get(k)), costs = gs.map(g => g.l.total_cost_month ?? g.l.rent).filter(isNum), eur = v => t('mapview.euro', { v: num(Math.round(v)) });
+    const price = !costs.length ? t('mapview.costUnknown') : Math.min(...costs) === Math.max(...costs) ? eur(costs[0]) : t('mapview.range', { lo: eur(Math.min(...costs)), hi: eur(Math.max(...costs)) });
+    if (b.single) return t('mapview.tip.rent', { score: String(Math.round(gs[0].result.score)), price, city: gs[0].l.city || t('mapview.cityUnknown') }) + (b.approx ? t('mapview.tip.approx') : '');
+    return t(b.colocated ? 'mapview.tip.rentSame' : 'mapview.tip.rentNear', { n: b.count, count: String(b.count), price }) + (b.approx ? t('mapview.tip.approxLong') : '');
   }
   // Buy: "12 appartements proches, de 300 000 € à 420 000 €" / "Score 72, 349 000 €, ≈ 1 920 € par mois, Ville".
   function describeSale(b) {
     const gs = b.keys.map(k => byKey.get(k)), hh = { finance: finance() }, mb = gs.map(g => mapBubble(g.l, null, hh)).filter(x => x.kind === 'buy');
     const prices = mb.map(x => x.value).filter(isNum), lo = Math.min(...prices), hi = Math.max(...prices);
-    const price = !prices.length ? 'prix inconnu' : lo === hi ? euros(lo) : `de ${euros(lo)} à ${euros(hi)}`;
-    if (b.single) { const one = mb[0]; return `Score ${Math.round(gs[0].result.score)}, ${one ? [one.text, one.monthly].filter(Boolean).join(', ') : 'prix inconnu'}, ${gs[0].l.city || 'ville inconnue'}${b.approx ? ', position approximative' : ''}`; }
-    return `${b.count} appartements ${b.colocated ? 'au même endroit' : 'proches'}, ${price}${b.approx ? ', position approximative (centre de la commune)' : ''}`;
+    const price = !prices.length ? t('mapview.priceUnknown') : lo === hi ? euros(lo) : t('mapview.range', { lo: euros(lo), hi: euros(hi) });
+    if (b.single) { const one = mb[0]; return t('mapview.tip.buy', { score: String(Math.round(gs[0].result.score)), price: one ? [one.text, one.monthly].filter(Boolean).join(', ') : t('mapview.priceUnknown'), city: gs[0].l.city || t('mapview.cityUnknown') }) + (b.approx ? t('mapview.tip.approx') : ''); }
+    return t(b.colocated ? 'mapview.tip.buySame' : 'mapview.tip.buyNear', { n: b.count, count: String(b.count), price }) + (b.approx ? t('mapview.tip.approxLong') : '');
   }
   const screenOf = b => { const p = map.project([b.lon, b.lat]); return { x: p.x, y: p.y, r: bubbleRadius(b.count) }; };
   function showTip(b) {
@@ -246,7 +248,7 @@ export function createMap(ctx) {
       keysBox.append(btn);
     }
     vis.forEach((o, i) => { const btn = keysBox.children[i], d = Math.max(o.p.r * 2, 32);
-      btn.dataset.id = o.b.id; btn.tabIndex = (had ? o.b.id === had : i === 0) ? 0 : -1; btn.setAttribute('aria-label', `${describe(o.b)}. ${o.b.single ? 'Entrée : aperçu.' : 'Entrée : lister ces appartements.'}`);
+      btn.dataset.id = o.b.id; btn.tabIndex = (had ? o.b.id === had : i === 0) ? 0 : -1; btn.setAttribute('aria-label', `${describe(o.b)}. ${o.b.single ? t('mapview.key.open') : t('mapview.key.list')}`);
       btn.style.cssText = `left:${o.p.x - d / 2}px;top:${o.p.y - d / 2}px;width:${d}px;height:${d}px`; });
     if (had && ![...keysBox.children].some(c => c.tabIndex === 0) && keysBox.firstChild) keysBox.firstChild.tabIndex = 0;
   }
@@ -284,7 +286,7 @@ export function createMap(ctx) {
     add({ id: 'approx-ring', type: 'line', source: 'approx', paint: { 'line-color': ink, 'line-width': 1.6, 'line-dasharray': [1.5, 1.5], 'line-opacity': 0.8 } });
     // the drive destination: drawn under the bubbles (a page marker would sit above them and hide a flat)
     const w = A.ref.workplace;
-    if (w && isNum(w.lat) && isNum(w.lon) && !map.getSource('workplace')) map.addSource('workplace', { type: 'geojson', data: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [w.lon, w.lat] }, properties: { label: destLabelFor('drive', S.settings) || 'Destination' } }] } });
+    if (w && isNum(w.lat) && isNum(w.lon) && !map.getSource('workplace')) map.addSource('workplace', { type: 'geojson', data: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [w.lon, w.lat] }, properties: { label: destLabelFor('drive', S.settings) || t('mapview.destination') } }] } });
     if (map.getSource('workplace')) {
       add({ id: 'workplace-dot', type: 'circle', source: 'workplace', paint: { 'circle-radius': 6, 'circle-color': ink, 'circle-stroke-color': surface, 'circle-stroke-width': 2.5 } });
       add({ id: 'workplace-label', type: 'symbol', source: 'workplace', layout: { 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.7], 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': ink, 'text-halo-color': surface, 'text-halo-width': 2.5 } });
@@ -308,16 +310,16 @@ export function createMap(ctx) {
       cb.addEventListener('change', () => { visibleLayers[key] = cb.checked; if (ready) applyVisibility(); if (key === 'busnear') drawJourney(); if (key === 'shops' && !cb.checked) { for (const m of shopMarkers) m.remove(); shopMarkers.length = 0; } });
       return h('div', { class: 'layer-row' }, cb, h('div', {}, h('label', { for: `layer-${key}`, text: label }), missing ? h('div', { class: 'missing', text: missing }) : h('div', { class: 'lg' }, legend)));
     };
-    layersBox.replaceChildren(h('details', { open: window.innerWidth >= 900 }, h('summary', { text: 'Calques et légende' }),
-      row('listings', 'Annonces, couleur et chiffre du score', BANDS.slice().reverse().map(([, t], i) => h('span', {}, sw(`var(--sc${i + 1})`, 'dot'), t)).concat(h('span', { text: 'cercle pointillé : position floutée' }),
-h('span', { text: 'contour doré : score de 85 ou plus' }),
-                h('span', { text: 'bulle plus grosse avec un nombre : plusieurs appartements proches ou au même endroit, à la couleur du meilleur ; un clic les liste' }),
-        h('span', { text: 'anneau pointillé serré : position approximative (centre de la commune), pas une adresse' }))),
-      row('drive', `Temps en voiture ${towards('drive', 'vers la destination')} en heure de pointe (estimé)`, A.driveSteps.map((mn, i) => h('span', {}, sw(`var(--zone-${Math.min(5, i + 1)})`, 'zone'), `${mn} min`)).concat(h('span', { text: 'chaque ligne : limite de la durée indiquée' })), A.drive ? null : 'Zones indisponibles : le fichier des temps de trajet est absent.'),
-      row('journey', `Trajet ${towards('transit', 'en transports')} de l'appartement sélectionné`, [h('span', { text: 'pointillé : marche (ou vélo)' }), h('span', { text: 'trait épais : bus, tram, train ou métro, à la couleur de la ligne' }), h('span', { text: 'trajet à pied, bus compris, de l\'horaire choisi dans les réglages' })]),
-      row('busnear', 'Bus près du logement sélectionné', [h('span', { text: 'lignes de bus ayant un arrêt à moins de 600 m de l\'appartement sélectionné, avec leur numéro' })]),
-      row('walk', EMPHASIS.length ? `Marche vers une gare ${emphasisText(' ou ')}` : 'Marche vers une gare', [h('span', {}, sw('var(--zone-walk)', 'halo'), `halo vert : ${A.walkSteps.join(', ')} min, plus dense près de la gare`)], A.walk ? null : 'Zones indisponibles : le fichier des temps de marche est absent.'),
-      row('stations', 'Gares, stations et lignes ferrées', A.lines ? linesLegend() : [h('span', { text: 'Tracé des lignes indisponible : seules les voies du fond de carte sont dessinées.' })])));
+    layersBox.replaceChildren(h('details', { open: window.innerWidth >= 900 }, h('summary', { text: t('mapview.layers') }),
+      row('listings', t('mapview.lg.listings'), BANDS.slice().reverse().map(([, txt], i) => h('span', {}, sw(`var(--sc${i + 1})`, 'dot'), txt)).concat(h('span', { text: t('mapview.lg.blur') }),
+h('span', { text: t('mapview.lg.gold') }),
+                h('span', { text: t('mapview.lg.bubble') }),
+        h('span', { text: t('mapview.lg.approx') }))),
+      row('drive', t('mapview.lg.drive', { dest: towards('drive', 'mapview.dest.to') }), A.driveSteps.map((mn, i) => h('span', {}, sw(`var(--zone-${Math.min(5, i + 1)})`, 'zone'), t('mapview.min', { min: mn }))).concat(h('span', { text: t('mapview.lg.driveLine') })), A.drive ? null : t('mapview.lg.driveMissing')),
+      row('journey', t('mapview.lg.journey', { dest: towards('transit', 'mapview.dest.transit') }), [h('span', { text: t('mapview.lg.journeyWalk') }), h('span', { text: t('mapview.lg.journeyRide') }), h('span', { text: t('mapview.lg.journeyTime') })]),
+      row('busnear', t('mapview.lg.bus'), [h('span', { text: t('mapview.lg.busLines') })]),
+      row('walk', EMPHASIS.length ? t('mapview.lg.walkTo', { lines: emphasisText(t('mapview.or')) }) : t('mapview.lg.walk'), [h('span', {}, sw('var(--zone-walk)', 'halo'), t('mapview.lg.walkHalo', { steps: A.walkSteps.join(', ') }))], A.walk ? null : t('mapview.lg.walkMissing')),
+      row('stations', t('mapview.lg.stations'), A.lines ? linesLegend() : [h('span', { text: t('mapview.lg.linesMissing') })])));
   }
   // Per-line switches grouped by mode. A pressed pictogram is a drawn line.
   function linesLegend() {
@@ -325,18 +327,18 @@ h('span', { text: 'contour doré : score de 85 ou plus' }),
     const refresh = () => { for (const [id, b] of chips) b.setAttribute('aria-pressed', String(!hid.has(id))); saveHidden(); if (ready) styleLines(map, A, selLines); };
     const setAll = (ls, on) => { for (const l of ls) { if (on) hid.delete(l.id); else hid.add(l.id); } refresh(); };
     wrap.append(h('div', { class: 'lines-all' },
-      h('button', { type: 'button', class: 'linkbtn', id: 'lines-show-all', text: 'Tout afficher', onclick: () => setAll(A.lineList, true) }),
-      h('button', { type: 'button', class: 'linkbtn', id: 'lines-hide-all', text: 'Tout masquer', onclick: () => setAll(A.lineList, false) })));
+      h('button', { type: 'button', class: 'linkbtn', id: 'lines-show-all', text: t('mapview.lines.showAll'), onclick: () => setAll(A.lineList, true) }),
+      h('button', { type: 'button', class: 'linkbtn', id: 'lines-hide-all', text: t('mapview.lines.hideAll'), onclick: () => setAll(A.lineList, false) })));
     for (const g of byMode(A.lineList)) {
       const row = h('div', { class: 'lines-mode', role: 'group', 'aria-label': g.label, 'data-mode': g.mode },
-        h('button', { type: 'button', class: 'linkbtn lines-mode-name', text: g.label, title: `Afficher ou masquer toutes les lignes ${g.label}`, onclick: () => setAll(g.lines, g.lines.every(l => hid.has(l.id))) }));
+        h('button', { type: 'button', class: 'linkbtn lines-mode-name', text: g.label, title: t('mapview.lines.toggleMode', { mode: g.label }), onclick: () => setAll(g.lines, g.lines.every(l => hid.has(l.id))) }));
       for (const l of g.lines) {
         const b = h('button', { type: 'button', class: 'line-chip', 'data-line': l.id, 'aria-pressed': String(!hid.has(l.id)), 'aria-label': l.name, title: l.name, onclick: () => { if (hid.has(l.id)) hid.delete(l.id); else hid.add(l.id); refresh(); } }, lineBadge(l));
         chips.set(l.id, b); row.append(b);
       }
       wrap.append(row);
     }
-    wrap.append(h('div', { class: 'lines-note', text: `Trait plus épais : ${EMPHASIS.length ? `${emphasisText(', ')}, ou ` : ''}les lignes des meilleurs trajets ${towards('transit', 'en transports')} de l'appartement sélectionné. Survolez ou touchez une gare pour voir ses lignes.` }));
+    wrap.append(h('div', { class: 'lines-note', text: t(EMPHASIS.length ? 'mapview.lines.noteWith' : 'mapview.lines.note', { lines: emphasisText(', '), dest: towards('transit', 'mapview.dest.transit') }) }));
     return [wrap];
   }
   // Name and lines of the station under the pointer (built from DOM nodes: nothing here is ever parsed as markup).
@@ -388,7 +390,7 @@ h('span', { text: 'contour doré : score de 85 ou plus' }),
       if (zoneStep != null) map.setFeatureState({ source: 'drive', id: zoneStep }, { hover: true });
     }
     zoneBox.hidden = !z.text.length;
-    zoneBox.replaceChildren(...z.text.map(t => h('div', { text: t + '.' })));
+    zoneBox.replaceChildren(...z.text.map(txt => h('div', { text: txt + '.' })));
   }
 
   const self = {
@@ -408,7 +410,7 @@ h('span', { text: 'contour doré : score de 85 ou plus' }),
         map.touchZoomRotate.disableRotation();
         map.addControl(new window.maplibregl.NavigationControl({ showCompass: false }), 'top-right');
         map.on('style.load', () => { ready = true; zoneStep = null; addLayers(); if (!fitted) self.fit(); });
-        map.on('error', e => { if (!ready && e && e.error) fail(`Le fond de carte ne se charge pas (${e.error.message || 'réseau'}). Vérifiez la connexion puis rechargez.`); });
+        map.on('error', e => { if (!ready && e && e.error) fail(t('mapview.tilesDown', { why: e.error.message || t('mapview.network') })); });
         map.on('mousemove', e => { if (touch) return; const k = pick(e.point, 8), b = k && byId.get(k); map.getCanvas().style.cursor = k ? 'pointer' : ''; self.hoverId(k); showTip(b && !b.single ? b : null); ctx.onHover(b && b.single ? b.keys[0] : null); const st = !k && showStation(e.point); if (k) showStation(null); if (st) map.getCanvas().style.cursor = 'help'; showZone(k || st ? null : e.point); });
         let touch = false;
         map.on('touchstart', () => { touch = true; });
@@ -421,7 +423,7 @@ h('span', { text: 'contour doré : score de 85 ou plus' }),
         map.on('moveend', layoutKeys); map.on('movestart', () => { showTip(null); showStation(null); });
         window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { ready = false; map.setStyle(styleUrl()); });
         window.__appartMap = map;                       // for the browser tests
-      } catch (e) { fail(`La carte ne peut pas s'afficher : ${e.message}.`); }
+      } catch (e) { fail(t('mapview.cannotShow', { why: e.message })); }
     },
     update(gs) { groups = gs; redraw(); },
     fit() {
@@ -436,7 +438,7 @@ h('span', { text: 'contour doré : score de 85 ou plus' }),
     featureOf: key => ofKey.get(key) || null,
     // every bubble on the screen: centre and radius in pixels of the map box (tests, and the anchoring of the panel)
     bubbles: () => bubbles.map(b => ({ ...screenOf(b), id: b.id, count: b.count, keys: b.keys, colocated: b.colocated, approx: b.approx, single: b.single })),
-    ms: () => { const t = performance.now(); recluster(); return performance.now() - t; },
+    ms: () => { const t0 = performance.now(); recluster(); return performance.now() - t0; },
     select(key, fly) {
       setState(selected, { selected: false }); selected = key;
       if (ready && map.getSource('listings')) map.getSource('listings').setData(listingData().pts);      // marks the merged bubble holding it
@@ -449,8 +451,8 @@ h('span', { text: 'contour doré : score de 85 ou plus' }),
       for (const m of shopMarkers) m.remove(); shopMarkers.length = 0;
       if (g && ready && visibleLayers.shops) {
         const ar = g.l.area || {};
-        for (const [s, letter, label] of [[ar.supermarket, 'S', 'Supermarché'], [ar.superette, 's', 'Supérette'], [ar.pharmacy, 'P', 'Pharmacie']]) {
-          if (s && isNum(s.lat) && isNum(s.lon)) shopMarkers.push(new window.maplibregl.Marker({ element: h('div', { class: 'shop-marker', title: `${label}${s.name ? ' ' + s.name : ''}, ${Math.round(s.walk_min)} min à pied`, text: letter }) }).setLngLat([s.lon, s.lat]).addTo(map));
+        for (const [s, letter, label] of [[ar.supermarket, 'S', t('mapview.shop.supermarket')], [ar.superette, 's', t('mapview.shop.superette')], [ar.pharmacy, 'P', t('mapview.shop.pharmacy')]]) {
+          if (s && isNum(s.lat) && isNum(s.lon)) shopMarkers.push(new window.maplibregl.Marker({ element: h('div', { class: 'shop-marker', title: t('mapview.shop.title', { label: `${label}${s.name ? ' ' + s.name : ''}`, min: Math.round(s.walk_min) }), text: letter }) }).setLngLat([s.lon, s.lat]).addTo(map));
         }
       }
       drawJourney();
@@ -467,19 +469,19 @@ export function miniMap(el, g) {
   const l = g.l;
   if (!isNum(l.lat) || !isNum(l.lon)) return { destroy() {} };
   let map = null, dead = false;
-  const handle = { destroy() { dead = true; const i = minis.indexOf(handle); if (i >= 0) minis.splice(i, 1); if (map) { map.remove(); map = null; } el.replaceChildren(h('div', { class: 'mini-off', text: 'Carte fermée pour économiser la mémoire. Rouvrez le détail pour la revoir.' })); } };
+  const handle = { destroy() { dead = true; const i = minis.indexOf(handle); if (i >= 0) minis.splice(i, 1); if (map) { map.remove(); map = null; } el.replaceChildren(h('div', { class: 'mini-off', text: t('mapview.mini.closed') })); } };
   minis.push(handle);
   while (minis.length > 3) minis[0].destroy();
-  el.replaceChildren(h('div', { class: 'mini-off', text: 'Chargement de la carte' }));
+  el.replaceChildren(h('div', { class: 'mini-off', text: t('mapview.mini.loading') }));
   assets().then(A => {
     if (dead) return;
     const canvas = h('div', { class: 'mini-canvas' }), cap = h('div', { class: 'mini-cap' });
     el.replaceChildren(canvas, cap);
     map = new window.maplibregl.Map({ container: canvas, style: styleUrl(), center: [l.lon, l.lat], zoom: 12.6, cooperativeGestures: true, dragRotate: false, pitchWithRotate: false, attributionControl: { compact: true },
       locale: {
-        'CooperativeGesturesHandler.WindowsHelpText': 'Ctrl + molette pour zoomer la carte',
-        'CooperativeGesturesHandler.MacHelpText': '⌘ + molette pour zoomer la carte',
-        'CooperativeGesturesHandler.MobileHelpText': 'Deux doigts pour déplacer la carte',
+        'CooperativeGesturesHandler.WindowsHelpText': t('mapview.mini.ctrl'),
+        'CooperativeGesturesHandler.MacHelpText': t('mapview.mini.cmd'),
+        'CooperativeGesturesHandler.MobileHelpText': t('mapview.mini.touch'),
       } });
     map.touchZoomRotate.disableRotation();
     map.addControl(new window.maplibregl.NavigationControl({ showCompass: false }), 'bottom-left');
@@ -492,9 +494,9 @@ export function miniMap(el, g) {
         map.addLayer({ id: 'blur-line', type: 'line', source: 'blur', paint: { 'line-color': color, 'line-width': 1.2, 'line-dasharray': [2, 2] } });
       }
       new window.maplibregl.Marker({ element: h('div', { class: 'pin', 'aria-hidden': 'true' }) }).setLngLat([l.lon, l.lat]).addTo(map);
-      if (A.ref.workplace) new window.maplibregl.Marker({ element: h('div', { class: 'work-marker', text: destLabelFor('drive', S.settings) || 'Destination' }) }).setLngLat([A.ref.workplace.lon, A.ref.workplace.lat]).addTo(map);
-      map.once('idle', () => { if (dead || !map) return; const z = describeZones(map, map.project([l.lon, l.lat])); cap.textContent = z.text.length ? z.text.join('. ') + '.' : 'Hors des zones tracées.'; el.dataset.ready = '1'; });
+      if (A.ref.workplace) new window.maplibregl.Marker({ element: h('div', { class: 'work-marker', text: destLabelFor('drive', S.settings) || t('mapview.destination') }) }).setLngLat([A.ref.workplace.lon, A.ref.workplace.lat]).addTo(map);
+      map.once('idle', () => { if (dead || !map) return; const z = describeZones(map, map.project([l.lon, l.lat])); cap.textContent = z.text.length ? z.text.join('. ') + '.' : t('mapview.mini.outside'); el.dataset.ready = '1'; });
     });
-  }).catch(e => { if (!dead) el.replaceChildren(h('div', { class: 'mini-off', text: `Carte indisponible : ${e.message}.` })); });
+  }).catch(e => { if (!dead) el.replaceChildren(h('div', { class: 'mini-off', text: t('mapview.mini.down', { why: e.message }) })); });
   return handle;
 }

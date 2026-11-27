@@ -493,6 +493,37 @@ def test_spawn_input_and_argv(tmp_path):
     assert argv == ["agent", "--system", str(REPO / "prompts" / "assistant.md"), "--dir", str(d.path("criteria_dir"))]
 
 
+def test_language_reaches_the_agent_input(tmp_path):
+    """The page language of the message (fr or en, French when unknown) is stated to the agent, attached or spawned."""
+    cfg = install(tmp_path)
+    conn = connect(cfg)
+    q.post(conn, "p1", "Hello", lang="en")
+    r, doc = cli(cfg, "wait", "--timeout", "5")
+    assert r.returncode == 0 and doc["type"] == "message" and doc["message"]["lang"] == "en"
+    assert doc["language"] == "The user's interface language is English (en): answer in English."
+    got = {"message": doc["message"], "context": doc["context"]}
+    assert "## Language\n\nThe user's interface language is English (en): answer in English." in assistantcli.spawn_input(
+        "PROMPT", got)
+    cli(cfg, "reply", "--worker", doc["worker"], "--to", str(doc["message"]["id"]), stdin="Hi")
+    q.post(conn, "p1", "Bonjour", lang="fr")
+    q.post(conn, "p1", "Hallo", lang="de")                           # unsupported: stored as unknown, French
+    r, doc = cli(cfg, "wait", "--worker", doc["worker"], "--timeout", "5")
+    assert doc["message"]["lang"] == "fr" and "(fr): answer in French" in doc["language"]
+    assert q.post(conn, "p1", "x")["lang"] is None and q.norm_lang("EN-gb") == "en" and q.norm_lang("de") is None
+    assert "(fr): answer in French" in q.language_note(None)
+    conn.close()
+
+
+def test_schema_gains_the_lang_column_on_an_old_database(tmp_path):
+    conn = sqlite3.connect(tmp_path / "old.db")
+    conn.executescript(q.DDL.replace("    lang        TEXT,\n", ""))
+    assert "lang" not in {r[1] for r in conn.execute("PRAGMA table_info(assistant_messages)")}
+    q.ensure_schema(conn)
+    q.ensure_schema(conn)
+    assert "lang" in {r[1] for r in conn.execute("PRAGMA table_info(assistant_messages)")}
+    conn.close()
+
+
 # ------------------------------------------------------------------------------------------------ setup status
 def test_setup_status_shows_the_assistant(tmp_path):
     cfg = install(tmp_path, "enabled = false\n")

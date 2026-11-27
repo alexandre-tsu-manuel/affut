@@ -17,7 +17,9 @@ import { noticeEl, myName, otherName } from './duoview.js';
 import { mountLogo } from '../brand/logo.js';
 import { drawMenu, bindMenu, openAccount, openModule, maybeOpenSetup, ACCOUNT_HASH } from './accountview.js';
 import { can } from './household.js';
+import { applyStatic, t, list } from './i18n.js';
 
+applyStatic(document);                              // the texts of index.html, in the page's language (i18n.js)
 const $ = id => document.getElementById(id);
 const REFRESH_MS = 3 * 60 * 1000;
 const cards = new Map(), favCards = new Map();
@@ -34,17 +36,18 @@ const ctx = {
     g = g.base || g;
     if (sheetContent) sheetContent.hide();
     sheetContent = null; sheetGroup = g;
-    $('sheet-body').replaceChildren(h('p', { class: 'dim sheet-wait', text: 'Chargement du détail' }));
+    $('sheet-body').replaceChildren(h('p', { class: 'dim sheet-wait', text: t('app.detail.loading') }));
     $('sheet-body').scrollTop = 0;
     if (push && g.code && parseHash().code !== g.code) setUrl(tab, g.code, true);
-    openSheet($('sheet'), { onClose: () => { if (sheetContent) sheetContent.hide(); sheetContent = null; sheetGroup = null; if (parseHash().code) setUrl(tab, null, false); } });
+    // the mini map is released after the sheet has slid away: dropping its WebGL context can block the page for seconds
+    openSheet($('sheet'), { onClose: () => { const gone = sheetContent; if (gone) setTimeout(() => gone.hide(), 350); sheetContent = null; sheetGroup = null; if (parseHash().code) setUrl(tab, null, false); } });
     $('sheet-close').focus({ preventScroll: true });
     // the list holds slim listings: the full one (description, all photos, history...) is fetched now
     let full = g, failed = false;
     try { full = await fullOf(g); } catch { failed = true; }
     if (sheetGroup !== g) return;                      // closed or replaced meanwhile
     sheetContent = buildSheetContent(full);
-    $('sheet-body').replaceChildren(failed ? h('p', { class: 'callout', text: "Le détail complet n'a pas pu être chargé (description, toutes les photos, historique). Vérifiez la connexion puis rouvrez la fiche." }) : null, sheetContent.el);
+    $('sheet-body').replaceChildren(failed ? h('p', { class: 'callout', text: t('app.detail.failed') }) : null, sheetContent.el);
     sheetContent.show();
   },
   hover(key, on_) { if (tab === 'map') map.hover(on_ ? key : null); },
@@ -143,53 +146,53 @@ function drawList(animate, only = null) {
   const reorder = () => { syncChildren(box, els); };
   if (animate && box.children.length && !box.querySelector('.skeleton')) flip(box, reorder); else reorder();
   $('more').hidden = shown.length <= S.limit;
-  $('more-btn').textContent = `Afficher plus (${fmt0(shown.length - S.limit)} restantes)`;
+  $('more-btn').textContent = t('app.more', { n: String(fmt0(shown.length - S.limit)) });
   const c = counts();
   empty.hidden = shown.length > 0;
   if (!shown.length) {
     let title, text, action = null;
-    if (S.loadError) { title = 'Le serveur ne répond pas'; text = `${S.loadError}. Rechargez la page ; si l'erreur persiste, vérifiez que le serveur du tableau de bord tourne.`; }
-    else if (!S.db.present) { title = 'Pas encore de base de données'; text = "La collecte n'a pas encore tourné : aucune annonce à afficher. Lancez une collecte, puis rechargez cette page."; }
-    else if (S.db.error) { title = 'La base ne peut pas être lue'; text = `${S.db.error}. Vérifiez la collecte puis rechargez.`; }
-    else if (!S.groups.length && S.pending === 'loading') { title = 'Chargement des annonces'; text = 'Les annonces arrivent.'; }
-    else if (!S.groups.length) { title = 'Aucune annonce pour le moment'; text = 'La base existe mais ne contient encore aucune annonce. Elles apparaîtront ici après la prochaine collecte.'; }
+    if (S.loadError) { title = t('app.empty.serverTitle'); text = t('app.empty.serverText', { error: S.loadError }); }
+    else if (!S.db.present) { title = t('app.empty.noDbTitle'); text = t('app.empty.noDbText'); }
+    else if (S.db.error) { title = t('app.empty.dbErrorTitle'); text = t('app.empty.dbErrorText', { error: S.db.error }); }
+    else if (!S.groups.length && S.pending === 'loading') { title = t('app.empty.loadingTitle'); text = t('app.empty.loadingText'); }
+    else if (!S.groups.length) { title = t('app.empty.noneTitle'); text = t('app.empty.noneText'); }
     else {
       // friendly dead end: say what hides everything and offer to undo the last thing done (a filter or the search)
       const act = active(), last = lastActive(), q = S.filters.text.trim();
-      title = 'Aucun appartement ne correspond';
-      text = `${act.length ? `${act.length} filtre${act.length > 1 ? 's' : ''} actif${act.length > 1 ? 's' : ''}${q ? ' et une recherche' : ''} : rien ne passe pour le moment. ` : ''}${fmt0(c.total)} annonces suivies, dont ${fmt0(c.cut)} exclues par les seuils, ${fmt0(c.discarded)} écartées et ${fmt0(c.removed)} retirées.`;
+      title = t('app.empty.noMatch');
+      text = `${act.length ? t('app.empty.filters', { n: act.length, search: q ? t('app.empty.andSearch') : '' }) : ''}${t('app.empty.counts', { n: c.total, total: fmt0(c.total), cut: fmt0(c.cut), discarded: fmt0(c.discarded), removed: fmt0(c.removed) })}`;
       const undoText = q && (lastTouched === 'text' || !last);
       action = h('div', { class: 'empty-actions' },
-        undoText ? h('button', { class: 'btn primary', id: 'empty-undo', text: 'Effacer la recherche', onclick: clearSearch })
-          : last ? h('button', { class: 'btn primary', id: 'empty-undo', text: `Retirer le dernier filtre : ${last.label}`, onclick: () => removeOne(last.id) }) : null,
-        act.length + (q ? 1 : 0) > 1 ? h('button', { class: 'btn', id: 'empty-reset', text: 'Tout réinitialiser', onclick: resetFilters }) : null);
+        undoText ? h('button', { class: 'btn primary', id: 'empty-undo', text: t('app.empty.clearSearch'), onclick: clearSearch })
+          : last ? h('button', { class: 'btn primary', id: 'empty-undo', text: t('app.empty.removeLast', { label: last.label }), onclick: () => removeOne(last.id) }) : null,
+        act.length + (q ? 1 : 0) > 1 ? h('button', { class: 'btn', id: 'empty-reset', text: t('app.empty.resetAll'), onclick: resetFilters }) : null);
     }
     empty.replaceChildren(ringsSvg(), h('strong', { text: title }), h('p', { text }), action);
   }
   headline();
 }
 function headline() {
-  const c = counts(), sum = $('summary'), n = shown.length, s = n > 1 ? 's' : '';
+  const c = counts(), sum = $('summary'), n = shown.length;
   if (tab === 'fav') {
-    $('headline').textContent = 'Favoris';
-    sum.textContent = freshFavsText() + (favList().length ? 'Mêmes lignes dans chaque fiche, pour comparer côte à côte.' : '');
+    $('headline').textContent = t('app.head.favourites');
+    sum.textContent = freshFavsText() + (favList().length ? t('app.head.favouritesNote') : '');
     return;
   }
-  if (tab === 'questions') { $('headline').textContent = 'Questions'; sum.textContent = myName() && otherName() ? `Ce qui compte pour toi, ${myName()} : tes réponses règlent ton score et ton classement, pas ceux de ${otherName()}. Aucun montant à donner.` : 'Ce qui compte pour toi, pour régler ton score et ton classement des annonces. Aucun montant à donner.'; return; }
-  if (tab === 'market') { $('headline').textContent = 'Le marché'; sum.textContent = 'Combien d\'annonces sont en ligne, combien arrivent, combien de temps elles restent.'; return; }
-  $('headline').textContent = S.groups.length ? `${fmt0(n)} annonce${s}${n > 1 ? `, ${sortWords()}` : ''}` : 'Vos annonces';
+  if (tab === 'questions') { $('headline').textContent = t('app.head.questions'); sum.textContent = myName() && otherName() ? t('app.head.questionsBoth', { me: myName(), other: otherName() }) : t('app.head.questionsOne'); return; }
+  if (tab === 'market') { $('headline').textContent = t('app.head.market'); sum.textContent = t('app.head.marketNote'); return; }
+  $('headline').textContent = S.groups.length ? `${t('app.head.listings', { n })}${n > 1 ? `, ${sortWords()}` : ''}` : t('app.head.yours');
   if (!S.groups.length && !S.pending) { sum.replaceChildren(); return; }
   // The flats no profile sees by default come in a second answer, right after the first paint (store.js): until they
   // are in, the count of the excluded ones is not known, and the line says so in its place; a failure is said too.
-  const wait = S.pending === 'loading' ? h('span', { class: 'rest-note', id: 'rest-note', role: 'status', text: 'Chargement du reste des annonces…' })
-    : S.pending === 'failed' ? h('span', { class: 'rest-note failed', id: 'rest-note', role: 'status' }, "Le reste des annonces n'a pas pu être chargé : les comptes et les filtres sont incomplets. ",
-      h('button', { id: 'rest-retry', type: 'button', text: 'Réessayer', onclick: () => autoRefresh() }))
-      : S.hubsPending ? h('span', { class: 'rest-note', id: 'rest-note', role: 'status', text: 'Chargement des temps vers les autres gares…' }) : null;
+  const wait = S.pending === 'loading' ? h('span', { class: 'rest-note', id: 'rest-note', role: 'status', text: t('app.rest.loading') })
+    : S.pending === 'failed' ? h('span', { class: 'rest-note failed', id: 'rest-note', role: 'status' }, t('app.rest.failed'),
+      h('button', { id: 'rest-retry', type: 'button', text: t('app.rest.retry'), onclick: () => autoRefresh() }))
+      : S.hubsPending ? h('span', { class: 'rest-note', id: 'rest-note', role: 'status', text: t('app.rest.hubs') }) : null;
   // (the flats detected since the last visit are counted by the "Nouveautés" button beside "Filtres": filtersview.js)
   const gone = listGone();
   drawMapGone(gone);
   sum.replaceChildren(h('span', {},
-    S.pending ? wait : c.cut && !S.view.showCut && !searchAll() ? h('button', { id: 'show-cut', title: myName() ? `Les seuils éliminatoires de ${myName()}, réglés dans « Réglages du score »${otherName() ? ` ; ${otherName()} a les siens` : ''}` : null, text: `${fmt0(c.cut)} autre${c.cut > 1 ? 's' : ''} exclue${c.cut > 1 ? 's' : ''} par vos seuils`, onclick: () => { S.view.showCut = true; saveView(); } }) : '', S.pending ? null : wait),
+    S.pending ? wait : c.cut && !S.view.showCut && !searchAll() ? h('button', { id: 'show-cut', title: myName() ? t('app.cuts.title', { name: myName(), other: otherName() ? t('app.cuts.other', { name: otherName() }) : '' }) : null, text: t('app.cuts.more', { n: c.cut }), onclick: () => { S.view.showCut = true; saveView(); } }) : '', S.pending ? null : wait),
   gone ? goneLine(h('span', { class: 'gone-line', id: 'gone-line' }), gone, 'gone-toggle', toggleRemoved) : null);
 }
 // Withdrawn flats on the list and on the map: the switch "Afficher les retirées" of the filters (off by default),
@@ -205,15 +208,15 @@ function drawSearchNote() {
   if (!split) { el.hidden = true; el.replaceChildren(); return; }
   const { q, hits, shown: n } = split, hidden = hits.length - n, all = searchAll();
   const words = describe(q, S.groups, serverHit(q));
-  const line2 = all ? [h('span', { text: `Filtres et masquages ignorés : ${fmt0(hits.length)} résultat${hits.length > 1 ? 's' : ''} de la recherche. ` }),
-    h('button', { type: 'button', class: 'linkish', id: 'search-filters-back', text: 'rétablir les filtres', onclick: () => { S.filters.all = false; filtersChanged(); } })]
-    : hidden > 0 ? [h('span', { text: `${fmt0(hidden)} ${n ? 'autre' : ''}${n && hidden > 1 ? 's' : ''}${n ? ' ' : ''}résultat${hidden > 1 ? 's' : ''} masqué${hidden > 1 ? 's' : ''} par les filtres. ` }),
-      h('button', { type: 'button', class: 'linkish', id: 'search-show-all', text: 'les afficher', onclick: () => { S.filters.all = true; filtersChanged(); } })]
+  const line2 = all ? [h('span', { text: t('app.search.ignored', { n: hits.length }) }),
+    h('button', { type: 'button', class: 'linkish', id: 'search-filters-back', text: t('app.search.restore'), onclick: () => { S.filters.all = false; filtersChanged(); } })]
+    : hidden > 0 ? [h('span', { text: t(n ? 'app.search.hiddenOther' : 'app.search.hidden', { n: hidden }) }),
+      h('button', { type: 'button', class: 'linkish', id: 'search-show-all', text: t('app.search.showAll'), onclick: () => { S.filters.all = true; filtersChanged(); } })]
       : null;
   el.hidden = false;
   el.replaceChildren(
-    h('div', { class: 'search-understood' }, h('span', { class: 'search-label', text: 'Recherche : ' }), h('span', { id: 'search-words', text: words.join(' · ') }),
-      h('button', { type: 'button', class: 'linkish search-clear', id: 'search-clear', 'aria-label': 'Effacer la recherche', text: 'Effacer', onclick: clearSearch })),
+    h('div', { class: 'search-understood' }, h('span', { class: 'search-label', text: t('app.search.label') }), h('span', { id: 'search-words', text: words.join(' · ') }),
+      h('button', { type: 'button', class: 'linkish search-clear', id: 'search-clear', 'aria-label': t('app.search.clearLabel'), text: t('app.search.clear'), onclick: clearSearch })),
     line2 ? h('div', { class: 'search-hidden', id: 'search-hidden' }, line2) : null);
 }
 function toggleRemoved() { S.view.showRemoved = !S.view.showRemoved; saveView(); }
@@ -240,23 +243,23 @@ const favList = () => keptFav.list;                  // as drawn: a star removed
 // "Bruno a ajouté 2 favoris, Alice 1 favori depuis votre dernière visite."
 function freshFavsText() {
   const by = newFavsBy(); if (!by.length) return '';
-  const parts = by.map((x, i) => `${profileName(x.id)}${i ? '' : ' a ajouté'} ${x.n} favori${x.n > 1 ? 's' : ''}`);
-  return `${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} et ${parts[parts.length - 1]}` : parts[0]} depuis votre dernière visite. `;
+  const parts = by.map((x, i) => t(i ? 'app.favNew.next' : 'app.favNew.first', { name: profileName(x.id), n: x.n }));
+  return t('app.favNew.since', { list: list(parts) });
 }
 function favCount() {
   const n = S.groups.filter(g => stateOf(g).favourite && !isGone(g)).length, fresh = otherNewFavs();      // the withdrawn ones are not counted
   $('fav-count').textContent = n; $('fav-count').hidden = !n;
   $('tabbtn-fav').classList.toggle('news', fresh > 0);
-  $('tabbtn-fav').setAttribute('aria-label', `Favoris, ${n}${fresh ? `, ${fresh} nouveau${fresh > 1 ? 'x' : ''} des autres membres` : ''}`);
+  $('tabbtn-fav').setAttribute('aria-label', t('app.favCount', { n: String(n), fresh: fresh ? t('app.favFresh', { n: fresh }) : '' }));
 }
 // The choices of whose favourites: none alone in the household; "Les miens", one per other member, then "De
 // quelqu'un" (with three members or more) and "En commun". Buttons up to four choices, a list beyond.
 function favChoices() {
   const others = scorers().filter(m => m.id !== S.profile);
   if (!others.length) return [];
-  const mine = canScore() ? 'Les miens' : `Ceux de ${profileName(S.profile)}`;
-  return [['mine', mine], ...others.map(m => [`member:${m.id}`, `Ceux de ${profileName(m.id)}`]),
-    ...(others.length > 1 ? [['any', "De quelqu'un"]] : []), ['all', others.length > 1 ? 'De tout le monde' : 'En commun']];
+  const mine = canScore() ? t('app.fav.mine') : t('app.fav.of', { name: profileName(S.profile) });
+  return [['mine', mine], ...others.map(m => [`member:${m.id}`, t('app.fav.of', { name: profileName(m.id) })]),
+    ...(others.length > 1 ? [['any', t('app.fav.anyone')]] : []), ['all', others.length > 1 ? t('app.fav.everyone') : t('app.fav.common')]];
 }
 function favSeg() {
   const box = $('fav-who'), choices = favChoices();
@@ -266,12 +269,12 @@ function favSeg() {
   const n = v => S.groups.filter(g => (favGone || !isGone(g)) && favBy(stateOf(g), v)).length;
   const pick = v => { S.view.favWho = v; saveView(); renderFav(false); };
   if (choices.length > 4) {
-    box.replaceChildren(h('label', { class: 'fav-who-pick' }, h('span', { text: 'Favoris : ' }),
-      h('select', { id: 'fav-who-select', onchange: e => pick(e.target.value) }, ...choices.map(([v, t]) => h('option', { value: v, selected: favWho() === v, text: `${t} (${n(v)})` })))));
+    box.replaceChildren(h('label', { class: 'fav-who-pick' }, h('span', { text: t('app.fav.label') }),
+      h('select', { id: 'fav-who-select', onchange: e => pick(e.target.value) }, ...choices.map(([v, lbl]) => h('option', { value: v, selected: favWho() === v, text: `${lbl} (${n(v)})` })))));
     return;
   }
-  box.replaceChildren(...choices.map(([v, t]) =>
-    h('button', { type: 'button', role: 'tab', id: `fav-${v.replace(':', '-')}`, 'data-who': v, 'aria-selected': favWho() === v ? 'true' : 'false', text: `${t} (${n(v)})`, onclick: () => pick(v) })));
+  box.replaceChildren(...choices.map(([v, lbl]) =>
+    h('button', { type: 'button', role: 'tab', id: `fav-${v.replace(':', '-')}`, 'data-who': v, 'aria-selected': favWho() === v ? 'true' : 'false', text: `${lbl} (${n(v)})`, onclick: () => pick(v) })));
 }
 function renderFav(animate, keepPlaces = false) { keptFav.compute(keepPlaces); drawFav(animate); }
 function drawFav(animate, only = null) {
@@ -285,9 +288,9 @@ function drawFav(animate, only = null) {
   let line = $('fav-gone');
   if (!line) { line = h('p', { class: 'gone-line fav-gone', id: 'fav-gone', hidden: true }); $('fav-empty').after(line); }
   goneLine(line, goneWords(nGone, favGone, 'fav'), 'fav-gone-toggle', () => { favGone = !favGone; renderFav(false); });
-  if (!list.length) $('fav-empty').replaceChildren(ringsSvg(), h('strong', { text: nGone ? 'Aucun favori encore en ligne' : o ? `${profileName(o)} n'a pas encore de favori` : v === 'all' ? 'Aucun favori en commun pour le moment' : 'Aucun favori pour le moment' }),
-    h('p', { text: nGone ? "Les annonces de ces favoris ont été retirées par les sites. Rien n'est perdu : étoile, note, statut et notes sont gardés, et le favori revient ici si l'annonce est remise en ligne." : v === 'mine' && canWrite() ? "Touchez l'étoile d'une annonce pour la garder ici. Vous pourrez alors comparer votre sélection côte à côte, suivre où vous en êtes et noter vos impressions." : v === 'all' ? "Les annonces que tout le monde a marquées d'une étoile apparaîtront ici, mises en avant." : "Les annonces marquées d'une étoile apparaîtront ici." }),
-    h('button', { class: 'btn primary', text: 'Voir les annonces', onclick: () => setTab('list') }));
+  if (!list.length) $('fav-empty').replaceChildren(ringsSvg(), h('strong', { text: nGone ? t('app.fav.noneOnline') : o ? t('app.fav.noneOf', { name: profileName(o) }) : v === 'all' ? t('app.fav.noneCommon') : t('app.fav.none') }),
+    h('p', { text: nGone ? t('app.fav.textWithdrawn') : v === 'mine' && canWrite() ? t('app.fav.textMine') : v === 'all' ? t('app.fav.textAll') : t('app.fav.textOther') }),
+    h('button', { class: 'btn primary', text: t('app.fav.seeListings'), onclick: () => setTab('list') }));
   headline();
 }
 function ringsSvg() {
@@ -343,8 +346,8 @@ function selectOnMap(key, fly) {
   peek.replaceChildren(photo(g.l, 'ph'),
     h('div', { style: 'min-width:0' }, h('div', { class: 't1' }, ring.el, costText(g.l)),
       h('div', { class: 't2', text: [...factsText(g.l), g.l.city].filter(Boolean).join(', ') }), h('div', { class: 't2' }, destLines(g, true)[0] || null)),
-    h('div', { class: 'pk-actions' }, h('button', { class: 'btn primary', id: 'peek-open', text: 'Détail', onclick: () => ctx.openDetails(g) }),
-      h('button', { class: 'btn ghost', text: 'Fermer', 'aria-label': 'Fermer l\'aperçu', onclick: () => selectOnMap(null) })));
+    h('div', { class: 'pk-actions' }, h('button', { class: 'btn primary', id: 'peek-open', text: t('app.peek.detail'), onclick: () => ctx.openDetails(g) }),
+      h('button', { class: 'btn ghost', text: t('app.peek.close'), 'aria-label': t('app.peek.closeLabel'), onclick: () => selectOnMap(null) })));
   peek.hidden = false;
 }
 
@@ -397,11 +400,11 @@ function settingsChanged() {
 }
 // The panel edits the active profile's formula, and says whose it is.
 function panelTitle() {
-  const t = myName() && !S.formulaOff ? `Réglages du score de ${myName()}` : 'Réglages du score';
+  const title = myName() && !S.formulaOff ? t('app.panel.titleOf', { name: myName() }) : t('app.panel.title');
   // a viewer looks through a member's formula and changes nothing: no panel
   $('panel-toggle').hidden = !canScore();
-  $('panel').setAttribute('aria-label', t); $('panel').querySelector('.panel-head h2').textContent = t;
-  $('panel-toggle').title = myName() && !S.formulaOff ? `La formule de ${myName()} : poids, courbes, seuils éliminatoires${otherName() ? `. ${otherName()} a la sienne.` : ''}` : '';
+  $('panel').setAttribute('aria-label', title); $('panel').querySelector('.panel-head h2').textContent = title;
+  $('panel-toggle').title = myName() && !S.formulaOff ? t('app.panel.toggleTitle', { name: myName(), other: otherName() ? t('app.panel.other', { name: otherName() }) : '' }) : '';
 }
 // One-time notice above the list: the active profile's formula no longer depends on the other's answers.
 function drawNotice() {
@@ -412,7 +415,7 @@ function drawNotice() {
 }
 function markDirty() {
   const d = isDirty(), st = $('panel-state');
-  st.textContent = d ? 'Modifications non enregistrées' : 'Réglages enregistrés';
+  st.textContent = t(d ? 'app.panel.dirty' : 'app.panel.saved');
   st.classList.toggle('dirty', d);
   $('save').disabled = !d;
   $('panel-toggle').classList.toggle('dirty', d);
@@ -450,8 +453,8 @@ function applyRoute(first) {
     if (g) { if (sheetGroup !== g) ctx.openDetails(g, false); }
     // a flat of the second part of the list (excluded by every profile's cuts, or withdrawn): opened when it is in
     else if (S.pending === 'loading') whenWhole().then(() => { if (parseHash().code === r.code) applyRoute(first); });
-    else if (first && S.pending === 'failed') toast("Cette annonce n'a pas pu être chargée : le reste des annonces n'est pas arrivé. Vérifiez la connexion puis rechargez la page.", { error: true });
-    else if (first) { toast("Cette annonce n'est plus dans la base : elle a été retirée depuis longtemps, ou le lien est incomplet.", { error: true }); setUrl(r.tab, null, false); }
+    else if (first && S.pending === 'failed') toast(t('app.route.failed'), { error: true });
+    else if (first) { toast(t('app.route.gone'), { error: true }); setUrl(r.tab, null, false); }
   } else if (sheetGroup) closeSheet($('sheet'));
 }
 
@@ -479,7 +482,7 @@ function setPanel(open) {
 function setPinned(pinned) {
   store.set('appart.panelPinned', pinned ? '1' : '0');
   $('panel-pin').setAttribute('aria-pressed', pinned ? 'true' : 'false');
-  $('panel-pin').textContent = pinned ? 'Épinglé' : 'Épingler';
+  $('panel-pin').textContent = t(pinned ? 'app.panel.pinned' : 'app.panel.pin');
 }
 
 function bindFilters() {
@@ -502,20 +505,20 @@ function bindFilters() {
 }
 
 // ---- freshness indicator: a dot and "à jour il y a 12 min"; per-source details in a popover
-const since = d => { const m = Math.max(0, (Date.now() - d) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${Math.floor(m)} min` : m < 1440 ? `il y a ${Math.floor(m / 60)} h` : `il y a ${Math.floor(m / 1440)} j`; };
+const since = d => { const m = Math.max(0, (Date.now() - d) / 60000); return m < 1 ? t('app.since.now') : m < 60 ? t('app.since.min', { n: Math.floor(m) }) : m < 1440 ? t('app.since.hours', { n: Math.floor(m / 60) }) : t('app.since.days', { n: Math.floor(m / 1440) }); };
 // Leboncoin and SeLoger are not collected by a robot: they come in through alert e-mails and through the pages the
 // Chrome extension sends. One row each (last alert, last capture, when the server says), and the way to the extension.
 const FEEDS = ['leboncoin', 'seloger'];
 function feedsBlock() {
-  const when = (v, word) => (v === undefined ? null : `${word} : ${parseDate(v) ? since(parseDate(v)) : "aucune pour l'instant"}`);
+  const when = (v, word) => (v === undefined ? null : t('app.feeds.when', { word, when: parseDate(v) ? since(parseDate(v)) : t('app.feeds.none') }));
   return h('div', { class: 'fr-feeds', id: 'fr-feeds' },
     ...FEEDS.map(site => { const mail = S.mail ? S.mail[site] ?? null : undefined, cap = S.captures ? S.captures[site] ?? null : undefined;
       const n = ((S.sources.find(s => s.source === site) || {}).counts || {}).active;
       return h('div', { class: 'fr-feed', 'data-site': site }, h('i', { class: 'dot ' + (parseDate(mail) || parseDate(cap) ? '' : 'late') }), h('span', { text: sourceName(site) }),
-        h('span', { class: 'dim', text: n != null ? `${fmt0(n)} en ligne` : '' }),
-        h('span', { class: 'dim fr-feed-when', text: [when(mail, 'dernière alerte mail'), when(cap, 'dernière capture')].filter(Boolean).join(' · ') })); }),
-    h('div', { class: 'dim', text: "Ces deux sites n'ont pas de robot : ils arrivent par les alertes e-mail et par l'extension Chrome." }),
-    h('a', { class: 'btn primary small', id: 'ext-link', href: 'static/ext/index.html', text: "Installer l'extension Chrome" }));
+        h('span', { class: 'dim', text: n != null ? t('app.feeds.online', { n: fmt0(n) }) : '' }),
+        h('span', { class: 'dim fr-feed-when', text: [when(mail, t('app.feeds.lastMail')), when(cap, t('app.feeds.lastCapture'))].filter(Boolean).join(' · ') })); }),
+    h('div', { class: 'dim', text: t('app.feeds.note') }),
+    h('a', { class: 'btn primary small', id: 'ext-link', href: 'static/ext/index.html', text: t('app.feeds.install') }));
 }
 function freshness() {
   const rows = S.sources.filter(s => !FEEDS.includes(s.source)).map(s => ({ s, at: parseDate(s.last_ok_at) }));
@@ -524,15 +527,15 @@ function freshness() {
   const btn = $('fresh');
   const stale = S.db && S.db.stale;
   btn.classList.toggle('late', late || !latest || !!stale); btn.classList.toggle('off', !!S.loadError);
-  $('fresh-text').textContent = S.loadError ? 'hors ligne' : !latest ? 'pas encore de collecte' : `${late ? 'collecte partielle, ' : 'à jour '}${since(latest)}`;
-  btn.setAttribute('aria-label', `Fraîcheur des données : ${$('fresh-text').textContent}. Afficher le détail par site.`);
-  $('fresh-pop').replaceChildren(h('strong', { text: 'Dernière collecte réussie par site' }),
+  $('fresh-text').textContent = S.loadError ? t('app.fresh.offline') : !latest ? t('app.fresh.never') : t(late ? 'app.fresh.partial' : 'app.fresh.upToDate', { since: since(latest) });
+  btn.setAttribute('aria-label', t('app.fresh.label', { text: $('fresh-text').textContent }));
+  $('fresh-pop').replaceChildren(h('strong', { text: t('app.fresh.lastOk') }),
     ...rows.map(r => h('div', { class: 'fr-row' }, h('i', { class: 'dot ' + (!r.at || Date.now() - r.at > 3 * 3600e3 ? 'late' : '') }), h('span', { text: sourceName(r.s.source) }),
-      h('span', { class: 'dim', text: r.at ? since(r.at) : 'jamais' }), h('span', { class: 'dim', text: `${fmt0((r.s.counts || {}).active || 0)} en ligne` }))),
-    rows.length ? null : h('div', { class: 'dim', text: 'Aucune collecte enregistrée.' }),
+      h('span', { class: 'dim', text: r.at ? since(r.at) : t('app.fresh.neverOk') }), h('span', { class: 'dim', text: t('app.feeds.online', { n: fmt0((r.s.counts || {}).active || 0) }) }))),
+    rows.length ? null : h('div', { class: 'dim', text: t('app.fresh.noCollection') }),
     feedsBlock(),
-    stale ? h('div', { class: 'callout', text: `La base n'a pas pu être relue à l'instant (${stale}). Les annonces affichées sont celles de la dernière lecture réussie.` }) : null,
-    h('div', { class: 'dim', text: `Cette page se met à jour toute seule toutes les ${REFRESH_MS / 60000} minutes.` }));
+    stale ? h('div', { class: 'callout', text: t('app.fresh.stale', { stale }) }) : null,
+    h('div', { class: 'dim', text: t('app.fresh.auto', { n: String(REFRESH_MS / 60000) }) }));
 }
 
 // ---- periodic reload: keeps the scroll position and any unsaved slider change
@@ -550,7 +553,7 @@ async function autoRefresh() {
     if (r.added.length) {
       const n = r.added.length, pill = $('new-pill');
       pill.dataset.n = String((+pill.dataset.n || 0) + n);
-      pill.textContent = `${pill.dataset.n} nouvelle${+pill.dataset.n > 1 ? 's' : ''} annonce${+pill.dataset.n > 1 ? 's' : ''}`;
+      pill.textContent = t('app.pill', { n: +pill.dataset.n });
       pill.hidden = false;
     }
   } catch (e) { S.loadError = e.message; }
@@ -581,7 +584,7 @@ async function main() {
   try { firstVisit = !sessionStorage.getItem('appart.intro'); sessionStorage.setItem('appart.intro', '1'); } catch { /* ignore */ }
   const splash = $('splash'), holder = $('splash-logo');
   $('logo').classList.add('hold');
-  logo = mountLogo($('logo'), { variant: 'lockup', size: 34, state: 'idle', label: 'Affût' });
+  logo = mountLogo($('logo'), { variant: 'lockup', size: 34, state: 'idle', label: 'Affût' });      // i18n-ok: the product's name
   const big = mountLogo(holder, { variant: 'lockup', size: isPhone() ? 64 : 112, state: 'loading', interactive: false });
   let introDone = Promise.resolve();
   if (firstVisit && !reduced) { big.setState('intro'); introDone = new Promise(done => setTimeout(done, 1650)); }
@@ -611,14 +614,14 @@ async function main() {
 
   $('save').addEventListener('click', async () => {
     $('save').disabled = true;
-    try { await saveSettings(); markDirty(); toast(myName() && !S.formulaOff ? `Réglages de ${myName()} enregistrés.${otherName() ? ` Ceux de ${otherName()} ne changent pas.` : ''}` : 'Réglages enregistrés.'); }
-    catch (e) { markDirty(); toast("L'enregistrement des réglages a échoué. Vérifiez la connexion puis réessayez.", { error: true }); }
+    try { await saveSettings(); markDirty(); toast(myName() && !S.formulaOff ? t('app.saved.mine', { name: myName(), other: otherName() ? t('app.saved.otherUnchanged', { name: otherName() }) : '' }) : t('app.saved.plain')); }
+    catch (e) { markDirty(); toast(t('app.saved.failed'), { error: true }); }
   });
   $('reset').addEventListener('click', () => {
     const before = clone(S.draft);
     resetDraft();
     buildPanel($('panel-body'), settingsChanged); settingsChanged();
-    toast('Réglages remis aux valeurs par défaut. Ils ne sont pas encore enregistrés.', { action: 'Annuler', onAction: () => { S.draft = before; buildPanel($('panel-body'), settingsChanged); settingsChanged(); } });
+    toast(t('app.reset.done'), { action: t('app.undo'), onAction: () => { S.draft = before; buildPanel($('panel-body'), settingsChanged); settingsChanged(); } });
   });
   window.addEventListener('beforeunload', e => { if (dirtyProfiles().length) { e.preventDefault(); e.returnValue = ''; } });
 

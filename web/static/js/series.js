@@ -1,6 +1,8 @@
 // "Marché" tab, the pure part (no DOM): time buckets at three granularities, nearest point for the chart readout,
 // score bands, and which categories of a breakdown are drawn. Shared by the page and by the tests (node --test).
 
+import { t, locale } from './i18n.js';
+
 // ---- nearest point: index of the value of a sorted array closest to v (the left one on a tie); -1 when empty
 export function nearest(sorted, v) {
   if (!sorted.length) return -1;
@@ -10,7 +12,7 @@ export function nearest(sorted, v) {
 }
 
 // ---- time series. events: [{t: ISO date, new, removed}] (one per minute with something seen, from api/market).
-export const GRANS = [['run', 'Par collecte'], ['hour', 'Par heure'], ['day', 'Par jour']];
+export const GRANS = [['run', t('series.gran.run')], ['hour', t('series.gran.hour')], ['day', t('series.gran.day')]];
 export const RUN_GAP_MS = 20 * 60000;          // sightings less than 20 min apart belong to one collection run
 export const CAPS = { run: 60, hour: 72, day: Infinity };     // how many of the latest points a chart shows
 const parse = events => (events || []).map(e => ({ t: Date.parse(e.t), new: +e.new || 0, stock: +e.initial || 0, removed: +e.removed || 0 })).filter(e => Number.isFinite(e.t)).sort((a, b) => a.t - b.t);
@@ -58,20 +60,20 @@ const dmy = d => `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()}`
 export function stampLabel(b, gran) {
   const d = new Date(b.t0);
   if (gran === 'day') return dmy(d);
-  if (gran === 'hour') return `${dmy(d)}, de ${hm(d)} à ${hm(new Date(b.t1))}`;
-  return `${dmy(new Date(b.t1))} à ${hm(new Date(b.t1))}`;
+  if (gran === 'hour') return t('series.stamp.hour', { date: dmy(d), from: hm(d), to: hm(new Date(b.t1)) });
+  return t('series.stamp.run', { date: dmy(new Date(b.t1)), time: hm(new Date(b.t1)) });
 }
 // Axis tick: the day for days; the hour (with the day when the axis spans several) otherwise.
 export function tickLabel(x, gran, multiDay) {
   const d = new Date(x), day = `${p2(d.getDate())}/${p2(d.getMonth() + 1)}`;
   if (gran === 'day') return day;
-  const h = gran === 'hour' ? `${d.getHours()} h` : hm(d);
+  const h = gran === 'hour' ? t('series.tickHour', { h: String(d.getHours()) }) : hm(d);
   return multiDay ? `${day} ${h}` : h;
 }
 export const spansDays = points => points.length > 1 && new Date(points[0].x).toDateString() !== new Date(points[points.length - 1].x).toDateString();
 
 // ---- score bands: ten bands of 10 points, the last one holding 100
-export const SCORE_BANDS = Array.from({ length: 10 }, (_, i) => (i === 9 ? '90 à 100' : `${i * 10} à ${i * 10 + 9}`));
+export const SCORE_BANDS = Array.from({ length: 10 }, (_, i) => t('series.band', { lo: String(i * 10), hi: String(i === 9 ? 100 : i * 10 + 9) }));
 export function scoreBand(score) {
   if (typeof score !== 'number' || !Number.isFinite(score)) return null;
   return SCORE_BANDS[Math.min(9, Math.max(0, Math.floor(score / 10)))];
@@ -88,7 +90,7 @@ export function categoryStats(obs, of, names = null) {
     const s = by.get(name); s.n++; if (o.removed) s.events++;
   }
   const out = [...by.values()];
-  return names ? out : out.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'fr'));
+  return names ? out : out.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, locale()));
 }
 // Default choice: the `max` categories with the most data among those reaching `min` observed removals.
 export function defaultSlots(stats, { min, max, size }) {
@@ -156,13 +158,13 @@ export function ageTicks(xMax, n = 6) {
 export function ageLabel(x) {
   if (!(x > 0)) return '0';
   const hours = Math.round(x * 24), d = Math.floor(hours / 24), hh = hours - d * 24;
-  if (!hours) return "moins d'1 h";
-  if (x >= 10 || !hh) return `${x >= 10 ? Math.round(x) : d} j`;
-  return d ? `${d} j ${hh} h` : `${hh} h`;
+  if (!hours) return t('series.age.underHour');
+  if (x >= 10 || !hh) return t('series.age.days', { d: String(x >= 10 ? Math.round(x) : d) });
+  return d ? t('series.age.daysHours', { d: String(d), h: String(hh) }) : t('series.age.hours', { h: String(hh) });
 }
 // A length of observation in days as words: "38 heures", "2,5 jours", "12 jours".
 export function spanLabel(days) {
   if (!(days >= 0)) return '?';
-  if (days < 2) { const hh = Math.max(1, Math.round(days * 24)); return `${hh} heure${hh > 1 ? 's' : ''}`; }
-  return days < 10 ? `${String(Math.round(days * 10) / 10).replace('.', ',')} jours` : `${Math.round(days)} jours`;
+  if (days < 2) { const hh = Math.max(1, Math.round(days * 24)); return t('series.span.hours', { n: hh }); }
+  return t('series.span.days', { n: days < 10 ? Math.round(days * 10) / 10 : Math.round(days) });
 }

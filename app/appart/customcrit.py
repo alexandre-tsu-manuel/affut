@@ -29,6 +29,8 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+from .texts import Bi
+
 log = logging.getLogger("appart.customcrit")
 
 EVAL_VERSION = 1                         # changes every version: bump when the evaluation itself changes
@@ -54,15 +56,27 @@ DEFAULTS = {"max_active": 8, "batch_size": 5, "per_run_cap": 20, "timeout_second
             # analysers (§8.8): photo calls, daily cap, photos per call, limits, module time
             "photo_per_run_cap": 10, "calls_per_day": 150, "max_photos": 4, "max_model": 8, "max_total": 30,
             "module_seconds": 120}
-PHOTOS_REFUSED = "non disponible dans cette version (relecture des photos par critère)"
-SCHOOL_REFUSED = ("la distance à une école n'est pas disponible dans cette version (aucune école dans les données "
-                  "de la région) ; la méthode « model » lit seulement ce que l'annonce écrit")
-METHOD_TEXT = {"model": "lu par le modèle", "keyword": "mot-clé dans le texte", "field": "donnée de l'annonce",
-               "poi": "distance à un lieu", "photos": "photos lues par le modèle", "plan": "plan lu par le modèle",
-               "module": "calculé par un module du serveur", "none": ""}
-ANALYZER_TEXT = {"text": "texte lu par le modèle", "photos": "photos lues par le modèle",
-                 "plan": "plan lu par le modèle", "field": "donnée de l'annonce", "keyword": "mot-clé dans le texte",
-                 "poi": "distance à un lieu"}
+# Texts shown by the page carry their English version (appart.texts.Bi: French everywhere else)
+PHOTOS_REFUSED = Bi("non disponible dans cette version (relecture des photos par critère)",
+                    "not available in this version (photo reading per criterion)")
+SCHOOL_REFUSED = Bi("la distance à une école n'est pas disponible dans cette version (aucune école dans les données "
+                    "de la région) ; la méthode « model » lit seulement ce que l'annonce écrit",
+                    "the distance to a school is not available in this version (no school in the region's data); "
+                    "the “model” method only reads what the listing says")
+METHOD_TEXT = {"model": Bi("lu par le modèle", "read by the model"),
+               "keyword": Bi("mot-clé dans le texte", "keyword in the text"),
+               "field": Bi("donnée de l'annonce", "listing data"), "poi": Bi("distance à un lieu", "distance to a place"),
+               "photos": Bi("photos lues par le modèle", "photos read by the model"),
+               "plan": Bi("plan lu par le modèle", "floor plan read by the model"),
+               "module": Bi("calculé par un module du serveur", "computed by a server module"), "none": ""}
+ANALYZER_TEXT = {"text": Bi("texte lu par le modèle", "text read by the model"),
+                 "photos": Bi("photos lues par le modèle", "photos read by the model"),
+                 "plan": Bi("plan lu par le modèle", "floor plan read by the model"),
+                 "field": Bi("donnée de l'annonce", "listing data"),
+                 "keyword": Bi("mot-clé dans le texte", "keyword in the text"),
+                 "poi": Bi("distance à un lieu", "distance to a place")}
+NUMBER_EXPECTED = Bi("nombre attendu", "number expected")
+LETTER_EXPECTED = Bi("lettre de A à G attendue", "letter from A to G expected")
 
 # ---- FIELD_PATHS (§8.5): path -> (type, origin) ---------------------------------------------------------------------
 # types: int, num, bool, yesno ('yes'/'no'), letter (A < G), text. Origins: listing (its column), feature
@@ -98,6 +112,11 @@ POI_TEXT = {"supermarket": "un supermarché", "superette": "une supérette", "or
             "fast_food": "une restauration rapide", "market": "un marché", "culture": "un lieu culturel",
             "sport": "un équipement sportif", "pool": "une piscine", "pitch": "un terrain de sport",
             "park": "un parc ou jardin", "station": "une gare"}
+POI_TEXT_EN = {"supermarket": "a supermarket", "superette": "a convenience store", "organic": "an organic shop",
+               "pharmacy": "a pharmacy", "bakery": "a bakery", "restaurant": "a restaurant, café or bar",
+               "fast_food": "a fast-food outlet", "market": "a market", "culture": "a cultural venue",
+               "sport": "a sports facility", "pool": "a swimming pool", "pitch": "a sports pitch",
+               "park": "a park or garden", "station": "a station"}
 SCHOOL_WORDS = ("school", "ecole", "école", "college", "collège", "lycee", "lycée", "creche", "crèche")
 POI_SEARCH_KM = 8.0
 PARK_SEARCH_KM = 3.0
@@ -264,70 +283,75 @@ def spec_errors(method: str, answer: str, spec) -> list[dict]:
         errs.append({"path": "spec" + (f".{path}" if path else ""), "message": msg})
 
     if not isinstance(spec, dict):
-        e("", "objet JSON attendu")
+        e("", Bi("objet JSON attendu", "JSON object expected"))
         return errs
     if method == "model":
         if spec:
-            e("", "la méthode « model » ne prend aucun paramètre ({})")
+            e("", Bi("la méthode « model » ne prend aucun paramètre ({})", "the “model” method takes no parameter ({})"))
     elif method == "keyword":
         for k in spec:
             if k not in ("any", "none", "absent"):
-                e(k, "clé inconnue (any, none, absent)")
+                e(k, Bi("clé inconnue (any, none, absent)", "unknown key (any, none, absent)"))
         for k in ("any", "none"):
             v = spec.get(k, [])
             if not isinstance(v, list) or len(v) > 20 or not all(isinstance(x, str) and fold(x) for x in v):
-                e(k, "liste de 20 expressions au plus, chacune avec au moins une lettre ou un chiffre")
+                e(k, Bi("liste de 20 expressions au plus, chacune avec au moins une lettre ou un chiffre",
+                         "list of at most 20 expressions, each with at least one letter or digit"))
             elif any(len(x) > 80 for x in v):
-                e(k, "80 caractères au plus par expression")
+                e(k, Bi("80 caractères au plus par expression", "at most 80 characters per expression"))
         if not (spec.get("any") or spec.get("none")):
-            e("any", "au moins une expression dans « any » ou « none »")
+            e("any", Bi("au moins une expression dans « any » ou « none »", "at least one expression in “any” or “none”"))
         if spec.get("absent", "unknown") not in ("unknown", "no"):
-            e("absent", "« unknown » ou « no »")
+            e("absent", Bi("« unknown » ou « no »", "“unknown” or “no”"))
     elif method == "field":
         kind = _path_type(spec.get("path"))
         if kind is None:
-            e("path", "chemin inconnu : voir customcrit.FIELD_PATHS (floor, dpe, sheet.kitchen_layout, "
-                      "dest.<id>.minutes…)")
+            e("path", Bi("chemin inconnu : voir customcrit.FIELD_PATHS (floor, dpe, sheet.kitchen_layout, "
+                         "dest.<id>.minutes…)",
+                         "unknown path: see customcrit.FIELD_PATHS (floor, dpe, sheet.kitchen_layout, dest.<id>.minutes…)"))
             return errs
         for k in spec:
             if k not in ("path", "op", "value", "zero", "full"):
-                e(k, "clé inconnue (path, op, value ; pour une note : zero, full)")
+                e(k, Bi("clé inconnue (path, op, value ; pour une note : zero, full)",
+                         "unknown key (path, op, value; for a score: zero, full)"))
         if answer == "scale":
             if kind not in ("int", "num", "letter"):
-                e("path", "une note demande une valeur numérique ou une lettre (dpe, ges)")
+                e("path", Bi("une note demande une valeur numérique ou une lettre (dpe, ges)",
+                             "a score needs a numeric value or a letter (dpe, ges)"))
                 return errs
             for k in ("zero", "full"):
                 if _num_of(spec.get(k), kind) is None:
-                    e(k, "nombre attendu" if kind != "letter" else "lettre de A à G attendue")
+                    e(k, NUMBER_EXPECTED if kind != "letter" else LETTER_EXPECTED)
             if not errs and _num_of(spec["zero"], kind) == _num_of(spec["full"], kind):
-                e("full", "doit différer de « zero »")
+                e("full", Bi("doit différer de « zero »", "must differ from “zero”"))
         else:
             op = spec.get("op")
             if op not in OPS:
-                e("op", "opérateur parmi " + ", ".join(OPS))
+                e("op", Bi("opérateur parmi " + ", ".join(OPS), "operator among " + ", ".join(OPS)))
             elif "value" not in spec:
-                e("value", "valeur attendue")
+                e("value", Bi("valeur attendue", "value expected"))
             elif op == "in":
                 if not isinstance(spec["value"], list) or not spec["value"]:
-                    e("value", "liste attendue avec « in »")
+                    e("value", Bi("liste attendue avec « in »", "list expected with “in”"))
             elif op in (">=", "<=", ">", "<") and _num_of(spec["value"], kind) is None:
-                e("value", "nombre attendu" if kind != "letter" else "lettre de A à G attendue")
+                e("value", NUMBER_EXPECTED if kind != "letter" else LETTER_EXPECTED)
     elif method == "poi":
         cat = str(spec.get("category") or "")
         if any(w in cat.lower() for w in SCHOOL_WORDS):
             e("category", SCHOOL_REFUSED)
             return errs
         if cat not in POI_CATEGORIES:
-            e("category", "catégorie parmi " + ", ".join(POI_CATEGORIES))
+            e("category", Bi("catégorie parmi " + ", ".join(POI_CATEGORIES), "category among " + ", ".join(POI_CATEGORIES)))
         for k in spec:
             if k not in ("category", "max_walk_min", "full_min", "zero_min"):
-                e(k, "clé inconnue (category, max_walk_min ; pour une note : full_min, zero_min)")
+                e(k, Bi("clé inconnue (category, max_walk_min ; pour une note : full_min, zero_min)",
+                         "unknown key (category, max_walk_min; for a score: full_min, zero_min)"))
         if answer == "scale":
             full, zero = spec.get("full_min"), spec.get("zero_min")
             if not _is_num(full) or not _is_num(zero) or not 0 <= full < zero <= 120:
-                e("zero_min", "minutes à pied : 0 ≤ full_min < zero_min ≤ 120")
+                e("zero_min", Bi("minutes à pied : 0 ≤ full_min < zero_min ≤ 120", "walking minutes: 0 ≤ full_min < zero_min ≤ 120"))
         elif not _is_num(spec.get("max_walk_min")) or not 0 < spec["max_walk_min"] <= 120:
-            e("max_walk_min", "minutes à pied, de 1 à 120")
+            e("max_walk_min", Bi("minutes à pied, de 1 à 120", "walking minutes, from 1 to 120"))
     return errs
 
 
@@ -341,17 +365,17 @@ def clean_fields(fields: dict, partial: bool = False) -> tuple[dict, list[dict]]
     errs: list[dict] = []
     out: dict = {}
     if not isinstance(fields, dict):
-        return {}, [{"path": "", "message": "objet JSON attendu"}]
+        return {}, [{"path": "", "message": Bi("objet JSON attendu", "JSON object expected")}]
     for k in fields:
         if k not in FIELD_KEYS:
-            errs.append({"path": k, "message": "clé inconnue"})
+            errs.append({"path": k, "message": Bi("clé inconnue", "unknown key")})
     for key, size in (("label", LABEL_MAX), ("phrase", PHRASE_MAX)):
         if key in fields or not partial:
             text = _clean_text(fields.get(key), 10_000)
             if not text:
-                errs.append({"path": key, "message": "vide"})
+                errs.append({"path": key, "message": Bi("vide", "empty")})
             elif len(text) > size:
-                errs.append({"path": key, "message": f"{size} caractères au plus"})
+                errs.append({"path": key, "message": Bi(f"{size} caractères au plus", f"at most {size} characters")})
             out[key] = text[:size]
     for key, allowed, default in (("answer", PAGE_ANSWERS, "tri"), ("polarity", POLARITIES, "good"),
                                   ("method", PAGE_METHODS, "model"), ("group", GROUPS, "Logement"),
@@ -360,14 +384,18 @@ def clean_fields(fields: dict, partial: bool = False) -> tuple[dict, list[dict]]
             v = fields.get(key)
             v = default if v is None else v
             if v not in allowed:
+                server = v in ANSWERS + METHODS
                 more = (" (« number », « enum » et « module » : critère écrit sur le serveur, "
-                        "python -m appart criteria new)") if v in ANSWERS + METHODS else ""
-                errs.append({"path": key, "message": "valeur parmi " + ", ".join(allowed) + more})
+                        "python -m appart criteria new)") if server else ""
+                more_en = (" (“number”, “enum” and “module”: a criterion written on the server, "
+                           "python -m appart criteria new)") if server else ""
+                errs.append({"path": key, "message": Bi("valeur parmi " + ", ".join(allowed) + more,
+                                                        "value among " + ", ".join(allowed) + more_en)})
             out[key] = v
     if "spec" in fields or not partial:
         spec = _spec_obj(fields.get("spec"))
         if spec is None:
-            errs.append({"path": "spec", "message": "objet JSON attendu"})
+            errs.append({"path": "spec", "message": Bi("objet JSON attendu", "JSON object expected")})
             spec = {}
         out["spec"] = spec
     for key in ("cut", "uses_photos"):
@@ -375,7 +403,7 @@ def clean_fields(fields: dict, partial: bool = False) -> tuple[dict, list[dict]]
             v = fields.get(key)
             v = False if v is None else v
             if not isinstance(v, bool):
-                errs.append({"path": key, "message": "vrai ou faux"})
+                errs.append({"path": key, "message": Bi("vrai ou faux", "true or false")})
             out[key] = v is True
     if out.get("uses_photos"):
         errs.append({"path": "uses_photos", "message": PHOTOS_REFUSED})
@@ -383,19 +411,20 @@ def clean_fields(fields: dict, partial: bool = False) -> tuple[dict, list[dict]]
         w = fields.get("weight")
         w = 4 if w is None else w
         if not _is_num(w) or not 0 <= w <= 100:
-            errs.append({"path": "weight", "message": "nombre de 0 à 100"})
+            errs.append({"path": "weight", "message": Bi("nombre de 0 à 100", "number from 0 to 100")})
             w = 4
         out["weight"] = float(w)
     if "position" in fields:
         p = fields["position"]
         if not isinstance(p, int) or isinstance(p, bool) or p < 0:
-            errs.append({"path": "position", "message": "entier positif ou nul"})
+            errs.append({"path": "position", "message": Bi("entier positif ou nul", "integer, zero or more")})
         else:
             out["position"] = p
     if fields.get("id") is not None:
         cid = fields["id"]
         if not isinstance(cid, str) or not ID_RE.match(cid) or len(cid) > ID_MAX:
-            errs.append({"path": "id", "message": "x_ suivi de minuscules, chiffres et _ (32 caractères au plus)"})
+            errs.append({"path": "id", "message": Bi("x_ suivi de minuscules, chiffres et _ (32 caractères au plus)",
+                                                     "x_ followed by lower-case letters, digits and _ (at most 32 characters)")})
         else:
             out["id"] = cid
     if not partial and not any(e["path"] in ("method", "answer", "spec") for e in errs):
@@ -509,7 +538,8 @@ def add(conn, fields: dict, by: str, *, expect_revision=None, max_active: int | 
         taken = {r["id"] for r in rs}
         if clean.get("id"):
             if clean["id"] in taken:
-                raise Refused([{"path": "id", "message": f"identifiant déjà pris (jamais réutilisé) : {clean['id']}"}])
+                raise Refused([{"path": "id", "message": Bi(f"identifiant déjà pris (jamais réutilisé) : {clean['id']}",
+                                                        f"identifier already taken (never reused): {clean['id']}")}])
             cid = clean["id"]
         else:
             cid = slug_id(clean["label"], taken)
@@ -544,7 +574,7 @@ def update(conn, criterion_id: str, fields: dict, by: str, *, expect_revision=No
     "jobs"}. Raises NotFound, Refused, Limit, Stale."""
     part, errs = clean_fields(fields, partial=True)
     if "id" in part and part["id"] != criterion_id:
-        errs.append({"path": "id", "message": "l'identifiant ne change pas"})
+        errs.append({"path": "id", "message": Bi("l'identifiant ne change pas", "the identifier cannot change")})
     if errs:
         raise Refused(errs)
     now = now or _now()
@@ -863,8 +893,10 @@ def _linear(x: float, zero: float, full: float) -> float:
 
 
 def _out(value: str, score, evidence: str, hash_: str) -> dict:
+    # a text of the method itself (Bi) keeps its English version for a trial (served at once, never stored as such)
+    shown = evidence if isinstance(evidence, Bi) and len(evidence) <= EVIDENCE_MAX else str(evidence or "")[:EVIDENCE_MAX]
     return {"status": "ok", "value": value, "score": score, "confidence": 1.0 if value != "unknown" else 0.0,
-            "evidence": str(evidence or "")[:EVIDENCE_MAX], "input_hash": hash_, "error": None}
+            "evidence": shown, "input_hash": hash_, "error": None}
 
 
 def _tri(ok, evidence: str, hash_: str) -> dict:
@@ -892,13 +924,13 @@ def eval_keyword(crit: dict, l: dict) -> dict | None:
         return [t for t in terms if fold(t) and f" {fold(t)} " in text]
     yes, no = found(spec.get("any") or []), found(spec.get("none") or [])
     if yes and no:
-        return _out("unknown", None, f"« {yes[0]} » et « {no[0]} »", h)
+        return _out("unknown", None, Bi(f"« {yes[0]} » et « {no[0]} »", f"“{yes[0]}” and “{no[0]}”"), h)
     if yes:
         return _tri(True, yes[0], h)
     if no:
         return _tri(False, no[0], h)
     if spec.get("absent") == "no":
-        return _tri(False, "aucune des expressions", h)
+        return _tri(False, Bi("aucune des expressions", "none of the expressions"), h)
     return _out("unknown", None, "", h)
 
 
@@ -969,8 +1001,10 @@ def eval_poi(crit: dict, l: dict, ctx: Ctx) -> dict:
     mid, lo, hi = w
     lo = mid if lo is None else lo
     hi = mid if hi is None else hi
-    shown = (f"{POI_TEXT.get(cat, cat)} à environ {round(mid)} min à pied (estimation)" if math.isfinite(mid)
-             else f"{POI_TEXT.get(cat, cat)} : aucun à portée")
+    what, what_en = POI_TEXT.get(cat, cat), POI_TEXT_EN.get(cat, cat)
+    shown = (Bi(f"{what} à environ {round(mid)} min à pied (estimation)",
+                f"{what_en} about {round(mid)} min away on foot (estimate)") if math.isfinite(mid)
+             else Bi(f"{what} : aucun à portée", f"{what_en}: none within reach"))
     if crit.get("answer") == "scale":
         full, zero = float(spec["full_min"]), float(spec["zero_min"])
         a, b = _linear(lo, zero, full), _linear(hi, zero, full)
@@ -1162,10 +1196,10 @@ def ids_of_keys(conn, keys) -> list[int]:
 
 
 def _title(l: dict) -> str:
-    bits = [str(l.get("title") or "Annonce")]
-    if l.get("city"):
-        bits.append(str(l["city"]))
-    return " · ".join(bits)[:120]
+    city = [str(l["city"])] if l.get("city") else []
+    if l.get("title"):
+        return " · ".join([str(l["title"])] + city)[:120]
+    return Bi(" · ".join(["Annonce"] + city)[:120], " · ".join(["Listing"] + city)[:120])
 
 
 def note_of(crit: dict, score):
@@ -1471,35 +1505,54 @@ def detail(conn, household, listing_id: int) -> dict:
 
 
 def explain(crit: dict) -> str:
-    """The method and its parameters in plain French (command line, page)."""
+    """The method and its parameters in plain French (command line, page), with its English version (appart.texts.Bi)."""
     if crit.get("origin") == "disk":
-        bits = [f"{ANALYZER_TEXT.get(a.get('analyzer'), a.get('analyzer'))} : "
-                f"{a.get('question') or a.get('path') or a.get('category') or ', '.join(a.get('any') or [])}"
-                for a in asks_of(crit)]
-        head = "critère écrit sur le serveur" + (", calculé par un module" if crit.get("method") == "module" else "")
-        return head + (" ; " + " ; ".join(bits) if bits else "")
+        def ask(a, lang):
+            name = ANALYZER_TEXT.get(a.get("analyzer"), a.get("analyzer"))
+            name = name.get(lang) if isinstance(name, Bi) else name
+            what = a.get("question") or a.get("path") or a.get("category") or ", ".join(a.get("any") or [])
+            return f"{name} : {what}" if lang == "fr" else f"{name}: {what}"
+        module = crit.get("method") == "module"
+        fr = "critère écrit sur le serveur" + (", calculé par un module" if module else "")
+        en = "criterion written on the server" + (", computed by a module" if module else "")
+        asks = asks_of(crit)
+        if asks:
+            fr += " ; " + " ; ".join(ask(a, "fr") for a in asks)
+            en += "; " + "; ".join(ask(a, "en") for a in asks)
+        return Bi(fr, en)
     method = crit.get("method", "model")
     spec = _spec_obj(crit.get("spec")) or {}
     if method == "keyword":
-        bits = []
+        fr, en = [], []
         if spec.get("any"):
-            bits.append("oui si le texte contient " + ", ".join(f"« {x} »" for x in spec["any"]))
+            fr.append("oui si le texte contient " + ", ".join(f"« {x} »" for x in spec["any"]))
+            en.append("yes if the text contains " + ", ".join(f"“{x}”" for x in spec["any"]))
         if spec.get("none"):
-            bits.append("non s'il contient " + ", ".join(f"« {x} »" for x in spec["none"]))
-        bits.append("sinon " + ("non" if spec.get("absent") == "no" else "inconnu"))
-        return "mot-clé dans le texte : " + " ; ".join(bits)
+            fr.append("non s'il contient " + ", ".join(f"« {x} »" for x in spec["none"]))
+            en.append("no if it contains " + ", ".join(f"“{x}”" for x in spec["none"]))
+        fr.append("sinon " + ("non" if spec.get("absent") == "no" else "inconnu"))
+        en.append("otherwise " + ("no" if spec.get("absent") == "no" else "unknown"))
+        return Bi("mot-clé dans le texte : " + " ; ".join(fr), "keyword in the text: " + "; ".join(en))
     if method == "field":
         if crit.get("answer") == "scale":
-            return f"donnée de l'annonce : {spec.get('path')}, note 0 à {spec.get('zero')}, 1 à {spec.get('full')}"
-        return (f"donnée de l'annonce : {spec.get('path')} {spec.get('op')} "
-                f"{json.dumps(spec.get('value'), ensure_ascii=False)}")
+            return Bi(f"donnée de l'annonce : {spec.get('path')}, note 0 à {spec.get('zero')}, 1 à {spec.get('full')}",
+                      f"listing data: {spec.get('path')}, score 0 at {spec.get('zero')}, 1 at {spec.get('full')}")
+        value = json.dumps(spec.get("value"), ensure_ascii=False)
+        return Bi(f"donnée de l'annonce : {spec.get('path')} {spec.get('op')} {value}",
+                  f"listing data: {spec.get('path')} {spec.get('op')} {value}")
     if method == "poi":
         what = POI_TEXT.get(spec.get("category"), spec.get("category"))
+        what_en = POI_TEXT_EN.get(spec.get("category"), spec.get("category"))
         if crit.get("answer") == "scale":
-            return (f"distance à un lieu : {what}, note 1 à {spec.get('full_min')} min à pied, 0 à "
-                    f"{spec.get('zero_min')} min (estimation à vol d'oiseau)")
-        return (f"distance à un lieu : {what} à {spec.get('max_walk_min')} min à pied au plus "
-                f"(estimation à vol d'oiseau)")
+            return Bi(f"distance à un lieu : {what}, note 1 à {spec.get('full_min')} min à pied, 0 à "
+                      f"{spec.get('zero_min')} min (estimation à vol d'oiseau)",
+                      f"distance to a place: {what_en}, score 1 at {spec.get('full_min')} min on foot, 0 at "
+                      f"{spec.get('zero_min')} min (estimate as the crow flies)")
+        return Bi(f"distance à un lieu : {what} à {spec.get('max_walk_min')} min à pied au plus "
+                  f"(estimation à vol d'oiseau)",
+                  f"distance to a place: {what_en} within {spec.get('max_walk_min')} min on foot "
+                  f"(estimate as the crow flies)")
     if crit.get("uses_photos"):
-        return "lu par le modèle sur les photos de l'annonce"
-    return "lu par le modèle (texte de l'annonce et notes de la fiche), d'après le texte, pas d'après une carte"
+        return Bi("lu par le modèle sur les photos de l'annonce", "read by the model from the listing's photos")
+    return Bi("lu par le modèle (texte de l'annonce et notes de la fiche), d'après le texte, pas d'après une carte",
+              "read by the model (the listing's text and the sheet's notes), from the text, not from a map")

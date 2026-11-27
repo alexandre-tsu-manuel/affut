@@ -16,12 +16,16 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 import mimetypes
 
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field, StrictInt
 
-from . import adapter, auth, market, userdb
+from . import adapter, auth, lang, market, userdb
+from appart import texts  # noqa: E402
+from appart.texts import Bi  # noqa: E402 (after adapter: it puts the backend on sys.path)
 from .auth import Actor
+from .langjson import JSONResponse, LangScope, http_exception_handler, request_lang
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -149,12 +153,18 @@ class NameIn(BaseModel):
     name: str = Field(min_length=1, max_length=40)
 
 
-UNKNOWN_CODE_PAGE = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Affût</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#F6F6FB;color:#1A1A36;padding:24px}
-main{max-width:34rem;text-align:center}h1{font-size:1.6rem;margin:0 0 .5rem}a{display:inline-block;margin-top:1rem;padding:.7rem 1.2rem;border-radius:999px;background:#4B3FD6;color:#fff;text-decoration:none;font-weight:600}
-@media (prefers-color-scheme: dark){body{background:#0F0F28;color:#EEEEFB}a{background:#A39BFF;color:#0F0F28}}</style></head>
-<body><main><h1>Ce lien ne mène à aucune annonce</h1><p>Le code est peut-être incomplet ou mal recopié. Les liens courts d'Affût ressemblent à <code>a/k3f9zq</code>.</p>
-<a href="../">Voir toutes les annonces</a></main></body></html>"""
+UNKNOWN_CODE_PAGE = """<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Affût</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#F6F6FB;color:#1A1A36;padding:24px}}
+main{{max-width:34rem;text-align:center}}h1{{font-size:1.6rem;margin:0 0 .5rem}}a{{display:inline-block;margin-top:1rem;padding:.7rem 1.2rem;border-radius:999px;background:#4B3FD6;color:#fff;text-decoration:none;font-weight:600}}
+@media (prefers-color-scheme: dark){{body{{background:#0F0F28;color:#EEEEFB}}a{{background:#A39BFF;color:#0F0F28}}}}</style></head>
+<body><main><h1>{title}</h1><p>{text} <code>a/k3f9zq</code>.</p>
+<a href="../">{back}</a></main></body></html>"""
+UNKNOWN_CODE_TEXTS = {
+    "fr": {"title": "Ce lien ne mène à aucune annonce", "back": "Voir toutes les annonces",
+           "text": "Le code est peut-être incomplet ou mal recopié. Les liens courts d'Affût ressemblent à"},
+    "en": {"title": "This link leads to no listing", "back": "See all the listings",
+           "text": "The code may be incomplete or mistyped. Affût's short links look like"},
+}
 
 
 def basic_user(request: Request) -> str | None:
@@ -184,8 +194,11 @@ def create_app() -> FastAPI:
     from appart import logsafe
     logsafe.install()        # every record, uvicorn's access and error logs included: no Authorization, no token
     app = FastAPI(title="Appart", docs_url=None, redoc_url=None, openapi_url=None,
-                  dependencies=[Depends(auth.enforce)])          # the policy of every route (dash/auth.py)
+                  dependencies=[Depends(auth.enforce)],          # the policy of every route (dash/auth.py)
+                  default_response_class=JSONResponse)           # the texts of the page in the request's language (dash/langjson.py)
     app.add_middleware(GZipMiddleware, minimum_size=2000)
+    app.add_middleware(LangScope)
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     cache = {"at": 0.0, "key": None, "data": None}
     lock = threading.Lock()
 
@@ -216,16 +229,18 @@ def create_app() -> FastAPI:
                         l["code"] = codes[(l["source"], l["source_id"])]        # short link a/<code>
                 # the list endpoint serves the slim shape; the full objects stay here for the detail and the search
                 cache.update(at=time.monotonic(), key=key, data=d, by_key={l["key"]: l for l in d["listings"]},
-                             slim={**d, "listings": [adapter.slim(l) for l in d["listings"]]}, sig=sig, loaded=now, slim_body=None, slim_gz=None)
+                             slim={**d, "listings": [adapter.slim(l) for l in d["listings"]]}, sig=sig, loaded=now, slim_enc={})
             return cache["data"]
 
     @app.get("/")
-    def index():
-        """The page itself (its data needs a session: on a 401 the page goes to auth/login). Without any SSO provider
-        configured, a page that says what to configure instead (never the application without authentication)."""
+    def index(request: Request):
+        """The page itself (its data needs a session: on a 401 the page goes to auth/login), in the language of the
+        request (dash/lang.py, written in <html lang>). Without any SSO provider configured, a page that says what to
+        configure instead (never the application without authentication)."""
         if not auth.configured() and not auth.demo():
-            return auth.setup_page("")
-        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+            return auth.setup_page("", request)
+        html = lang.html((STATIC / "index.html").read_text(encoding="utf-8"), lang.for_request(request))
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache", "Vary": "Cookie, Accept-Language"})
 
     @app.get("/marque")
     def brand_redirect():
@@ -237,35 +252,40 @@ def create_app() -> FastAPI:
         html = (STATIC / "brand" / "index.html").read_text(encoding="utf-8")
         return auth.html_with_hashes(html, headers={"Cache-Control": "no-cache"})
 
-    def encode(o) -> bytes:
+    def encode(o, language: str = "fr") -> bytes:
+        """The JSON of `o` in `language` (the texts of the page are appart.texts.Bi: French as they are, English
+        when asked: a copy of the containers that hold one)."""
         import json
-        return json.dumps(o, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        return json.dumps(texts.in_lang(o, language), ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
 
-    def lean_ready() -> dict:
+    def lean_ready(language: str = "fr") -> dict:
         """The lean list of the listings in the cache (adapter.py, "lean list"), encoded and compressed once per
-        reload and per split: {"tag", "first": (body, gz), "hubs": (body, gz)}; the second parts are kept by tag
-        (cache["lean_rest"]) for the pages that got their first part a moment before a reload. Called under the lock."""
+        reload, per split and per language: {"tag", "first": (body, gz), "hubs": (body, gz)}; the second parts are kept by
+        tag (cache["lean_rest"]; the tag differs between languages) for the pages that got their first part a moment
+        before a reload. Called under the lock."""
         import gzip, hashlib
         dash, listings_ = adapter.dash_db_path(), cache["slim"]["listings"]
         later = frozenset(adapter.deferred_keys(listings_, userdb.stored_formulas(dash), userdb.stated_keys(dash)))
         key = (cache["at"], later)
         if cache.get("lean_key") != key:
+            cache.update(lean_key=key, lean_by={})
+        if language not in cache["lean_by"]:
             parts = adapter.lean_parts(listings_, later)
-            first, rest = encode(parts["first"]), encode(parts["rest"])
+            first, rest = encode(parts["first"], language), encode(parts["rest"], language)
             tag = hashlib.sha1(first + b"|" + rest).hexdigest()[:12]      # same listings, same split: same tag
-            head = {k: v for k, v in cache["slim"].items() if k != "listings"}
+            head = texts.in_lang({k: v for k, v in cache["slim"].items() if k != "listings"}, language)
             head.update(v=adapter.LEAN_VERSION, shape=parts["shape"], rest={"count": len(parts["rest"]), "tag": tag} if parts["rest"] else None,
                         hubs="lazy" if parts["hubs"] else None)
             body = encode(head)[:-1] + b',"listings":' + first + b"}"
             later_body = encode({"v": adapter.LEAN_VERSION, "part": "rest", "tag": tag})[:-1] + b',"listings":' + rest + b"}"
-            hubs = encode({"v": adapter.LEAN_VERSION, "part": "hubs", "hubs": parts["hubs"]})
+            hubs = encode({"v": adapter.LEAN_VERSION, "part": "hubs", "hubs": parts["hubs"]}, language)
             kept = cache.setdefault("lean_rest", {})
             kept.pop(tag, None)                                # (the newest last)
             kept[tag] = (later_body, gzip.compress(later_body, 6))
-            for old in list(kept)[:-4]:
+            for old in list(kept)[:-8]:
                 del kept[old]
-            cache.update(lean_key=key, lean={"tag": tag, "first": (body, gzip.compress(body, 6)), "hubs": (hubs, gzip.compress(hubs, 6))})
-        return cache["lean"]
+            cache["lean_by"][language] = {"tag": tag, "first": (body, gzip.compress(body, 6)), "hubs": (hubs, gzip.compress(hubs, 6))}
+        return cache["lean_by"][language]
 
     def packed(request: Request, body: bytes, gz: bytes, status: int = 200):
         if "gzip" in request.headers.get("accept-encoding", ""):
@@ -281,10 +301,11 @@ def create_app() -> FastAPI:
         Without `v` (a page loaded before the lean list, any other reader): every listing in the slim shape, as before.
         The answers are encoded and compressed once per reload, not at every request (0.7 s each before)."""
         data()
+        language = request_lang(request)
         with lock:
             if v >= adapter.LEAN_VERSION:
                 try:
-                    ready = lean_ready()
+                    ready = lean_ready(language)
                     if part == "rest":
                         hit = cache["lean_rest"].get(tag or ready["tag"])
                         if hit is None:
@@ -293,14 +314,14 @@ def create_app() -> FastAPI:
                     return packed(request, *ready["hubs" if part == "hubs" else "first"])
                 except (TypeError, ValueError):
                     pass                                       # something json cannot encode: the slim list below, which the page also reads
-            if cache.get("slim_body") is None:
+            if cache.get("slim_enc", {}).get(language) is None:
                 import gzip
                 try:
-                    cache["slim_body"] = encode(cache["slim"])
-                    cache["slim_gz"] = gzip.compress(cache["slim_body"], 6)
+                    body = encode(cache["slim"], language)
+                    cache.setdefault("slim_enc", {})[language] = (body, gzip.compress(body, 6))
                 except (TypeError, ValueError):
                     return cache["slim"]                       # something json cannot encode: the framework's encoder, as before
-            body, gz = cache["slim_body"], cache["slim_gz"]
+            body, gz = cache["slim_enc"][language]
         return packed(request, body, gz)
 
     def keep_ready():
@@ -323,7 +344,7 @@ def create_app() -> FastAPI:
         data()
         l = cache["by_key"].get(key)
         if not l:
-            raise HTTPException(404, "annonce introuvable")
+            raise HTTPException(404, Bi("annonce introuvable", "listing not found"))
         if "custom" in l:                     # the evidence of the custom criteria, in the detail only (§8.9)
             detail = adapter.custom_detail(l["source"], l["source_id"])
             if detail:
@@ -354,7 +375,7 @@ def create_app() -> FastAPI:
     @app.get("/api/geo/{kind}")
     def geo(kind: str):
         if kind not in adapter.GEO_FILES and kind not in adapter.DATA_GEO_FILES:
-            raise HTTPException(404, "calque inconnu")
+            raise HTTPException(404, Bi("calque inconnu", "unknown overlay"))
         return adapter.geo(kind)
 
     @app.get("/api/settings")
@@ -365,12 +386,12 @@ def create_app() -> FastAPI:
     def put_settings(body: dict, actor: Actor = Depends(auth.require_role("owner"))):
         settings = body.get("settings")
         if not isinstance(settings, dict) or not isinstance(settings.get("weights"), dict):
-            raise HTTPException(422, "settings: objet attendu avec 'weights'")
+            raise HTTPException(422, Bi("settings: objet attendu avec 'weights'", "settings: object with 'weights' expected"))
         return userdb.put_settings(adapter.dash_db_path(), settings)
 
     def known_member(pid: str | None) -> str:
         if pid not in userdb.all_member_ids(adapter.dash_db_path()):
-            raise HTTPException(422, f"profil inconnu: {pid}")
+            raise HTTPException(422, Bi(f"profil inconnu: {pid}", f"unknown profile: {pid}"))
         return pid
 
     me = auth.current_actor
@@ -382,16 +403,16 @@ def create_app() -> FastAPI:
         api/settings above is the former shared formula: kept for pages loaded before this version, never blended in."""
         formulas = userdb.get_formulas(adapter.dash_db_path())
         if profile is not None and profile not in formulas:
-            raise HTTPException(422, f"profil inconnu: {profile}")
+            raise HTTPException(422, Bi(f"profil inconnu: {profile}", f"unknown profile: {profile}"))
         return {"formulas": formulas} if profile is None else {"profile": profile, **formulas[profile]}
 
     @app.put("/api/formula")
     def put_formula(body: dict, profile: str | None = None, actor: Actor = Depends(me)):
         settings, state, expect = body.get("settings"), body.get("state"), body.get("expect")
         if not isinstance(settings, dict) or not isinstance(settings.get("weights"), dict):
-            raise HTTPException(422, "settings: objet attendu avec 'weights'")
+            raise HTTPException(422, Bi("settings: objet attendu avec 'weights'", "settings: object with 'weights' expected"))
         if state is not None and state not in userdb.FORMULA_STATES or expect is not None and expect not in userdb.FORMULA_STATES:
-            raise HTTPException(422, f"state / expect : {', '.join(userdb.FORMULA_STATES)}")
+            raise HTTPException(422, Bi(f"state / expect : {', '.join(userdb.FORMULA_STATES)}", f"state / expect: {', '.join(userdb.FORMULA_STATES)}"))
         return userdb.put_formula(adapter.dash_db_path(), auth.own_profile(actor, profile), settings, state, expect)
 
     @app.get("/api/state")
@@ -405,7 +426,7 @@ def create_app() -> FastAPI:
         path, out = adapter.dash_db_path(), {}
         who = auth.own_profile(actor, s.profile)
         if s.status is not None and s.status not in userdb.STATUSES:
-            raise HTTPException(422, f"statut inconnu: {s.status}")
+            raise HTTPException(422, Bi(f"statut inconnu: {s.status}", f"unknown status: {s.status}"))
         if s.status is not None:
             out.update(userdb.put_status(path, s.source, s.source_id, s.status, who, s.undo))
         if s.favourite is not None:
@@ -439,7 +460,7 @@ def create_app() -> FastAPI:
     def post_note(n: NoteIn, actor: Actor = Depends(me)):
         who = auth.own_profile(actor, n.profile)
         if not n.text.strip():
-            raise HTTPException(422, "note vide")
+            raise HTTPException(422, Bi("note vide", "empty note"))
         return userdb.add_note(adapter.dash_db_path(), who, n.source, n.source_id, n.text.strip())
 
     @app.delete("/api/notes/{note_id}")
@@ -447,10 +468,10 @@ def create_app() -> FastAPI:
         """Its author, or an owner (a note without author, carried over from the first version: an owner only)."""
         note = userdb.get_note(adapter.dash_db_path(), note_id)
         if note is None:
-            raise HTTPException(404, "note introuvable")
+            raise HTTPException(404, Bi("note introuvable", "note not found"))
         auth.require_self_or_owner(note["profile"], actor)
         if not userdb.delete_note(adapter.dash_db_path(), note_id):
-            raise HTTPException(404, "note introuvable")
+            raise HTTPException(404, Bi("note introuvable", "note not found"))
         return {"deleted": note_id}
 
     @app.get("/api/profiles")
@@ -464,7 +485,7 @@ def create_app() -> FastAPI:
         known_member(pid)
         auth.require_self_or_owner(pid, actor)
         if not body.name.strip():
-            raise HTTPException(422, "nom vide")
+            raise HTTPException(422, Bi("nom vide", "empty name"))
         return userdb.rename_profile(adapter.dash_db_path(), pid, body.name.strip())
 
     @app.get("/api/answers")
@@ -476,7 +497,7 @@ def create_app() -> FastAPI:
     def put_answer(a: AnswerIn, actor: Actor = Depends(me)):
         v = a.value
         if isinstance(v, bool) or not (v is None or v in ("must", "skip") or (isinstance(v, int) and 0 <= v <= 10000)):
-            raise HTTPException(422, "valeur attendue : euros par mois (0 à 10000), 'must', 'skip' ou null")
+            raise HTTPException(422, Bi("valeur attendue : euros par mois (0 à 10000), 'must', 'skip' ou null", "expected value: euros a month (0 to 10000), 'must', 'skip' or null"))
         return userdb.set_answer(adapter.dash_db_path(), auth.own_profile(actor, a.profile), a.question, v)
 
     # The duels are no longer in the page (replaced by the Questions page); their endpoints and tables are kept.
@@ -488,14 +509,14 @@ def create_app() -> FastAPI:
     def post_duel(d: DuelIn, actor: Actor = Depends(me)):
         who = auth.own_profile(actor, d.profile)
         if d.choice not in userdb.DUEL_CHOICES:
-            raise HTTPException(422, f"choix inconnu: {d.choice}")
+            raise HTTPException(422, Bi(f"choix inconnu: {d.choice}", f"unknown choice: {d.choice}"))
         return userdb.add_duel(adapter.dash_db_path(), who, d.a_key, d.b_key, d.choice, d.snapshot)
 
     @app.put("/api/duels/{duel_id}/reason")
     def put_duel_reason(duel_id: int, r: ReasonIn, actor: Actor = Depends(me)):
         d = userdb.set_duel_reason(adapter.dash_db_path(), duel_id, auth.own_profile(actor, r.profile), r.text.strip(), [c[:40] for c in r.chips])
         if not d:
-            raise HTTPException(404, "duel introuvable pour ce profil")
+            raise HTTPException(404, Bi("duel introuvable pour ce profil", "duel not found for this profile"))
         return d
 
     @app.get("/api/duel-reasons")
@@ -516,27 +537,28 @@ def create_app() -> FastAPI:
         items, known = [], set(criteria_keys()) | legacy_criteria()
         for it in m.mapping:
             if it.criterion and it.criterion not in known:
-                raise HTTPException(422, f"critère inconnu: {it.criterion}")
+                raise HTTPException(422, Bi(f"critère inconnu: {it.criterion}", f"unknown criterion: {it.criterion}"))
             if not it.criterion and not (it.theme or "").strip():
-                raise HTTPException(422, "chaque élément a un `criterion` ou un `theme`")
+                raise HTTPException(422, Bi("chaque élément a un `criterion` ou un `theme`", "each item has a `criterion` or a `theme`"))
             items.append({"criterion": it.criterion, "theme": (it.theme or "").strip() or None, "polarity": 1 if it.polarity >= 0 else -1, "confidence": it.confidence})
         d = userdb.set_duel_mapping(adapter.dash_db_path(), duel_id, items)
         if not d:
-            raise HTTPException(404, "duel introuvable")
+            raise HTTPException(404, Bi("duel introuvable", "duel not found"))
         return d
 
     @app.delete("/api/duels/{duel_id}")
     def delete_duel(duel_id: int, profile: str | None = None, actor: Actor = Depends(me)):
         if not userdb.delete_duel(adapter.dash_db_path(), duel_id, auth.own_profile(actor, profile)):
-            raise HTTPException(404, "duel introuvable")
+            raise HTTPException(404, Bi("duel introuvable", "duel not found"))
         return {"deleted": duel_id}
 
     @app.get("/a/{code}")
-    def short_link(code: str):
+    def short_link(code: str, request: Request):
         """Short link of a listing: redirects (relatively, so the /appart/ prefix is kept) to the page opened on it.
         Without a session the policy sends to the login first (next=a/<code>), whether the code exists or not."""
         if not code.isalnum() or len(code) > 16 or not userdb.resolve_code(adapter.dash_db_path(), code.lower()):
-            return auth.html_with_hashes(UNKNOWN_CODE_PAGE, status=404)
+            lg = lang.for_request(request)
+            return auth.html_with_hashes(UNKNOWN_CODE_PAGE.format(lang=lg, **UNKNOWN_CODE_TEXTS[lg]), status=404)
         return RedirectResponse(f"../#a:{code.lower()}", status_code=302)
 
     from . import notes; app.include_router(notes.router)          # free-text answers of the Questions page: api/answer-notes* (dash/notes.py)

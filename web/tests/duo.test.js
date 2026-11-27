@@ -183,3 +183,15 @@ test('the two formulas side by side: weights out of 100 each, thresholds, cuts, 
   const rs = D.rowSides({ p1: iv({ c_drive: 500, p_parking: 100 }), p2: iv({ c_drive: 200 }) });
   assert.deepEqual(rs, [{ id: 'c_drive', pos: { p1: 500, p2: 200 } }, { id: 'p_parking', pos: { p1: 100 } }]); assert.deepEqual(D.rowSides({ p1: {}, p2: {} }), []);
 });
+
+test('the mark of the other profile and the cuts in English', async () => {
+  const { setLang } = await import('../static/js/i18n.js');
+  await setLang('en');
+  try {
+    const m = D.otherMark({ score: 70.6, cut: false, cuts: [] }, 'Chloé');
+    assert.equal(m.text, 'Chloé: 71'); assert.match(m.title, /Chloé's formula: 71 out of 100/);
+    assert.equal(D.otherMark({ score: 40, cut: true, cuts: ['a', 'b'] }, 'Chloé').text, 'Chloé: excluded by their hard limits');
+    const s = clone(DEFAULTS); s.cuts.rooms = { on: true, min: 3 };
+    assert.ok(D.cutsOf(s).some(c => c.text === 'at least 3 rooms'));
+  } finally { await setLang('fr'); }
+});

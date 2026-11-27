@@ -1,6 +1,7 @@
 // The household as the page knows it: the ONLY access of the page to members, destinations, thresholds and criteria
 // (docs/ARCHITECTURE.md §4.1). store.js loads GET api/me and GET api/household and hands them over with setMe /
 // setHousehold; every other module only reads, through the functions below. Pure: no DOM, no network, no storage.
+import { t, list } from './i18n.js';
 
 let meResp = null;        // GET api/me: { member, via, provider, email, capabilities, token }
 let hh = null;            // GET api/household: { revision, name, members, destinations, thresholds, criteria, ... }
@@ -31,7 +32,7 @@ export function others() {
 // Display name of an author: null / undefined = "Auteur inconnu" (rows written before the members existed); a
 // disabled member keeps its name; an id the household does not know is shown as it is.
 export function memberName(id) {
-  if (id === null || id === undefined || id === '') return 'Auteur inconnu';
+  if (id === null || id === undefined || id === '') return t('household.unknownAuthor');
   const m = memberById(id);
   return (m && m.name) || String(id);
 }
@@ -45,10 +46,10 @@ export function memberColor(id) {
 // Non-archived destinations, in position order (as served).
 export function destinations() { return hh && Array.isArray(hh.destinations) ? hh.destinations : []; }
 
-// "Alice", "Alice et Bruno", "Alice, Bruno et Chloé".
-function names(list) {
-  if (list.length <= 1) return list.join('');
-  return list.slice(0, -1).join(', ') + ' et ' + list[list.length - 1];
+// "Alice", "Alice et Bruno", "Alice, Bruno et Chloé" ("Alice, Bruno and Chloé" in English).
+function names(items) {
+  if (items.length <= 1) return items.join('');
+  return list(items);
 }
 
 // One destination with two derived fields, or null: `mine` = the current member makes this trip (members [] = the

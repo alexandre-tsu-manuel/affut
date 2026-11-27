@@ -2,6 +2,8 @@
 // ONE rating out of 5 per flat, common to both profiles (either may set, change or clear it; the last write wins and
 // says who and when).
 
+import { t } from './i18n.js';
+
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 export const MAX_RATING = 5;
 
@@ -26,13 +28,14 @@ export function whenWords(at, now = new Date()) {
   const d = at ? new Date(at) : null;
   if (!d || isNaN(d)) return '';
   const day = x => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 864e5, n = day(now) - day(d);
-  if (n <= 0) return "aujourd'hui";
-  if (n === 1) return 'hier';
-  if (n < 7) return `il y a ${n} jours`;
+  if (n <= 0) return t('contact.today');
+  if (n === 1) return t('contact.yesterday');
+  if (n < 7) return t('contact.daysAgo', { n });
   const p = v => String(v).padStart(2, '0');
-  return `le ${p(d.getDate())}/${p(d.getMonth() + 1)}`;
+  return t('contact.onDay', { day: `${p(d.getDate())}/${p(d.getMonth() + 1)}` });
 }
 export function ratedWords(r, name, now = new Date()) {
-  if (!r || !(r.rating >= 1)) return 'pas encore notée';
-  return [`noté ${r.rating}/${MAX_RATING}`, name ? `par ${name}` : null].filter(Boolean).join(' ') + (whenWords(r.at, now) ? `, ${whenWords(r.at, now)}` : '');
+  if (!r || !(r.rating >= 1)) return t('contact.notRated');
+  const rated = t('contact.rated', { n: String(r.rating), max: String(MAX_RATING) });
+  return (name ? t('contact.ratedBy', { rated, name }) : rated) + (whenWords(r.at, now) ? `, ${whenWords(r.at, now)}` : '');
 }

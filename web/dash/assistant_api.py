@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse
 from appart import assistant as q
 from appart import deploy as deploy_mod
 
-from . import adapter, auth, settings_api, userdb
+from . import adapter, auth, lang as lang_mod, settings_api, userdb
 from .auth import Actor
 
 router = APIRouter()
@@ -90,7 +90,7 @@ async def post_message(request: Request, actor: Actor = OWNER):
             return _no_store({"detail": "assistant_off", "message": "La conversation avec l'assistant est désactivée."},
                              409)
         try:
-            msg = q.post(conn, actor.member_id, body["text"])
+            msg = q.post(conn, actor.member_id, body["text"], lang=lang_mod.for_request(request))
         except q.QueueError as e:
             return _no_store({"detail": e.code, "message": e.message, **e.extra}, STATUS.get(e.code, 400))
     finally:

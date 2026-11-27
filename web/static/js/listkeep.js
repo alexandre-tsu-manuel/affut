@@ -3,7 +3,9 @@
 // filters, search or profile draws it again from the top (app.js). Between two of those, a card whose flat no longer
 // passes the filters keeps its place ("pinned"), dimmed, with a line that says why and offers to undo.
 
-export const STALE_TAIL = "L'annonce garde sa place jusqu'au prochain tri, filtre ou changement de page.";
+import { t } from './i18n.js';
+
+export const STALE_TAIL = t('listkeep.staleTail');
 
 // The order to show after a reload of the data: the fresh order, plus the pinned keys (no longer in it) put back
 // right after the nearest flat that preceded them and is still there. Keys only; never twice the same key.
@@ -33,20 +35,20 @@ export function fate({ ok, before = null, now, favFilter = false, statusSort = f
   const withdrawn = !!now.gone && !!before && !before.gone;      // every publication was removed since the list was drawn
   if (!ok) {
     if (now.status === 'ecarte' && before && before.status !== 'ecarte') return { kind: 'gone' };
-    if (favFilter && !now.fav && (!before || before.fav)) return { kind: 'fav', text: `Retiré des favoris. ${STALE_TAIL}`, undo: moved };
+    if (favFilter && !now.fav && (!before || before.fav)) return { kind: 'fav', text: `${t('listkeep.unfaved')} ${STALE_TAIL}`, undo: moved };
     if (withdrawn) return { kind: 'withdrawn', text: WITHDRAWN_HIDE, undo: false };
-    return { kind: 'filter', text: `Ne correspond plus aux filtres. ${STALE_TAIL}`, undo: moved };
+    return { kind: 'filter', text: `${t('listkeep.unfiltered')} ${STALE_TAIL}`, undo: moved };
   }
   if (withdrawn) return { kind: 'withdrawn', text: WITHDRAWN_LAST, undo: false };
-  if (statusSort && before && before.status !== now.status) return { kind: 'rank', text: `Statut modifié. ${STALE_TAIL}`, undo: false };
+  if (statusSort && before && before.status !== now.status) return { kind: 'rank', text: `${t('listkeep.statusChanged')} ${STALE_TAIL}`, undo: false };
   return null;
 }
 
 // ---- withdrawn flats (every publication removed; "missing" at the last walk is NOT withdrawn): hidden by default
 // wherever flats are browsed, shown again on request, after the live ones. Nothing is deleted: star, rating, status
 // and notes stay with the flat and come back with it when the ad is online again.
-export const WITHDRAWN_HIDE = 'Annonce retirée — elle sera masquée au prochain rechargement.';
-export const WITHDRAWN_LAST = 'Annonce retirée — elle sera classée après les annonces en ligne au prochain tri.';
+export const WITHDRAWN_HIDE = t('listkeep.withdrawnHide');
+export const WITHDRAWN_LAST = t('listkeep.withdrawnLast');
 export const isGone = g => !!g && g.status === 'removed';
 // What a page lists: {list, hidden}. show false: the live flats, `hidden` withdrawn ones left out. show true: all of
 // them, the withdrawn after the live ones (each part keeps its order), hidden 0.
@@ -58,10 +60,9 @@ export function splitGone(list, show = false) {
 // favourites page, where the button carries the whole sentence (text is empty). null when there is none.
 export function goneWords(n, shown = false, kind = 'list') {
   if (!n) return null;
-  const s = n > 1 ? 's' : '';
-  if (kind === 'fav') return { text: '', action: `${shown ? 'Masquer' : 'Afficher'} ${n > 1 ? `les ${n} favoris retirés` : 'le favori retiré'}` };
-  const what = kind === 'favs' ? `favori${s} retiré${s}` : `annonce${s} retirée${s}`, e = kind === 'favs' ? '' : 'e';
-  return { text: `${n} ${what} ${shown ? `affiché${e}${s}` : `masqué${e}${s}`}`, action: shown ? 'Masquer' : 'Afficher' };
+  if (kind === 'fav') return { text: '', action: t(shown ? 'listkeep.fav.hide' : 'listkeep.fav.show', { n }) };
+  const what = kind === 'favs' ? 'favs' : 'list';
+  return { text: t(`listkeep.${what}.${shown ? 'shown' : 'hidden'}`, { n }), action: t(shown ? 'listkeep.hide' : 'listkeep.show') };
 }
 
 // ---- what the user unfolded on a card (the score breakdown): remembered by flat, not by DOM node. A card is rebuilt

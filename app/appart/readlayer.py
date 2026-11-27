@@ -176,7 +176,8 @@ def _home(out: dict, home: dict, charges: ChargesModel | None = None) -> None:
     month = energy.pop("month", None)
     out["energy_cost_month"] = month
     out["energy_cost_detail"] = {**{k: None for k in ENERGY_DETAIL_KEYS}, **energy,
-                                 "assumptions": energy.get("assumptions") or []}
+                                 "assumptions": energy.get("assumptions") or [],
+                                 "assumptions_en": energy.get("assumptions_en") or []}
     sale = deal.of(out) == "buy"
     rent = None if sale else out.get("rent_cc")
     if not sale and rent is None and out.get("rent_hc") is not None and out.get("charges") is not None:

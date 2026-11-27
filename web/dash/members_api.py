@@ -3,7 +3,8 @@
     GET    api/me                                 the actor (session or token)
     GET    api/household                          what the page needs to show and score (ETag: revision)
     GET    api/household/members                  the members; e-mails only to an owner or to the member themself
-    PATCH  api/household/members/{id}             own name and colour; role and disabled: owner (never no active owner)
+    PATCH  api/household/members/{id}             own name, colour and language; role and disabled: owner (never no
+                                                  active owner)
     GET    api/household/invitations              owner
     POST   api/household/invitations              owner: 201 {invitation, url} (the secret is shown once)
     DELETE api/household/invitations/{id}         owner
@@ -18,13 +19,15 @@ import json
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from appart import deploy as deploy_mod
 from appart import household as household_mod
+from appart.texts import Bi
 
-from . import adapter, auth, userdb
+from . import adapter, auth, lang as lang_mod, userdb
+from .langjson import JSONResponse
 from .auth import Actor
 
 router = APIRouter()
@@ -37,6 +40,7 @@ class MemberPatch(BaseModel):
     color: int | None = Field(default=None, ge=0, lt=COLORS)
     role: str | None = Field(default=None, pattern=r"^(owner|member|viewer)$")
     disabled: bool | None = None
+    language: str | None = Field(default=None, pattern=r"^(fr|en|auto)$")    # auto: the browser's again
 
 
 class InvitationIn(BaseModel):
@@ -86,7 +90,8 @@ def get_me(request: Request, actor: Actor = Depends(auth.current_actor)):
     role = m["role"]
     write = auth.ROLE_RANK[role] >= auth.ROLE_RANK["member"]
     out = {"member": {"id": m["id"], "name": m["display_name"], "role": role, "color": m["color"],
-                      "scoring": role != "viewer"},
+                      "scoring": role != "viewer", "language": lang_mod.norm(m["language"])},
+           "lang": lang_mod.for_request(request),
            "via": actor.via, "provider": provider if actor.via == "session" else None,
            "email": (ident["email"] if ident is not None else m["email"]) if actor.via == "session" else None,
            "capabilities": {"write": write and actor.via == "session", "score": write and actor.via == "session",
@@ -149,6 +154,8 @@ def get_household(actor: Actor = Depends(auth.current_actor)):
     finally:
         conn.close()
     resolved = criteria.resolved(h, d)
+    for c in resolved:                                         # the group is a code; its name in the page's language
+        c["group_label"] = criteria.group_label(c.get("group"))
     dests = []
     for x in h.destinations:
         item = {k: x.get(k) for k in ("id", "label", "lat", "lon", "address", "mode", "members", "max_minutes", "role",
@@ -184,7 +191,9 @@ def get_household(actor: Actor = Depends(auth.current_actor)):
             "services": {k: d.service_enabled(k) for k in ("enrich", "routing", "journeys")},
             "setup": {"done": bool(s.get("setup", {}).get("done")), "missing": missing},
             "search": {"kind": kind}, "finance": s.get("finance"), "sources": sources}
-    return JSONResponse(body, headers={"ETag": f'"{h.revision}"', "Cache-Control": "no-cache"})
+    # the registry's labels and texts (appart.texts.Bi) come out in the language of the request (langjson.JSONResponse)
+    return JSONResponse(body, headers={"ETag": f'"{h.revision}"', "Cache-Control": "no-cache",
+                                       "Vary": "Cookie, Accept-Language"})
 
 
 # ------------------------------------------------------------------------------------------------ members
@@ -214,16 +223,18 @@ def get_members(actor: Actor = Depends(auth.current_actor)):
 
 
 @router.patch("/api/household/members/{member_id}")
-def patch_member(member_id: str, body: MemberPatch, actor: Actor = Depends(auth.current_actor)):
+def patch_member(member_id: str, body: MemberPatch, response: Response, actor: Actor = Depends(auth.current_actor)):
     if actor.via != "session":
         raise auth.forbidden("session")
+    if body.language is not None and member_id != actor.member_id:
+        raise auth.forbidden("self")                             # a member's language is their own choice
     if body.role is not None or body.disabled is not None:
         if not _is_owner(actor):
             raise auth.forbidden("owner")
     elif member_id != actor.member_id and not _is_owner(actor):
         raise auth.forbidden("owner")
     if body.name is not None and not body.name.strip():
-        raise HTTPException(422, "nom vide")
+        raise HTTPException(422, Bi("nom vide", "empty name"))
     now = auth.iso(auth._now())
     conn = _db()
     try:
@@ -232,7 +243,7 @@ def patch_member(member_id: str, body: MemberPatch, actor: Actor = Depends(auth.
             m = auth.member_row(conn, member_id)
             if m is None:
                 conn.execute("ROLLBACK")
-                raise HTTPException(404, "membre introuvable")
+                raise HTTPException(404, Bi("membre introuvable", "member not found"))
             role = body.role if body.role is not None else m["role"]
             if body.disabled is None:
                 disabled = m["disabled_at"]
@@ -244,10 +255,12 @@ def patch_member(member_id: str, body: MemberPatch, actor: Actor = Depends(auth.
                 if others == 0:
                     conn.execute("ROLLBACK")
                     return JSONResponse({"detail": "last_owner"}, status_code=409)
-            conn.execute("UPDATE members SET display_name = ?, color = ?, role = ?, disabled_at = ?, updated_at = ? "
-                         "WHERE id = ?", ((body.name.strip() if body.name is not None else m["display_name"]),
-                                          (body.color if body.color is not None else m["color"]), role, disabled, now,
-                                          member_id))
+            language = m["language"] if body.language is None else (None if body.language == "auto" else body.language)
+            conn.execute("UPDATE members SET display_name = ?, color = ?, role = ?, disabled_at = ?, language = ?, "
+                         "updated_at = ? WHERE id = ?",
+                         ((body.name.strip() if body.name is not None else m["display_name"]),
+                          (body.color if body.color is not None else m["color"]), role, disabled, language, now,
+                          member_id))
             if disabled and not m["disabled_at"]:
                 conn.execute("DELETE FROM sessions WHERE member_id = ?", (member_id,))
                 conn.execute("UPDATE api_tokens SET revoked_at = ? WHERE member_id = ? AND revoked_at IS NULL",
@@ -265,7 +278,17 @@ def patch_member(member_id: str, body: MemberPatch, actor: Actor = Depends(auth.
         r = auth.member_row(conn, member_id)
     finally:
         conn.close()
-    return _member_public(r, True, [])
+    if body.language is not None:
+        # the login pages (no session) keep the choice too: the cookie of their own language switch
+        d = auth._d()
+        if body.language == "auto":
+            response.delete_cookie(lang_mod.COOKIE, path=d.prefix)
+        else:
+            response.set_cookie(lang_mod.COOKIE, body.language, max_age=400 * 86400, path=d.prefix, secure=auth._https(),
+                                samesite="lax")
+    out = _member_public(r, True, [])
+    out["language"] = lang_mod.norm(r["language"])
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ invitations
@@ -287,7 +310,7 @@ _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,189}\.[^@\s]{1,63}$")
 def create_invitation(body: InvitationIn, actor: Actor = Depends(auth.require_role("owner"))):
     email = body.email.strip().lower() if body.email else None
     if email is not None and not _EMAIL.match(email):
-        raise HTTPException(422, "adresse e-mail invalide")
+        raise HTTPException(422, Bi("adresse e-mail invalide", "invalid e-mail address"))
     ttl = body.expires_in_hours or int(deploy_mod.get().raw["auth"]["invitation_ttl_hours"])
     conn = _db()
     try:
@@ -295,7 +318,8 @@ def create_invitation(body: InvitationIn, actor: Actor = Depends(auth.require_ro
         try:
             if body.member_id is not None and not any(c["id"] == body.member_id for c in auth.claimable(conn)):
                 conn.execute("ROLLBACK")
-                raise HTTPException(422, "member_id : un membre actif sans identité attendu")
+                raise HTTPException(422, Bi("member_id : un membre actif sans identité attendu",
+                                            "member_id: an active member without an identity expected"))
             inv, secret = auth.create_invitation(conn, body.role, actor.member_id, ttl, email, body.member_id)
             conn.execute("COMMIT")
         except HTTPException:
@@ -316,7 +340,7 @@ def revoke_invitation(invitation_id: str, actor: Actor = Depends(auth.require_ro
         with conn:
             r = conn.execute("SELECT * FROM invitations WHERE id = ?", (invitation_id,)).fetchone()
             if r is None:
-                raise HTTPException(404, "invitation introuvable")
+                raise HTTPException(404, Bi("invitation introuvable", "invitation not found"))
             if r["used_at"]:
                 return JSONResponse({"detail": "invitation_used"}, status_code=409)
             if not r["revoked_at"]:
@@ -343,7 +367,7 @@ def create_token(body: TokenIn, actor: Actor = Depends(auth.current_member)):
     _session_only(actor)
     label = body.label.strip()
     if not label:
-        raise HTTPException(422, "libellé vide")
+        raise HTTPException(422, Bi("libellé vide", "empty label"))
     conn = _db()
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -371,7 +395,7 @@ def _revoke_token(token_id: str, member_id: str | None) -> dict:
         with conn:
             r = conn.execute("SELECT * FROM api_tokens WHERE id = ?", (token_id,)).fetchone()
             if r is None or (member_id is not None and r["member_id"] != member_id):
-                raise HTTPException(404, "jeton introuvable")
+                raise HTTPException(404, Bi("jeton introuvable", "token not found"))
             if not r["revoked_at"]:
                 conn.execute("UPDATE api_tokens SET revoked_at = ? WHERE id = ?", (auth.iso(auth._now()), token_id))
     finally:

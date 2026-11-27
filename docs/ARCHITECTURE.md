@@ -47,6 +47,38 @@ documents) is in English.
 | Pack | Optional data and rules of one country (`packs/<id>/`). Shipped: `fr` (energy label, rent caps, employer housing). |
 | Seed | The `[household]` section of `affut.toml`, copied into the database at the first start, ignored after. |
 
+### 1.4 Languages (i18n)
+
+The page, the login pages, the server's own texts and the extension speak French and English.
+
+- **Catalogues.** One file per area and language: `web/static/i18n/{fr,en}/<area>.js` (the area is the module's base name:
+  `cards.js` holds the `cards.*` keys), each a flat `{ 'key': 'text' }`; `fr.js` and `en.js` only gather them. A key is
+  a stable English identifier, never the French text; a count is `{ one, other }` (Intl.PluralRules).
+- **`web/static/js/i18n.js`.** `t(key, params)` for texts, `money`, `num`, `pct`, `date`, `list` for formats (`€1,250` and
+  `26 November 2026` in English, `1 250 €` and `26 novembre 2026` in French), `applyStatic` for the HTML (`data-i18n`).
+  French is always loaded and is the fallback of a key missing in English (a console warning `i18n: missing ...`); English is
+  loaded only when it is the language of the page. Text goes into the DOM with `textContent` only.
+- **Which language.** `web/dash/lang.py`, first match wins: the signed-in member's choice (`members.language`, set by the
+  `#acct-lang` switch of the account menu with `PATCH api/household/members/{id}`), the cookie `affut_lang` (set by the
+  language buttons of the login pages), the browser's `Accept-Language` (by decreasing quality), `[server] default_language`
+  of `affut.toml` (default `fr`). The server writes the result in `<html lang>` of the page and of the login pages; the
+  page reads it there. Changing the language reloads the page.
+- **Server texts** (advice, registry labels, validation messages, notes of the area figures...) follow the language of
+  the request. They are written as `appart.texts.Bi` (a `str` that IS the French text and carries `.en`, so the command
+  line, the logs and the database keep French); `web/dash/langjson.py` (the app's JSON response class, a middleware and
+  the HTTPException handler) swaps every `Bi` of a response for the request's language, and leaves a French response
+  untouched. Elsewhere `lang.pick` chooses among `{fr, en}` texts. Codes and machine-readable values are never
+  translated; a French text stored in the database without a code next to it stays French.
+- **Extension.** `extension/_locales/{fr,en}/messages.json` and `chrome.i18n`: it follows the browser's language, not the
+  household's (it has no member session in the page).
+- **Never translated:** what the listings say (titles, descriptions, towns, addresses, quoted evidence), what the household
+  wrote (names, criteria it created, notes, destinations), the brand "Affût", the language names ("Français", "English"),
+  and the terms of the French market the English texts keep and explain in the glossary (DPE, LLI, Pinel, VEFA, viager).
+- **Tests.** `web/tests/i18n.test.js` (a key used exists in both languages with the same `{placeholders}`, every key is
+  used), `web/tests/i18n_lint.test.js` (no hard-coded French in the scripts and pages, helper `i18n_scan.mjs`),
+  the extension's own i18n test, and the browser check `web/tests/browser_check_i18n.py` (English walk of every view with
+  no French left, `<html lang>`, the switch and its storage per member, formats, glossary hovers, phone width).
+
 ## 2. Data model
 
 ### 2.1 `dashboard.db`
@@ -731,7 +763,7 @@ container mounts `criteria/` read-only in the scheduler service only.
 
 - Several households on one installation; a hosted offer; billing.
 - Local passwords, Affût's own second factor, SAML, SCIM, sign-in by a trusted proxy header.
-- A page in another language than French; packs for other countries; searching to rent and to buy at once.
+- Languages other than French and English; packs for other countries; searching to rent and to buy at once.
 - The Chrome Web Store, other browsers, pairing the extension without copying a token.
 - Public sharing of a listing (a short link needs a session); source secrets per member.
 - Deleting a member and exporting their data (a member is disabled); averaging scores between members.

@@ -130,6 +130,11 @@ def block(browser, base, outside, tmp):
     shot(page, "custom-trial")
     page.click("button:text-is('Enregistrer')")
     page.wait_for_selector("li[data-id=x_rez_de_chaussee]")
+    # the row is drawn first, its status a moment later (customview.js: after the list is read again)
+    try:
+        page.wait_for_function("() => { const m = document.querySelector('li[data-id=x_rez_de_chaussee] > .set-status'); return m && m.textContent.trim(); }", timeout=5000)
+    except Exception:  # noqa: BLE001 (the check below says what was there)
+        pass
     st = page.inner_text("li[data-id=x_rez_de_chaussee] > .set-status")
     check("Enregistré" in st, f"{S} critère enregistré ({st})")
     check("custom" in page.evaluate("window.__h1.changed"), f"{S} la page est prévenue (ctx.changed)")

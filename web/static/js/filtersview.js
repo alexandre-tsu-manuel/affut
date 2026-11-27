@@ -7,6 +7,7 @@ import { RANGES, FLAGS, CUSTOM, customGroup, setCustom, flagLabel, GROUPS, sortC
   SEEN_PRESETS, setSeen, toggleNews, seenLabel, dayKey, dayTime, sortLabel, statusByChoices, SINCE_PRESETS, cleanSince, sinceLabel } from './filters.js';
 import { openSheet, closeSheet, swipeToClose } from './ui.js';
 import { menuSelect } from './menu.js';
+import { t, locale } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 // other: the name of the member compared with, for the labels that carry it ("Score de Chloé"); it follows the choice
@@ -32,14 +33,14 @@ export function removeOne(id) { if (id === 'place') S.filters.place = null; else
 export function resetFilters() { S.filters.place = null; clearFilters(S.view); changed(); }
 // The flats a filter is counted on: everything still online (the removed ones only when they are shown).
 const pool = () => S.groups.filter(g => S.view.showRemoved || g.status !== 'removed');
-const plural = n => `${fmt0(n)} appartement${n > 1 ? 's' : ''}`;
+const plural = n => t('filtersview.flats', { n });
 
 // ---- "Trier par": one select (score, each criterion of the formula, raw values) and a direction toggle
 const sortCtls = [];
 export function sortControl(selId, dirId) {
-  const SORTS = sortChoices(), groups = [...new Set(SORTS.map(s => s.group))].map(gr => ({ label: gr, options: SORTS.filter(s => s.group === gr).map(s => (
-    { value: s.key, label: s.key.startsWith('c:') ? `Note : ${s.label}` : named(s.label, names), search: s.label, raw: s.label })) }));
-  const menu = menuSelect({ id: selId, label: 'Trier par', name: 'Trier par', groups, value: S.view.sort.key, cls: 'msel-sort',
+  const SORTS = sortChoices(), groups = [...new Set(SORTS.map(s => s.group))].map(gr => ({ label: t(`filtersview.sortGroup.${gr}`), options: SORTS.filter(s => s.group === gr).map(s => (
+    { value: s.key, label: s.key.startsWith('c:') ? t('filtersview.criterionScore', { label: s.label }) : named(s.label, names), search: s.label, raw: s.label })) }));
+  const menu = menuSelect({ id: selId, label: t('filtersview.sortBy'), name: t('filtersview.sortBy'), groups, value: S.view.sort.key, cls: 'msel-sort',
     onChange: key => { S.view.sort = { key, dir: sortDef(key).dir }; changed(); } });
   const dir = h('button', { class: 'sort-dir', type: 'button', id: dirId }, h('i', { 'aria-hidden': 'true' }));
   dir.addEventListener('click', () => { S.view.sort = { key: S.view.sort.key, dir: S.view.sort.dir === 'asc' ? 'desc' : 'asc' }; changed(); });
@@ -49,7 +50,7 @@ export function sortControl(selId, dirId) {
     for (const o of groups.flatMap(g => g.options).filter(x => OTHER_KEYS.includes(x.value))) {
       o.label = named(o.raw, names);
       const el = menu.el.querySelector(`.msel-opt[data-value="${o.value}"]`); if (el) { el.hidden = !otherFormula(); el.querySelector('span').textContent = o.label; }
-      if (key === o.value) { menu.button.querySelector('.msel-value').textContent = o.label; menu.button.setAttribute('aria-label', `Trier par : ${o.label}`); }
+      if (key === o.value) { menu.button.querySelector('.msel-value').textContent = o.label; menu.button.setAttribute('aria-label', t('filtersview.sortByLabel', { label: o.label })); }
     }
     for (const k of CONTACT_KEYS) { const el = menu.el.querySelector(`.msel-opt[data-value="${k}"]`); if (el) el.hidden = S.contactOff; }
     // "Date de passage au statut", or "Date de passage en « À contacter »" while the filter keeps that one status
@@ -59,10 +60,10 @@ export function sortControl(selId, dirId) {
       if (el) { el.hidden = S.statusLogOff; el.querySelector('span').textContent = keyLabel(k); }
     }
     menu.set(key);
-    if (LOG_KEYS.includes(key)) { menu.button.querySelector('.msel-value').textContent = keyLabel(key); menu.button.setAttribute('aria-label', `Trier par : ${keyLabel(key)}`); }
+    if (LOG_KEYS.includes(key)) { menu.button.querySelector('.msel-value').textContent = keyLabel(key); menu.button.setAttribute('aria-label', t('filtersview.sortByLabel', { label: keyLabel(key) })); }
     dir.dataset.dir = d;
-    dir.title = `Ordre : ${words}. Cliquer pour inverser.`;
-    dir.setAttribute('aria-label', `Ordre : ${words}. Inverser l'ordre.`);
+    dir.title = t('filtersview.orderTitle', { words });
+    dir.setAttribute('aria-label', t('filtersview.orderAria', { words }));
   };
   sortCtls.push(sync); sync();
   return h('div', { class: 'sortctl' }, menu.el, dir);
@@ -70,15 +71,18 @@ export function sortControl(selId, dirId) {
 // "243 annonces, les meilleures d'abord" / "..., triées par coût total"
 export function sortWords() {
   const { key, dir } = S.view.sort, def = sortDef(key);
-  if (key === 'score') return dir === 'desc' ? "les meilleures d'abord" : 'les moins bonnes d\'abord';
+  if (key === 'score') return t(dir === 'desc' ? 'filtersview.bestFirst' : 'filtersview.worstFirst');
   const full = named(keyLabel(key), names), label = key === 'dpe' ? 'DPE' : full[0].toLowerCase() + full.slice(1);
-  return `triées par ${key.startsWith('c:') ? `la note « ${def.label} »` : label}`;
+  return t('filtersview.sortedBy', { what: key.startsWith('c:') ? t('filtersview.sortedByScore', { label: def.label }) : label });
 }
 
 // The value the current sort reads on a flat, for its card (null while sorting by the global score).
 export const sortNoteOf = g => sortNote(S.view.sort.key, g, viewCtx(), names);
 
 // ---- controls
+// "Loyer CC, maximum en €": the name of a bound, for the screen readers (word: the name of the bound)
+const boundWord = b => t(b === 'max' ? 'filtersview.maximum' : 'filtersview.minimum');
+const boundAria = (label, b, unit) => t(unit ? 'filtersview.boundAriaUnit' : 'filtersview.boundAria', { label, word: boundWord(b), unit });
 const numOf = input => { const v = parseFloat(String(input.value).replace(',', '.')); return Number.isFinite(v) ? v : null; };
 function unknownToggle(id, isOn, get, set, what) {
   const cb = h('input', { type: 'checkbox', id: `fu-${id}` }), txt = h('span');
@@ -90,7 +94,7 @@ function unknownToggle(id, isOn, get, set, what) {
     row.hidden = !isOn() || (!n && get());
     if (row.hidden) return;
     cb.checked = get();
-    txt.textContent = `Inclure les inconnus (${n ? `${fmt0(n)} ${what || `annonce${n > 1 ? 's' : ''}`}` : 'aucun pour le moment'})`;
+    txt.textContent = t('filtersview.includeUnknown', { what: n ? `${fmt0(n)} ${what || t('filtersview.listingWord', { n })}` : t('filtersview.noneYet') });
   });
   return row;
 }
@@ -109,30 +113,30 @@ function rangeControl(r) {
     setBound(S.view, r.id, b, v == null || v === none(b) ? null : v); changed();
   };
   for (const b of r.bounds) {
-    const word = b === 'max' ? 'maximum' : 'minimum';
-    const slider = h('input', { type: 'range', id: `fr-${r.id}-${b}`, min: r.lo, max: r.hi, step: r.step, 'aria-label': `${named(r.label, names)}, ${word}${r.unit ? ` en ${r.unit}` : ''}` });
-    const field = h('input', { type: 'number', id: `fn-${r.id}-${b}`, min: r.lo, max: r.hi, step: r.step, inputmode: 'decimal', placeholder: b === 'max' ? 'max' : 'min', 'aria-label': `${named(r.label, names)}, ${word}${r.unit ? ` en ${r.unit}` : ''}` });
+    const word = boundWord(b), aria = boundAria(named(r.label, names), b, r.unit);
+    const slider = h('input', { type: 'range', id: `fr-${r.id}-${b}`, min: r.lo, max: r.hi, step: r.step, 'aria-label': aria });
+    const field = h('input', { type: 'number', id: `fn-${r.id}-${b}`, min: r.lo, max: r.hi, step: r.step, inputmode: 'decimal', placeholder: b === 'max' ? 'max' : 'min', 'aria-label': aria });
     slider.addEventListener('input', () => write(b, +slider.value));
     field.addEventListener('change', () => write(b, numOf(field)));
     field.addEventListener('keydown', e => { if (e.key === 'Enter') field.blur(); });
     parts[b] = { slider, field };
   }
   const track = h('div', { class: 'f-track' + (dual ? ' dual' : ` one ${r.bounds[0]}`) }, r.bounds.map(b => parts[b].slider));
-  const fields = h('div', { class: 'f-nums' }, r.bounds.map((b, i) => [dual && i ? h('span', { class: 'f-to', text: 'à' }) : null, !dual ? h('span', { class: 'f-to', text: b === 'max' ? 'jusqu\'à' : 'à partir de' }) : null, parts[b].field]), r.unit ? h('span', { class: 'f-unit', text: r.unit }) : null);
+  const fields = h('div', { class: 'f-nums' }, r.bounds.map((b, i) => [dual && i ? h('span', { class: 'f-to', text: t('filtersview.to') }) : null, !dual ? h('span', { class: 'f-to', text: t(b === 'max' ? 'filtersview.upTo' : 'filtersview.from') }) : null, parts[b].field]), r.unit ? h('span', { class: 'f-unit', text: r.unit }) : null);
   const el = h('div', { class: 'f-range', id: `f-${r.id}`, role: 'group', 'aria-label': named(r.label, names) },
     h('div', { class: 'f-top' }, h('div', { class: 'f-name' }, h('span', { class: 'f-label', text: named(r.label, names) }), r.hint ? h('small', { text: r.hint }) : null), fields), track,
     r.known || r.strict ? null : unknownToggle(r.id, () => !!S.view.ranges[r.id], () => entry().unk !== false, v => { if (S.view.ranges[r.id]) S.view.ranges[r.id].unk = v; }));
   if (OTHER_KEYS.includes(r.id)) syncs.push(() => {
     const label = named(r.label, names);
     el.hidden = !otherFormula(); el.setAttribute('aria-label', label); el.querySelector('.f-label').textContent = label;
-    for (const b of r.bounds) for (const i of [parts[b].slider, parts[b].field]) i.setAttribute('aria-label', `${label}, ${b === 'max' ? 'maximum' : 'minimum'}${r.unit ? ` en ${r.unit}` : ''}`);
+    for (const b of r.bounds) for (const i of [parts[b].slider, parts[b].field]) i.setAttribute('aria-label', boundAria(label, b, r.unit));
   });
   syncs.push(() => {
     const e = entry(), frac = v => (v - r.lo) / (r.hi - r.lo);
     for (const b of r.bounds) {
       const { slider, field } = parts[b], v = e[b];
       slider.value = v == null ? none(b) : v;
-      slider.setAttribute('aria-valuetext', v == null ? 'sans limite' : `${fmt0(v)}${r.unit ? ' ' + r.unit : ''}`);
+      slider.setAttribute('aria-valuetext', v == null ? t('filtersview.noLimit') : `${fmt0(v)}${r.unit ? ' ' + r.unit : ''}`);
       if (document.activeElement !== field) field.value = v == null ? '' : v;
     }
     // the coloured part runs between the two thumb centres, and to the very end of the track on a side without limit
@@ -145,9 +149,9 @@ function rangeControl(r) {
 }
 // "Tous · 2+ · 3+ · 4+": minimum number of rooms / bedrooms
 function choiceControl(r) {
-  const btns = [null, ...r.choices].map(v => h('button', { type: 'button', id: `fc-${r.id}-${v ?? 'all'}`, text: v == null ? 'Tous' : v === r.hi && r.say ? `${v}` : `${v}+`, 'aria-label': v == null ? `${r.label} : peu importe` : r.say ? r.say(v) : `${v} ${r.short} ou plus`,
+  const btns = [null, ...r.choices].map(v => h('button', { type: 'button', id: `fc-${r.id}-${v ?? 'all'}`, text: v == null ? t('filtersview.all') : v === r.hi && r.say ? `${v}` : `${v}+`, 'aria-label': v == null ? t('filtersview.anyAria', { label: r.label }) : r.say ? r.say(v) : t('filtersview.orMore', { v: String(v), short: r.short }),
     onclick: () => { setBound(S.view, r.id, 'min', v); changed(); } }));
-  const el = h('div', { class: 'f-range f-choice', id: `f-${r.id}`, role: 'group', 'aria-label': `${r.label}, minimum` },
+  const el = h('div', { class: 'f-range f-choice', id: `f-${r.id}`, role: 'group', 'aria-label': t('filtersview.minAria', { label: r.label }) },
     h('div', { class: 'f-top' }, h('div', { class: 'f-name' }, h('span', { text: r.label }), r.hint ? h('small', { text: r.hint }) : null), h('div', { class: 'seg' }, btns)),
     r.strict ? null : unknownToggle(r.id, () => !!S.view.ranges[r.id], () => (S.view.ranges[r.id] || {}).unk !== false, v => { if (S.view.ranges[r.id]) S.view.ranges[r.id].unk = v; }));
   if (CONTACT_KEYS.includes(r.id)) syncs.push(() => { el.hidden = S.contactOff; });
@@ -157,15 +161,15 @@ function choiceControl(r) {
 // DPE: the worst class accepted. Touching a letter keeps it and every better one; touching it again clears.
 function dpeControl() {
   const say = h('small');
-  const btns = DPE_CLASSES.map(c => h('button', { type: 'button', class: `dpe-${c}`, id: `fd-${c}`, text: c, 'aria-label': `DPE ${c}${c === 'A' ? '' : ' ou mieux'}`,
+  const btns = DPE_CLASSES.map(c => h('button', { type: 'button', class: `dpe-${c}`, id: `fd-${c}`, text: c, 'aria-label': `${t('filters.dpe', { worst: c })}${c === 'A' ? '' : t('filters.orBetter')}`,
     onclick: () => { S.view.dpe = S.view.dpe && S.view.dpe.worst === c ? null : { worst: c, unk: S.view.dpe ? S.view.dpe.unk : true }; touch(S.view, 'dpe'); changed(); } }));
-  const el = h('div', { class: 'f-range f-dpe', id: 'f-dpe', role: 'group', 'aria-label': 'DPE, pire classe acceptée' },
+  const el = h('div', { class: 'f-range f-dpe', id: 'f-dpe', role: 'group', 'aria-label': t('filtersview.dpeAria') },
     h('div', { class: 'f-top' }, h('div', { class: 'f-name' }, h('span', { text: 'DPE' }), say)), h('div', { class: 'dpe-row' }, btns),
-    unknownToggle('dpe', () => !!S.view.dpe, () => S.view.dpe.unk !== false, v => { S.view.dpe.unk = v; }, 'sans DPE'));
+    unknownToggle('dpe', () => !!S.view.dpe, () => S.view.dpe.unk !== false, v => { S.view.dpe.unk = v; }, t('filtersview.withoutDpe')));
   syncs.push(() => {
     const i = S.view.dpe ? DPE_CLASSES.indexOf(S.view.dpe.worst) : -1;
     btns.forEach((b, k) => { b.classList.toggle('in', k <= i); b.setAttribute('aria-pressed', k === i ? 'true' : 'false'); });
-    say.textContent = i < 0 ? 'pire classe acceptée' : i === 0 ? 'A seulement' : `de A à ${DPE_CLASSES[i]}`;
+    say.textContent = i < 0 ? t('filtersview.dpeWorst') : i === 0 ? t('filtersview.dpeOnlyA') : t('filtersview.dpeRange', { c: DPE_CLASSES[i] });
   });
   return el;
 }
@@ -183,7 +187,7 @@ function flagChips(group) {
   if (fl.every(f => f.exact)) return row;
   // one switch for the chips whose answer can be missing from a listing
   const cb = h('input', { type: 'checkbox', id: 'fu-flags' });
-  const unk = h('label', { class: 'f-unk', hidden: true }, cb, h('span', { text: "Inclure les annonces qui ne le précisent pas" }));
+  const unk = h('label', { class: 'f-unk', hidden: true }, cb, h('span', { text: t('filtersview.includeUnstated') }));
   cb.addEventListener('change', () => { S.view.flagsUnk = cb.checked; changed(); });
   syncs.push(() => { unk.hidden = !fl.some(f => !f.exact && S.view.flags.includes(f.id)); cb.checked = S.view.flagsUnk !== false; });
   return [row, unk];
@@ -208,26 +212,26 @@ function dateControl({ idp, presets: list, get, put, label, word, group, unknown
     i.addEventListener('change', () => { const c = cur().preset ? {} : cur(); set({ from: c.from, to: c.to, [b]: i.value || null }); });
     return i;
   };
-  const from = field('from', 'à partir du'), to = field('to', "jusqu'au"), say = h('span', { id: `${idp}-say` });
-  const state = h('div', { class: 'f-seen-state', id: `${idp}-state`, hidden: true }, say, h('button', { type: 'button', class: 'btn small', id: `${idp}-clear`, text: 'Retirer', onclick: () => set(null) }));
+  const from = field('from', t('filtersview.fromDay')), to = field('to', t('filtersview.untilDay')), say = h('span', { id: `${idp}-say` });
+  const state = h('div', { class: 'f-seen-state', id: `${idp}-state`, hidden: true }, say, h('button', { type: 'button', class: 'btn small', id: `${idp}-clear`, text: t('filtersview.remove'), onclick: () => set(null) }));
   syncs.push(() => {
     const c = cur(), today = dayKey(new Date());
     for (const [i, v] of [[from, c.from], [to, c.to]]) { if (document.activeElement !== i) i.value = (!c.preset && v) || ''; i.max = today; i.classList.toggle('on', !c.preset && !!v); }
     state.hidden = !get();
     if (state.hidden) return;
     const n = unknown ? unknown() : 0;
-    say.textContent = `${label(get())}${n ? ` · ${fmt0(n)} sans date, non affichée${n > 1 ? 's' : ''}` : ''}`;
+    say.textContent = `${label(get())}${n ? t('filtersview.noDate', { n }) : ''}`;
   });
   return [h('div', { class: 'f-chips', id: `${idp}-presets`, role: 'group', 'aria-label': group }, presets),
-    h('div', { class: 'f-dates', role: 'group', 'aria-label': `${word} entre deux dates` }, h('label', {}, h('span', { text: 'du' }), from), h('label', {}, h('span', { text: 'au' }), to)), state];
+    h('div', { class: 'f-dates', role: 'group', 'aria-label': t('filtersview.betweenDates', { word }) }, h('label', {}, h('span', { text: t('filtersview.dayFrom') }), from), h('label', {}, h('span', { text: t('filtersview.dayTo') }), to)), state];
 }
 // Detection date (group "Nouveautés")
 const seenControl = () => dateControl({ idp: 'fseen', presets: SEEN_PRESETS, get: () => S.view.seen, put: v => setSeen(S.view, v), label: v => seenLabel(v, names),
-  word: 'Détectées', group: 'Date de détection', unknown: () => unknownCount(pool(), 'seen'),
+  word: t('filtersview.seenWord'), group: t('filtersview.seenGroup'), unknown: () => unknownCount(pool(), 'seen'),
   extra: (id, cb, txt, text) => {
     if (id !== 'visit') return;
     cb.disabled = !S.baseline && !cb.checked;            // a first visit on this device: nothing to compare with yet
-    txt.textContent = S.baseline ? `${text} (${dayTime(S.baseline)})` : `${text} (aucune avant celle-ci sur cet appareil)`;
+    txt.textContent = S.baseline ? t('filtersview.withDay', { text, day: dayTime(S.baseline) }) : t('filtersview.noEarlierVisit', { text });
   } });
 // Who put the flat in its current status, and since when (the status history, statuslog.js). Hidden while the server
 // keeps no history (S.statusLogOff).
@@ -235,9 +239,9 @@ function statusByControl() {
   // one choice per member of the household who can set a status (in their colour), then "inconnu"; drawn again when
   // the household changes (a member joins, leaves, is renamed)
   const seg = h('div', { class: 'seg' });
-  const el = h('div', { class: 'f-range f-choice', id: 'f-statusBy', role: 'group', 'aria-label': 'Mis dans ce statut par' },
-    h('div', { class: 'f-top' }, h('div', { class: 'f-name' }, h('span', { text: 'Mis dans ce statut par' }), h('small', { text: 'qui a choisi le statut actuel ; inconnu : avant que ce soit noté' })), seg));
-  const word = v => (v == null ? 'Tous' : v === 'unknown' ? 'inconnu' : profileName(v));
+  const el = h('div', { class: 'f-range f-choice', id: 'f-statusBy', role: 'group', 'aria-label': t('filtersview.statusBy') },
+    h('div', { class: 'f-top' }, h('div', { class: 'f-name' }, h('span', { text: t('filtersview.statusBy') }), h('small', { text: t('filtersview.statusByHint') })), seg));
+  const word = v => (v == null ? t('filtersview.all') : v === 'unknown' ? t('filtersview.unknown') : profileName(v));
   let drawn = '';
   syncs.push(() => {
     el.hidden = S.statusLogOff;
@@ -248,14 +252,14 @@ function statusByControl() {
         onclick: () => { S.view.statusBy = v; touch(S.view, 'statusBy'); changed(); } },
         v && v !== 'unknown' ? h('i', { class: `ini ${memberClass(v)}`, 'aria-hidden': 'true', text: initial(v) }) : null, h('span', { text: word(v) }))));
     }
-    [...seg.children].forEach((b, i) => { const v = choices[i]; b.setAttribute('aria-label', v == null ? 'Mis dans ce statut par : peu importe' : `Mis dans ce statut par ${word(v)}`); b.setAttribute('aria-pressed', (S.view.statusBy ?? null) === v ? 'true' : 'false'); });
+    [...seg.children].forEach((b, i) => { const v = choices[i]; b.setAttribute('aria-label', v == null ? t('filtersview.statusByAny') : t('filtersview.statusByName', { name: word(v) })); b.setAttribute('aria-pressed', (S.view.statusBy ?? null) === v ? 'true' : 'false'); });
   });
   return el;
 }
 function statusSinceControl() {
-  const head = h('div', { class: 'f-name f-since-name' }, h('span', { text: 'Depuis' }), h('small', { text: 'date de passage au statut actuel' }));
+  const head = h('div', { class: 'f-name f-since-name' }, h('span', { text: t('filtersview.since') }), h('small', { text: t('filtersview.sinceHint') }));
   const body = dateControl({ idp: 'fsince', presets: SINCE_PRESETS, get: () => S.view.statusSince, put: v => { S.view.statusSince = cleanSince(v); touch(S.view, 'statusSince'); },
-    label: v => sinceLabel(v, names), word: 'Passées à ce statut', group: 'Date de passage au statut' });
+    label: v => sinceLabel(v, names), word: t('filtersview.sinceWord'), group: t('filtersview.sinceGroup') });
   const el = h('div', { class: 'f-since', id: 'f-statusSince' }, head, body);
   syncs.push(() => { el.hidden = S.statusLogOff; });
   return el;
@@ -268,14 +272,14 @@ function newsButton() {
   newsBtn = h('button', { id: 'news-toggle', class: 'btn news-btn', type: 'button', 'aria-pressed': 'false', hidden: true, onclick: () => { toggleNews(S.view); changed(); } },
     h('i', { class: 'new-dot', 'aria-hidden': 'true' }), h('span', {}, n, word));
   syncs.push(() => {
-    const k = newsCount(), on_ = !!(S.view.seen && S.view.seen.preset === 'visit'), s = k > 1 ? 's' : '';
+    const k = newsCount(), on_ = !!(S.view.seen && S.view.seen.preset === 'visit');
     newsBtn.hidden = !S.baseline || (!k && !on_);
     if (newsBtn.hidden) return;
-    n.textContent = fmt0(k); word.textContent = ` nouvelle${s}`;
+    n.textContent = fmt0(k); word.textContent = t('filtersview.newWord', { n: k });
     newsBtn.setAttribute('aria-pressed', on_ ? 'true' : 'false');
-    const what = `${fmt0(k)} appartement${s} détecté${s} depuis votre dernière visite (${dayTime(S.baseline)})`;
-    newsBtn.setAttribute('aria-label', on_ ? `Nouveautés affichées : ${what}. Revenir à la liste et au tri d'avant.` : `Nouveautés : voir les ${what}, les plus récents d'abord.`);
-    newsBtn.setAttribute('title', on_ ? "Revenir à la liste et au tri d'avant" : `Détectés depuis votre dernière visite (${dayTime(S.baseline)})`);
+    const what = t('filtersview.newWhat', { n: k, when: dayTime(S.baseline) });
+    newsBtn.setAttribute('aria-label', t(on_ ? 'filtersview.newsOnAria' : 'filtersview.newsOffAria', { what }));
+    newsBtn.setAttribute('title', on_ ? t('filtersview.newsBack') : t('filtersview.newsTitle', { when: dayTime(S.baseline) }));
   });
   return newsBtn;
 }
@@ -286,40 +290,40 @@ function fillCities() {
   const n = {}; for (const g of pool()) if (g.l.city) n[g.l.city] = (n[g.l.city] || 0) + 1;
   for (const c of S.view.cities) n[c] ||= 0;
   const q = norm(cityQuery.trim()), sel = new Set(S.view.cities);
-  const list = Object.keys(n).filter(c => !q || norm(c).includes(q)).sort((a, b) => sel.has(b) - sel.has(a) || n[b] - n[a] || a.localeCompare(b, 'fr'));
+  const list = Object.keys(n).filter(c => !q || norm(c).includes(q)).sort((a, b) => sel.has(b) - sel.has(a) || n[b] - n[a] || a.localeCompare(b, locale()));
   cityBox.replaceChildren(...list.map(c => { const cb = h('input', { type: 'checkbox', checked: sel.has(c) });
     cb.addEventListener('change', () => { toggleIn('cities', c)(cb.checked); changed(); });
     return h('label', { class: 'f-opt' }, cb, h('span', { class: 'f-opt-name', text: c }), h('span', { class: 'f-opt-n', text: fmt0(n[c]) })); }),
-  list.length ? null : h('div', { class: 'dim f-none', text: 'Aucune commune à ce nom.' }));
+  list.length ? null : h('div', { class: 'dim f-none', text: t('filtersview.noCity') }));
 }
 function fillSources() {
   if (!sourceBox) return;
   const n = {}; for (const g of pool()) for (const s of new Set(g.members.map(m => m.source))) n[s] = (n[s] || 0) + 1;
   for (const s of S.view.sources) n[s] ||= 0;
-  sourceBox.replaceChildren(...Object.keys(n).sort((a, b) => sourceName(a).localeCompare(sourceName(b), 'fr')).map(s => { const cb = h('input', { type: 'checkbox', id: `fs-${s}`, checked: S.view.sources.includes(s) });
+  sourceBox.replaceChildren(...Object.keys(n).sort((a, b) => sourceName(a).localeCompare(sourceName(b), locale())).map(s => { const cb = h('input', { type: 'checkbox', id: `fs-${s}`, checked: S.view.sources.includes(s) });
     cb.addEventListener('change', () => { toggleIn('sources', s)(cb.checked); changed(); });
     return h('label', { class: 'chip' }, cb, h('span', {}, sourceName(s), h('small', { text: fmt0(n[s]) }))); }));
 }
 
 function groupBody(id) {
   const ranges = RANGES.filter(r => r.group === id).map(r => (r.choices ? choiceControl(r) : rangeControl(r)));
-  const sub = t => h('h4', { class: 'f-sub', text: t });
+  const sub = txt => h('h4', { class: 'f-sub', text: txt });
   if (id === 'seen') return seenControl();
   if (id === 'prix') return [ranges, flagChips(id)];
-  if (id === 'logement') return [ranges.slice(0, 2), h('div', { class: 'f-pair' }, ranges.slice(2)), dpeControl(), sub('Avec'), flagChips(id)];
+  if (id === 'logement') return [ranges.slice(0, 2), h('div', { class: 'f-pair' }, ranges.slice(2)), dpeControl(), sub(t('filtersview.with')), flagChips(id)];
   if (id === 'trajets') return ranges;
   if (id === 'lieu') {
-    const search = h('input', { type: 'search', id: 'fc-search', placeholder: 'Chercher une commune', 'aria-label': 'Chercher une commune' });
+    const search = h('input', { type: 'search', id: 'fc-search', placeholder: t('filtersview.searchCity'), 'aria-label': t('filtersview.searchCity') });
     search.addEventListener('input', () => { cityQuery = search.value; fillCities(); });
-    cityBox = h('div', { class: 'f-opts', id: 'fc-list', role: 'group', 'aria-label': 'Communes' });
-    sourceBox = h('div', { class: 'f-chips', id: 'fs-list', role: 'group', 'aria-label': 'Sites' });
-    return [sub('Communes'), search, cityBox, sub('Sites d\'annonces'), sourceBox];
+    cityBox = h('div', { class: 'f-opts', id: 'fc-list', role: 'group', 'aria-label': t('filtersview.cities') });
+    sourceBox = h('div', { class: 'f-chips', id: 'fs-list', role: 'group', 'aria-label': t('filtersview.sitesAria') });
+    return [sub(t('filtersview.cities')), search, cityBox, sub(t('filtersview.sites')), sourceBox];
   }
-  const sw = { hideDiscarded: ['f-hide-discarded', 'Masquer les écartées'], showRemoved: ['f-removed', 'Afficher les retirées'], showCut: ['f-cut', 'Afficher les exclues par les seuils'] };
-  return [ranges, flagChips(id), sub('Statut'),
-    h('div', { class: 'f-chips', id: 'fst-list', role: 'group', 'aria-label': 'Statut' }, Object.entries(STATUS_LABELS).map(([v, t]) => chip(`fst-${v}`, t, () => S.view.statuses.includes(v), toggleIn('statuses', v)))),
+  const sw = { hideDiscarded: ['f-hide-discarded', t('filtersview.hideDiscarded')], showRemoved: ['f-removed', t('filtersview.showRemoved')], showCut: ['f-cut', t('filtersview.showCut')] };
+  return [ranges, flagChips(id), sub(t('filtersview.status')),
+    h('div', { class: 'f-chips', id: 'fst-list', role: 'group', 'aria-label': t('filtersview.status') }, Object.entries(STATUS_LABELS).map(([v, lbl]) => chip(`fst-${v}`, lbl, () => S.view.statuses.includes(v), toggleIn('statuses', v)))),
     statusByControl(), statusSinceControl(),
-    sub('Affichage'), h('div', { class: 'f-chips' }, SWITCHES.map(([k]) => chip(sw[k][0], sw[k][1], () => S.view[k], on_ => { S.view[k] = on_; })))];
+    sub(t('filtersview.display')), h('div', { class: 'f-chips' }, SWITCHES.map(([k]) => chip(sw[k][0], sw[k][1], () => S.view[k], on_ => { S.view[k] = on_; })))];
 }
 
 // The household criteria in this group (filters.js CUSTOM, custom.filterDefs), by kind:
@@ -328,12 +332,12 @@ function groupBody(id) {
 //          between the bounds of the flats shown (d.bounds); a scale keeps « oui · non · inconnu » beside it, a number
 //          « inconnu ou non évalué »;
 //   multi  one checkbox per choice of the enum, and « inconnu ou non évalué », with the number of flats of each.
-const customHead = (d, extra = null) => h('div', { class: 'f-top' }, h('div', { class: 'f-name' }, h('span', { class: 'f-label', text: d.label }), h('small', { text: 'critère personnalisé' })), extra);
+const customHead = (d, extra = null) => h('div', { class: 'f-top' }, h('div', { class: 'f-name' }, h('span', { class: 'f-label', text: d.label }), h('small', { text: t('filtersview.customCriterion') })), extra);
 const customVal = d => ((S.view.custom || {})[d.key] ?? null);
 // « Tous » and the states of d.options: buttons that set the filter to that one state (« Tous »: no filter)
 function customSeg(d) {
-  const opts = [[null, 'Tous'], ...d.options];
-  const btns = opts.map(([v, text]) => h('button', { type: 'button', id: `fx-${d.key}-${v || 'all'}`, text, 'aria-label': v ? `${d.label} : ${text}` : `${d.label} : peu importe`,
+  const opts = [[null, t('filtersview.all')], ...d.options];
+  const btns = opts.map(([v, text]) => h('button', { type: 'button', id: `fx-${d.key}-${v || 'all'}`, text, 'aria-label': v ? t('filtersview.labelText', { label: d.label, text }) : t('filtersview.anyAria', { label: d.label }),
     onclick: () => { setCustom(S.view, d.key, v); changed(); } }));
   syncs.push(() => { const cur = customVal(d); btns.forEach((b, i) => b.setAttribute('aria-pressed', (typeof cur === 'string' ? cur : null) === opts[i][0] && (opts[i][0] != null || cur == null) ? 'true' : 'false')); });
   return h('div', { class: 'seg' }, btns);
@@ -357,7 +361,7 @@ function customRange(d) {
     setCustom(S.view, d.key, r.min == null && r.max == null ? null : r); changed();
   };
   for (const b of ['min', 'max']) {
-    const word = `${d.label}, ${b === 'max' ? 'maximum' : 'minimum'}${unit ? ` en ${unit}` : ''}`;
+    const word = boundAria(d.label, b, unit);
     const slider = h('input', { type: 'range', id: `fx-${d.key}-r${b}`, min: lo, max: hi, step: d.step, 'aria-label': word });
     const field = h('input', { type: 'number', id: `fx-${d.key}-n${b}`, min: lo, max: hi, step: d.step, inputmode: 'decimal', placeholder: b, 'aria-label': word });
     slider.addEventListener('input', () => write(b, +slider.value));
@@ -366,7 +370,7 @@ function customRange(d) {
     parts[b] = { slider, field };
   }
   const track = h('div', { class: 'f-track dual' }, parts.min.slider, parts.max.slider);
-  const fields = h('div', { class: 'f-nums' }, parts.min.field, h('span', { class: 'f-to', text: 'à' }), parts.max.field, unit ? h('span', { class: 'f-unit', text: unit }) : null);
+  const fields = h('div', { class: 'f-nums' }, parts.min.field, h('span', { class: 'f-to', text: t('filtersview.to') }), parts.max.field, unit ? h('span', { class: 'f-unit', text: unit }) : null);
   const el = h('div', { class: 'f-range f-custom', id: `fx-${d.key}`, role: 'group', 'aria-label': d.label },
     customHead(d, fields), track, d.options.length ? h('div', { class: 'f-custom-states' }, customSeg(d)) : null);
   syncs.push(() => {
@@ -377,7 +381,7 @@ function customRange(d) {
       const { slider, field } = parts[b], v = e[b] ?? null;
       for (const i of [slider, field]) { i.min = lo; i.max = hi; }
       slider.value = v == null ? (b === 'max' ? hi : lo) : v;
-      slider.setAttribute('aria-valuetext', v == null ? 'sans limite' : `${fmt0(v)}${unit ? ' ' + unit : ''}`);
+      slider.setAttribute('aria-valuetext', v == null ? t('filtersview.noLimit') : `${fmt0(v)}${unit ? ' ' + unit : ''}`);
       if (document.activeElement !== field) field.value = v == null ? '' : v;
     }
     const at = f => `calc(13px + (100% - 26px) * ${Math.min(1, Math.max(0, f)).toFixed(4)})`;
@@ -403,7 +407,7 @@ function customMulti(d) {
     return h('label', { class: 'chip' }, cb, h('span', {}, text, ' ', n));
   });
   return h('div', { class: 'f-range f-custom', id: `fx-${d.key}`, role: 'group', 'aria-label': d.label },
-    customHead(d), h('div', { class: 'f-chips', role: 'group', 'aria-label': `${d.label} : une ou plusieurs valeurs` }, boxes));
+    customHead(d), h('div', { class: 'f-chips', role: 'group', 'aria-label': t('filtersview.multiAria', { label: d.label }) }, boxes));
 }
 function customControls(group) {
   const defs = CUSTOM.filter(d => customGroup(d) === group);
@@ -418,9 +422,9 @@ function drawChips() {
   if (S.filters.place) act.unshift({ id: 'place', label: S.filters.place.label });
   const old = new Set([...box.children].map(c => c.dataset.id));
   box.hidden = !act.length;
-  box.replaceChildren(...act.map(f => h('button', { class: 'fchip' + (old.has(f.id) ? '' : ' in'), type: 'button', 'data-id': f.id, 'aria-label': `Retirer le filtre : ${f.label}`, title: 'Retirer ce filtre', onclick: () => removeOne(f.id) },
+  box.replaceChildren(...act.map(f => h('button', { class: 'fchip' + (old.has(f.id) ? '' : ' in'), type: 'button', 'data-id': f.id, 'aria-label': t('filtersview.removeFilter', { label: f.label }), title: t('filtersview.removeTitle'), onclick: () => removeOne(f.id) },
     h('span', { text: f.label }), h('i', { 'aria-hidden': 'true', text: '×' }))),
-  act.length > 1 ? h('button', { class: 'fchip-clear', type: 'button', id: 'filters-clear', text: 'Tout effacer', onclick: resetFilters }) : null);
+  act.length > 1 ? h('button', { class: 'fchip-clear', type: 'button', id: 'filters-clear', text: t('filtersview.clearAll'), onclick: resetFilters }) : null);
 }
 
 // Everything that shows the view: controls, chips, counts. Called after each change and after a data reload.
@@ -434,9 +438,9 @@ export function syncFilters() {
   const badge = $('filters-n'), btn = $('filters-toggle');
   badge.textContent = n; badge.hidden = !n;
   btn.classList.toggle('has', n > 0);
-  btn.setAttribute('aria-label', n ? `Filtres, ${n} actif${n > 1 ? 's' : ''}` : 'Filtres');
-  $('fsheet-count').textContent = shown ? `Voir ${plural(shown)}` : 'Aucun appartement';
-  $('fsheet-live').textContent = `${plural(shown)} ${shown > 1 ? 'correspondent' : 'correspond'}`;
+  btn.setAttribute('aria-label', n ? t('filtersview.activeAria', { n }) : t('filtersview.filters'));
+  $('fsheet-count').textContent = shown ? t('filtersview.see', { flats: plural(shown) }) : t('filtersview.noFlats');
+  $('fsheet-live').textContent = t('filtersview.live', { n: shown, flats: plural(shown) });
   $('fsheet-reset').disabled = !n;
   drawChips();
 }
@@ -445,7 +449,7 @@ export function initFilters() {
   // the "Nouveautés" group is open the first time it exists; then it stays as it is left, like the others
   if (!ls.get('appart.filterGroups.seen')) { open.add('seen'); ls.set('appart.filterGroups.seen', '1'); ls.set('appart.filterGroups', [...open].join(',')); }
   $('fsheet-body').replaceChildren(
-    h('p', { class: 'f-intro', id: 'f-intro', text: 'Filtres personnels, gardés sur cet appareil : ils ne changent ni votre score ni vos seuils éliminatoires, qui se règlent à part, pour vous seul, dans « Réglages du score ».' }),
+    h('p', { class: 'f-intro', id: 'f-intro', text: t('filtersview.intro') }),
     ...GROUPS.map(([id, title, hint]) => {
       const d = h('details', { class: 'f-group', id: `fg-${id}`, open: open.has(id) },
         h('summary', {}, h('span', { class: 'fg-title', text: title }), h('span', { class: 'nav-count', id: `fg-n-${id}`, hidden: true }), h('span', { class: 'fg-hint', text: named(hint, names) })),

@@ -23,54 +23,54 @@
 </head>
 <body class="view-list loading">
 <header class="top">
-  <a class="brand" id="logo" href="./" aria-label="Affût, revenir aux annonces"></a>
-  <nav class="tabs" role="tablist" aria-label="Vues">
+  <a class="brand" id="logo" href="./" data-i18n-attr="aria-label=page.logo"></a>
+  <nav class="tabs" role="tablist" data-i18n-attr="aria-label=page.tabs">
     <span class="tab-ind" aria-hidden="true"></span>
-    <button role="tab" id="tabbtn-list" data-tab="list" aria-selected="true">Annonces</button>
-    <button role="tab" id="tabbtn-fav" data-tab="fav" aria-selected="false">Favoris<span id="fav-count" class="nav-count" hidden></span></button>
-    <button role="tab" id="tabbtn-questions" data-tab="questions" aria-selected="false">Questions</button>
-    <button role="tab" id="tabbtn-map" data-tab="map" aria-selected="false">Carte</button>
-    <button role="tab" id="tabbtn-market" data-tab="market" aria-selected="false">Marché</button>
+    <button role="tab" id="tabbtn-list" data-tab="list" aria-selected="true" data-i18n="page.tab.list"></button>
+    <button role="tab" id="tabbtn-fav" data-tab="fav" aria-selected="false"><span data-i18n="page.tab.fav"></span><span id="fav-count" class="nav-count" hidden></span></button>
+    <button role="tab" id="tabbtn-questions" data-tab="questions" aria-selected="false" data-i18n="page.tab.questions"></button>
+    <button role="tab" id="tabbtn-map" data-tab="map" aria-selected="false" data-i18n="page.tab.map"></button>
+    <button role="tab" id="tabbtn-market" data-tab="market" aria-selected="false" data-i18n="page.tab.market"></button>
   </nav>
   <span class="top-gap"></span>
   <button id="new-pill" class="new-pill" hidden></button>
   <div class="fresh-wrap" id="account-wrap">
-    <button id="account-btn" class="profile-btn" aria-expanded="false" aria-controls="account-pop" aria-label="Compte"><i class="ini" id="account-ini" aria-hidden="true">?</i><span id="account-name">Compte</span></button>
+    <button id="account-btn" class="profile-btn" aria-expanded="false" aria-controls="account-pop" data-i18n-attr="aria-label=page.account"><i class="ini" id="account-ini" aria-hidden="true">?</i><span id="account-name" data-i18n="page.account"></span></button>
     <div id="account-pop" class="popover acct-pop" hidden></div>
   </div>
   <div class="fresh-wrap">
-    <button id="fresh" class="fresh" aria-expanded="false" aria-controls="fresh-pop"><i class="dot" aria-hidden="true"></i><span id="fresh-text">chargement</span></button>
+    <button id="fresh" class="fresh" aria-expanded="false" aria-controls="fresh-pop"><i class="dot" aria-hidden="true"></i><span id="fresh-text" data-i18n="page.loading"></span></button>
     <div id="fresh-pop" class="popover" hidden></div>
   </div>
 </header>
 
 <div class="layout">
   <main>
-    <section class="hero" id="hero" aria-label="Recherche">
+    <section class="hero" id="hero" data-i18n-attr="aria-label=page.hero">
       <svg class="rings" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="30"/><circle cx="200" cy="200" r="62"/><circle cx="200" cy="200" r="94"/><circle cx="200" cy="200" r="126"/><circle cx="200" cy="200" r="158"/><circle cx="200" cy="200" r="190"/></svg>
       <h1 id="headline" aria-live="polite"></h1>
       <p id="summary" class="summary"></p>
       <div class="filters" id="filters">
         <div class="filters-main">
-          <input id="f-text" type="search" placeholder="Ville, loyer, réf. ou lien d'annonce, mot-clé" aria-label="Recherche : ville, loyer exact, surface (80 m2), référence ou lien d'annonce, mot-clé" aria-describedby="search-note">
-          <button id="filters-toggle" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="fsheet"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M6 10h8M8.5 14.5h3"/></svg>Filtres<span id="filters-n" class="nav-count" hidden></span></button>
+          <input id="f-text" type="search" data-i18n-attr="placeholder=page.search.placeholder;aria-label=page.search.label" aria-describedby="search-note">
+          <button id="filters-toggle" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="fsheet"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M6 10h8M8.5 14.5h3"/></svg><span data-i18n="page.filters"></span><span id="filters-n" class="nav-count" hidden></span></button>
           <span id="sort-main" class="sort-slot"></span>
-          <button id="panel-toggle" class="btn" aria-expanded="false" aria-controls="panel">Réglages du score</button>
+          <button id="panel-toggle" class="btn" aria-expanded="false" aria-controls="panel" data-i18n="page.panel"></button>
         </div>
         <div id="search-note" class="search-note" role="status" hidden></div>
-        <div id="active-filters" class="active-filters" aria-label="Filtres actifs" hidden></div>
+        <div id="active-filters" class="active-filters" data-i18n-attr="aria-label=page.activeFilters" hidden></div>
       </div>
     </section>
 
     <section id="tab-list" class="tab-panel">
       <div id="cards" class="cards"></div>
       <div id="empty" class="empty" hidden></div>
-      <div id="more" class="more" hidden><button id="more-btn" class="btn">Afficher plus</button></div>
+      <div id="more" class="more" hidden><button id="more-btn" class="btn" data-i18n="page.more"></button></div>
     </section>
 
     <section id="tab-fav" class="tab-panel" hidden>
       <div class="fav-bar" id="fav-bar">
-        <div class="seg" id="fav-who" role="tablist" aria-label="Favoris de qui"></div>
+        <div class="seg" id="fav-who" role="tablist" data-i18n-attr="aria-label=page.favWho"></div>
         <span id="fav-sort-wrap" class="sort-slot"></span>
       </div>
       <div id="fav-cards" class="fav-cards"></div>
@@ -82,7 +82,7 @@
     </section>
 
     <section id="tab-map" class="tab-panel map-view" hidden>
-      <div id="map-list" class="map-list" aria-label="Annonces sur la carte"></div>
+      <div id="map-list" class="map-list" data-i18n-attr="aria-label=page.mapList"></div>
       <div class="map-wrap">
         <div id="map" class="map"></div>
         <div id="map-layers" class="map-layers"></div>
@@ -97,42 +97,42 @@
     </section>
   </main>
 
-  <aside id="panel" class="panel" aria-label="Réglages du score">
+  <aside id="panel" class="panel" data-i18n-attr="aria-label=page.panel">
     <div class="grab" aria-hidden="true"></div>
     <div class="panel-head">
-      <h2>Réglages du score</h2>
-      <button id="panel-pin" class="btn ghost small" aria-pressed="false" title="Garder les réglages ouverts à côté de la liste">Épingler</button>
-      <button id="panel-close" class="btn ghost small" aria-label="Fermer les réglages">Fermer</button>
+      <h2 data-i18n="page.panel"></h2>
+      <button id="panel-pin" class="btn ghost small" aria-pressed="false" data-i18n="page.pin" data-i18n-attr="title=page.pinTitle"></button>
+      <button id="panel-close" class="btn ghost small" data-i18n="common.close" data-i18n-attr="aria-label=page.panelClose"></button>
     </div>
     <div class="panel-actions">
-      <button id="save" class="btn primary">Enregistrer</button>
-      <button id="reset" class="btn">Réinitialiser</button>
+      <button id="save" class="btn primary" data-i18n="common.save"></button>
+      <button id="reset" class="btn" data-i18n="common.reset"></button>
       <span id="panel-state" class="panel-state"></span>
     </div>
     <div id="panel-body"></div>
   </aside>
 </div>
-<footer class="foot"><span>Affût, recherche d'appartement</span><a href="static/ext/index.html">Extension Chrome (Leboncoin, SeLoger)</a><a href="marque/">Identité visuelle et logo animé</a></footer>
+<footer class="foot"><span data-i18n="page.foot.tagline"></span><a href="static/ext/index.html" data-i18n="page.foot.extension"></a><a href="marque/" data-i18n="page.foot.brand"></a></footer>
 
-<div id="splash" class="splash" role="status" aria-label="Chargement des annonces">
+<div id="splash" class="splash" role="status" data-i18n-attr="aria-label=page.splash">
   <svg class="rings" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="30"/><circle cx="200" cy="200" r="62"/><circle cx="200" cy="200" r="94"/><circle cx="200" cy="200" r="126"/><circle cx="200" cy="200" r="158"/><circle cx="200" cy="200" r="190"/></svg>
   <div id="splash-logo" class="splash-logo"></div>
 </div>
 <div id="backdrop" class="backdrop" hidden></div>
-<aside id="sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Détail de l'annonce" hidden>
+<aside id="sheet" class="sheet" role="dialog" aria-modal="true" data-i18n-attr="aria-label=page.sheet" hidden>
   <div class="grab" id="sheet-grab" aria-hidden="true"></div>
-  <button id="sheet-close" class="btn sheet-close" aria-label="Fermer">Fermer</button>
+  <button id="sheet-close" class="btn sheet-close" data-i18n="common.close" data-i18n-attr="aria-label=common.close"></button>
   <div id="sheet-body" class="sheet-body"></div>
 </aside>
 <aside id="fsheet" class="fsheet" role="dialog" aria-modal="true" aria-labelledby="fsheet-title" hidden>
   <div class="grab" id="fsheet-grab" aria-hidden="true"></div>
   <div class="fsheet-head">
-    <h2 id="fsheet-title">Filtres</h2>
-    <button id="fsheet-close" class="btn ghost small" aria-label="Fermer les filtres">Fermer</button>
+    <h2 id="fsheet-title" data-i18n="page.filters"></h2>
+    <button id="fsheet-close" class="btn ghost small" data-i18n="common.close" data-i18n-attr="aria-label=page.filtersClose"></button>
   </div>
   <div id="fsheet-body" class="fsheet-body"></div>
   <div class="fsheet-foot">
-    <button id="fsheet-reset" class="btn ghost" disabled>Réinitialiser</button>
+    <button id="fsheet-reset" class="btn ghost" data-i18n="common.reset" disabled></button>
     <button id="fsheet-count" class="btn primary"></button>
     <span id="fsheet-live" class="sr-only" role="status" aria-live="polite"></span>
   </div>

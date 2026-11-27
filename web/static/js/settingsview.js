@@ -9,6 +9,7 @@
 // Every text goes through textContent / setAttribute (never as HTML). The stylesheet is loaded by this module.
 // Nothing touches the DOM at import time: the pure helpers are tested under node (web/tests/settings.test.js).
 import { WORDS } from './deal.js';
+import { t, getLang, locale } from './i18n.js';
 
 const CSS_ID = 'settings-css';
 export const MAP_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/';
@@ -17,62 +18,46 @@ export const ACCOUNT_HREF = '#compte';                  // the page's « Mon com
 export const MAX_DESTINATIONS = 6;
 
 // ------------------------------------------------------------------------------------------------ words
-export const CRITERION_TEXT = {
-  parking: "Une place de stationnement (box, parking, garage) compte dans la note ; l'annonce qui n'en dit rien n'est pas écartée.",
-  energy_cost: "Estime le coût du chauffage et de l'eau chaude d'après le DPE et l'ajoute au coût total du logement.",
-  rent_cap: "Repère les communes où le loyer est plafonné (encadrement des loyers) et signale l'annonce qui dépasse le plafond.",
-  employer_reserved: "Signale les logements réservés aux salariés d'entreprises qui cotisent (Action Logement) ; utile seulement si le foyer y a droit.",
-};
-export const MODE_TEXT = { drive: 'Voiture', transit: 'Transports en commun', bike: 'Vélo' };
-export const ROLE_TEXT = {
-  score: 'Compte dans la note (et écarte au-delà du temps maximal)',
-  cut: 'Écarte seulement au-delà du temps maximal',
-  info: 'Affichée pour information',
-};
-export const ZONE_TEXT = {
-  '': 'Pas encore définie (toute la région)',
-  isochrone: "Temps de trajet autour d'une destination",
-  departments: 'Départements',
-  communes: 'Communes',
-  radius: "Rayon autour d'un point",
-};
-export const SOURCE_TEXT = { bienici: "Bien'ici", inli: 'In’li', cdchabitat: 'CDC Habitat', jinka: 'Jinka', mail: 'Alertes par courriel', captures: "Captures de l'extension" };
-export const JOB_TEXT = { 'transit-profile': 'Profil des transports', 'dest-features': 'Temps de trajet des annonces', 'scope-build': 'Zone de recherche' };
-export const JOB_STATE = { pending: 'en attente', running: 'en cours', done: 'terminé', failed: 'échec' };
-export const AUTOPILOT_TEXT = "Je déclare disposer de l'autorisation de ce site pour une consultation automatisée et j'en assume la responsabilité";
-const STATUS_TEXT = {
-  0: 'Serveur injoignable : vérifiez la connexion et réessayez.',
-  401: 'Session expirée : rechargez la page pour vous reconnecter.',
-  403: 'Seul un propriétaire du foyer peut modifier les réglages.',
-  404: "Cet élément n'existe plus : rechargez la page.",
-  409: 'Les réglages ont été modifiés ailleurs entre-temps : rechargez la page.',
-  413: 'Envoi trop volumineux.',
-  428: 'Envoi refusé (révision manquante) : rechargez la page.',
-};
-// Server messages in plain words (the JSON Schema's are short: « doit être supérieur ou égal à 1 »)
+// Built once, in the page's language (fixed before any module runs).
+const texts = (ids, text) => Object.fromEntries(ids.map(id => [id, text(id)]));
+export const CRITERION_TEXT = texts(['parking', 'energy_cost', 'rent_cap', 'employer_reserved'], id => t(`settingsview.criterion.${id}`));
+export const MODE_TEXT = texts(['drive', 'transit', 'bike'], id => t(`settingsview.mode.${id}`));
+export const ROLE_TEXT = texts(['score', 'cut', 'info'], id => t(`settingsview.role.${id}`));
+export const ZONE_TEXT = texts(['', 'isochrone', 'departments', 'communes', 'radius'], id => t(`settingsview.zone.${id || 'none'}`));
+export const SOURCE_TEXT = { bienici: "Bien'ici", inli: 'In’li', cdchabitat: 'CDC Habitat', jinka: 'Jinka', mail: t('settingsview.source.mail'), captures: t('settingsview.source.captures') };
+export const JOB_TEXT = texts(['transit-profile', 'dest-features', 'scope-build'], id => t(`settingsview.job.${id}`));
+export const JOB_STATE = texts(['pending', 'running', 'done', 'failed'], id => t(`settingsview.jobState.${id}`));
+export const AUTOPILOT_TEXT = t('settingsview.autopilot');
+const STATUS_TEXT = texts(['0', '401', '403', '404', '409', '413', '428'], id => t(`settingsview.status.${id}`));
+// Server messages in plain words (the JSON Schema's are short: « doit être supérieur ou égal à 1 », "must be greater
+// than or equal to 1" when the server answers in English): the few generic ones are said again in the page's words.
 export function plainMessage(message) {
   const m = String(message || '').trim();
-  if (!m) return 'Valeur refusée.';
-  if (m === 'valeur invalide' || m === 'format invalide') return "Cette valeur n'est pas acceptée.";
-  if (/^doit être de type entier/.test(m)) return 'Un nombre entier est attendu.';
-  if (/^doit être de type nombre/.test(m)) return 'Un nombre est attendu.';
+  if (!m) return t('settingsview.msg.refused');
+  if (['valeur invalide', 'format invalide', 'invalid value', 'invalid format'].includes(m)) return t('settingsview.msg.invalid');   // i18n-ok: the server's words
+  if (/^(doit être de type entier|must be of type integer)/.test(m)) return t('settingsview.num.int');
+  if (/^(doit être de type nombre|must be of type number)/.test(m)) return t('settingsview.num.expected');
   return m.charAt(0).toUpperCase() + m.slice(1) + (/[.!?]$/.test(m) ? '' : '.');
 }
 export function statusMessage(status, data) {
   if (data && typeof data.message === 'string') return data.message;
-  return STATUS_TEXT[status] || (status >= 500 ? `Erreur du serveur (${status}) : réessayez plus tard.` : `Refusé (${status}).`);
+  return STATUS_TEXT[status] || (status >= 500 ? t('settingsview.status.server', { status: String(status) }) : t('settingsview.status.other', { status: String(status) }));
 }
 
 // ------------------------------------------------------------------------------------------------ pure helpers
-// A typed number: { value } (null when empty) or { error } in plain words.
+// A number written with the page's decimal mark (a comma in French, a point in English).
+const decimal = v => (getLang() === 'fr' ? String(v).replace('.', ',') : String(v));
+// A typed number: { value } (null when empty) or { error } in plain words. A comma is a decimal mark ("65,5"), except
+// in English between groups of three digits ("1,250").
 export function parseNum(text, { int = false, min = null, max = null, required = false } = {}) {
-  const t = String(text ?? '').trim().replace(/\s/g, '').replace(',', '.');
-  if (t === '') return required ? { error: 'Valeur obligatoire.' } : { value: null };
-  if (!/^-?\d+(\.\d+)?$/.test(t)) return { error: 'Un nombre est attendu.' };
-  const v = Number(t);
-  if (int && !Number.isInteger(v)) return { error: 'Un nombre entier est attendu.' };
-  if (min != null && v < min) return { error: `Au moins ${String(min).replace('.', ',')}.` };
-  if (max != null && v > max) return { error: `Au plus ${String(max).replace('.', ',')}.` };
+  let txt = String(text ?? '').trim().replace(/\s/g, '');
+  txt = getLang() !== 'fr' && /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(txt) ? txt.replaceAll(',', '') : txt.replace(',', '.');
+  if (txt === '') return required ? { error: t('settingsview.num.required') } : { value: null };
+  if (!/^-?\d+(\.\d+)?$/.test(txt)) return { error: t('settingsview.num.expected') };
+  const v = Number(txt);
+  if (int && !Number.isInteger(v)) return { error: t('settingsview.num.int') };
+  if (min != null && v < min) return { error: t('settingsview.num.min', { v: decimal(min) }) };
+  if (max != null && v > max) return { error: t('settingsview.num.max', { v: decimal(max) }) };
   return { value: v };
 }
 // The field (among `paths`) that shows an error at `errPath`: the longest field path equal to it or containing it on
@@ -96,19 +81,19 @@ export function preview(s) {
   out.collect.max_minutes_extra = (mg.collect || {}).max_minutes || 0;
   return out;
 }
-export const fmtNum = v => (v == null ? '—' : String(Math.round(v * 100) / 100).replace('.', ','));
+export const fmtNum = v => (v == null ? '—' : decimal(Math.round(v * 100) / 100));
 export function fmtDate(iso) {
   if (!iso) return '—';
   const d = new Date(iso.length === 10 ? iso + 'T12:00:00Z' : iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('fr-FR', iso.length === 10 ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString(locale(), iso.length === 10 ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 export function sectionList(sections) { return sections.map(s => s.id); }
 
 // ------------------------------------------------------------------------------------------------ sections table
 export const SECTIONS = [];
 export function registerSection(sec, { before = null } = {}) {
-  if (!sec || !sec.id || typeof sec.render !== 'function') throw new Error('section: id et render obligatoires');
+  if (!sec || !sec.id || typeof sec.render !== 'function') throw new Error('section: id and render are required');
   const old = SECTIONS.findIndex(s => s.id === sec.id);
   if (old >= 0) SECTIONS.splice(old, 1);
   const at = before ? SECTIONS.findIndex(s => s.id === before) : -1;
@@ -149,10 +134,10 @@ export function field(label, control, { path = null, hint = null, wide = false, 
   return box;
 }
 export const input = (attrs = {}) => el('input', { type: 'text', autocomplete: 'off', ...attrs });
-export const numInput = (value, attrs = {}) => el('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: value == null ? '' : String(value).replace('.', ','), ...attrs });
+export const numInput = (value, attrs = {}) => el('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: value == null ? '' : decimal(value), ...attrs });
 export function select(options, value, attrs = {}) {
   const s = el('select', attrs);
-  for (const [v, t] of options) add(s, el('option', { value: v, text: t, selected: v === (value ?? '') }));
+  for (const [v, label] of options) add(s, el('option', { value: v, text: label, selected: v === (value ?? '') }));
   s.value = value ?? '';
   return s;
 }
@@ -295,34 +280,34 @@ export function budgetEditor(ctx, s, { withPpm = true, rent = true } = {}) {
   const b = s.budget || {};
   const rentIn = numInput(b.rent_max, { name: 'rent_max' }), surf = numInput(b.surface_min, { name: 'surface_min' });
   const rooms = numInput(b.rooms_min, { name: 'rooms_min', inputmode: 'numeric' }), ppm = numInput(b.ppm_min, { name: 'ppm_min' });
-  const furn = check('Accepter les logements meublés', !!(s.search || {}).furnished, { name: 'furnished' });
-  const shared = check('Accepter la colocation', !!(s.search || {}).shared, { name: 'shared' });
+  const furn = check(t('settingsview.budget.furnished'), !!(s.search || {}).furnished, { name: 'furnished' });
+  const shared = check(t('settingsview.budget.shared'), !!(s.search || {}).shared, { name: 'shared' });
   const node = el('div', { class: 'set-grid' },
-    rent ? field('Loyer maximal', rentIn, { path: 'budget.rent_max', unit: '€ / mois', hint: 'Charges comprises. Vide : pas de plafond.' }) : null,
-    field('Surface minimale', surf, { path: 'budget.surface_min', unit: 'm²' }),
-    field('Pièces au minimum', rooms, { path: 'budget.rooms_min', unit: 'pièces' }),
-    withPpm && rent ? field('Loyer au m² minimal', ppm, { path: 'budget.ppm_min', unit: '€ / m²', hint: 'En dessous : sans doute une chambre en colocation ou une erreur de saisie.' }) : null,
+    rent ? field(t('settingsview.budget.rentMax'), rentIn, { path: 'budget.rent_max', unit: t('settingsview.unit.perMonth'), hint: t('settingsview.budget.rentHint') }) : null,
+    field(t('settingsview.budget.surfaceMin'), surf, { path: 'budget.surface_min', unit: 'm²' }),
+    field(t('settingsview.budget.roomsMin'), rooms, { path: 'budget.rooms_min', unit: t('settingsview.unit.rooms') }),
+    withPpm && rent ? field(t('settingsview.budget.ppmMin'), ppm, { path: 'budget.ppm_min', unit: '€ / m²', hint: t('settingsview.budget.ppmHint') }) : null,
     rent ? el('div', { class: 'set-field wide', 'data-path': 'search.furnished' }, furn.box, el('p', { class: 'set-err', hidden: true })) : null,
     rent ? el('div', { class: 'set-field wide', 'data-path': 'search.shared' }, shared.box, el('p', { class: 'set-err', hidden: true })) : null);
   return {
     el: node,
-    apply(t) {
+    apply(tg) {
       const errs = [];
-      if (rent) numberInto(errs, 'budget.rent_max', rentIn.value, { int: true, min: 1 }, v => { t.budget.rent_max = v; });
-      numberInto(errs, 'budget.surface_min', surf.value, { min: 0 }, v => { t.budget.surface_min = v; });
-      numberInto(errs, 'budget.rooms_min', rooms.value, { int: true, min: 1 }, v => { t.budget.rooms_min = v; });
-      if (withPpm && rent) numberInto(errs, 'budget.ppm_min', ppm.value, { min: 0 }, v => { t.budget.ppm_min = v; });
-      if (rent) { t.search.furnished = furn.input.checked; t.search.shared = shared.input.checked; }
+      if (rent) numberInto(errs, 'budget.rent_max', rentIn.value, { int: true, min: 1 }, v => { tg.budget.rent_max = v; });
+      numberInto(errs, 'budget.surface_min', surf.value, { min: 0 }, v => { tg.budget.surface_min = v; });
+      numberInto(errs, 'budget.rooms_min', rooms.value, { int: true, min: 1 }, v => { tg.budget.rooms_min = v; });
+      if (withPpm && rent) numberInto(errs, 'budget.ppm_min', ppm.value, { min: 0 }, v => { tg.budget.ppm_min = v; });
+      if (rent) { tg.search.furnished = furn.input.checked; tg.search.shared = shared.input.checked; }
       return errs;
     },
   };
 }
 
 // Offline place search (api/household/places): a text box and the matching communes and stations; `onPick(place)`.
-export function placeSearch(ctx, { onPick, kinds = null, label = 'Chercher une commune ou une gare' }) {
-  const q = input({ type: 'search', placeholder: 'Nom, code postal…', 'aria-label': label });
+export function placeSearch(ctx, { onPick, kinds = null, label = t('settingsview.place.label') }) {
+  const q = input({ type: 'search', placeholder: t('settingsview.place.placeholder'), 'aria-label': label });
   const list = el('ul', { class: 'set-places', role: 'listbox', hidden: true });
-  const note = el('p', { class: 'set-hint', text: "Recherche dans les données de la région, sur ce serveur : rien n'est envoyé à un service extérieur." });
+  const note = el('p', { class: 'set-hint', text: t('settingsview.place.note') });
   let timer = null, seq = 0;
   const run = async () => {
     const mine = ++seq, text = q.value.trim();
@@ -332,8 +317,8 @@ export function placeSearch(ctx, { onPick, kinds = null, label = 'Chercher une c
     const places = ((r.ok && r.data && r.data.places) || []).filter(p => !kinds || kinds.includes(p.kind));
     fill(list, ...(places.length ? places.map(p => el('li', {},
       el('button', { type: 'button', class: 'set-place', onclick: () => { list.hidden = true; q.value = p.label; onPick(p); } },
-        el('strong', { text: p.label }), el('span', { class: 'dim', text: (p.kind === 'station' ? 'gare' : 'commune') + (p.detail ? ' · ' + p.detail : '') })))) :
-      [el('li', { class: 'dim', text: r.ok ? 'Aucun lieu de ce nom dans les données de la région.' : statusMessage(r.status, r.data) })]));
+        el('strong', { text: p.label }), el('span', { class: 'dim', text: (p.kind === 'station' ? t('settingsview.place.station') : t('settingsview.place.commune')) + (p.detail ? ' · ' + p.detail : '') })))) :
+      [el('li', { class: 'dim', text: r.ok ? t('settingsview.place.none') : statusMessage(r.status, r.data) })]));
     list.hidden = false;
   };
   q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
@@ -348,27 +333,27 @@ function loadMapLib() {
   mapLib ||= new Promise((ok, ko) => {
     add(document.head, el('link', { rel: 'stylesheet', href: MAP_LIB + 'maplibre-gl.min.css' }));
     const sc = el('script', { src: MAP_LIB + 'maplibre-gl.min.js' });
-    sc.onload = ok; sc.onerror = () => { mapLib = null; ko(new Error('carte injoignable')); };
+    sc.onload = ok; sc.onerror = () => { mapLib = null; ko(new Error('map unreachable')); };
     add(document.head, sc);
   });
   return mapLib;
 }
 const isDark = () => {
-  const t = document.documentElement.getAttribute('data-theme');
-  return t ? t === 'dark' : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const theme = document.documentElement.getAttribute('data-theme');
+  return theme ? theme === 'dark' : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
 };
 export function pickOnMap(ctx, start) {
   return new Promise(resolve => {
     let map = null, marker = null, chosen = start && start.lat != null ? { lat: start.lat, lon: start.lon } : null;
     const box = el('div', { class: 'set-map' });
-    const msg = el('p', { class: 'set-hint', text: 'Chargement de la carte…' });
-    const use = el('button', { type: 'button', class: 'btn primary small', text: 'Utiliser ce point', disabled: !chosen });
+    const msg = el('p', { class: 'set-hint', text: t('settingsview.map.loading') });
+    const use = el('button', { type: 'button', class: 'btn primary small', text: t('settingsview.map.use'), disabled: !chosen });
     const close = (v) => { try { map && map.remove(); } catch { /* already gone */ } dlg.remove(); document.removeEventListener('keydown', esc); resolve(v); };
     const esc = e => { if (e.key === 'Escape') close(null); };
-    const dlg = el('div', { class: 'set-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choisir un point sur la carte' },
+    const dlg = el('div', { class: 'set-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('settingsview.map.dialog') },
       el('div', { class: 'set-dialog-box' },
-        el('h3', { text: 'Touchez la carte pour placer le point' }), box, msg,
-        el('div', { class: 'set-actions' }, el('button', { type: 'button', class: 'btn ghost small', text: 'Annuler', onclick: () => close(null) }),
+        el('h3', { text: t('settingsview.map.title') }), box, msg,
+        el('div', { class: 'set-actions' }, el('button', { type: 'button', class: 'btn ghost small', text: t('settingsview.map.cancel'), onclick: () => close(null) }),
           el('span', { class: 'set-spacer' }), use)));
     use.addEventListener('click', () => close(chosen));
     document.addEventListener('keydown', esc);
@@ -382,11 +367,11 @@ export function pickOnMap(ctx, start) {
         marker ||= new gl.Marker({ color: getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || undefined });
         marker.setLngLat([chosen.lon, chosen.lat]).addTo(map);
         use.disabled = false;
-        msg.textContent = `Point choisi : ${fmtNum(chosen.lat)} ; ${fmtNum(chosen.lon)}`;
+        msg.textContent = t('settingsview.map.chosen', { lat: fmtNum(chosen.lat), lon: fmtNum(chosen.lon) });
       };
-      if (chosen) place(chosen.lon, chosen.lat); else msg.textContent = 'Aucun point choisi.';
+      if (chosen) place(chosen.lon, chosen.lat); else msg.textContent = t('settingsview.map.none');
       map.on('click', e => place(e.lngLat.lng, e.lngLat.lat));
-    }).catch(() => { msg.textContent = 'Carte indisponible : saisissez la latitude et la longitude, ou cherchez une commune ou une gare.'; });
+    }).catch(() => { msg.textContent = t('settingsview.map.unavailable'); });
   });
 }
 
@@ -396,7 +381,7 @@ export function zoneEditor(ctx, s) {
   const kind = select(Object.entries(ZONE_TEXT), zone ? zone.kind : '', { name: 'zone_kind' });
   const parts = el('div', { class: 'set-zone' });
   const dests = ctx.destinations();
-  const destSel = select([['', dests.length ? 'Choisir…' : "Ajoutez d'abord une destination"], ...dests.map(d => [d.id, d.label])], zone && zone.kind === 'isochrone' ? zone.destination : '', { name: 'zone_destination' });
+  const destSel = select([['', dests.length ? t('settingsview.zone.choose') : t('settingsview.zone.addDestFirst')], ...dests.map(d => [d.id, d.label])], zone && zone.kind === 'isochrone' ? zone.destination : '', { name: 'zone_destination' });
   const minutes = numInput(zone && zone.kind === 'isochrone' ? zone.minutes : 45, { name: 'zone_minutes', inputmode: 'numeric' });
   const depts = ctx.departments();
   const chosenDepts = new Set(zone && zone.kind === 'departments' ? zone.codes : []);
@@ -407,48 +392,48 @@ export function zoneEditor(ctx, s) {
   const lat = numInput(zone && zone.kind === 'radius' ? zone.lat : null, { name: 'zone_lat' });
   const lon = numInput(zone && zone.kind === 'radius' ? zone.lon : null, { name: 'zone_lon' });
   const km = numInput(zone && zone.kind === 'radius' ? zone.km : 10, { name: 'zone_km' });
-  const addCommune = placeSearch(ctx, { kinds: ['commune'], label: 'Ajouter une commune', onPick: p => { if (p.insee) { const cur = insee.value.split(/[\s,;]+/).filter(Boolean); if (!cur.includes(p.insee)) cur.push(p.insee); insee.value = cur.join(', '); } } });
-  const center = placeSearch(ctx, { label: 'Centre du rayon', onPick: p => { lat.value = fmtNum(p.lat); lon.value = fmtNum(p.lon); } });
+  const addCommune = placeSearch(ctx, { kinds: ['commune'], label: t('settingsview.zone.addCommune'), onPick: p => { if (p.insee) { const cur = insee.value.split(/[\s,;]+/).filter(Boolean); if (!cur.includes(p.insee)) cur.push(p.insee); insee.value = cur.join(', '); } } });
+  const center = placeSearch(ctx, { label: t('settingsview.zone.center'), onPick: p => { lat.value = fmtNum(p.lat); lon.value = fmtNum(p.lon); } });
   const views = {
-    '': el('p', { class: 'set-hint', text: "Sans zone, la collecte parcourt toute la région : c'est plus long et plus d'annonces sont écartées ensuite." }),
+    '': el('p', { class: 'set-hint', text: t('settingsview.zone.noneHint') }),
     isochrone: el('div', { class: 'set-grid' },
-      field('Destination', destSel, { path: 'search.zone.destination' }),
-      field('Temps de trajet maximal', minutes, { path: 'search.zone.minutes', unit: 'min', hint: 'Entre 5 et 180 minutes.' })),
+      field(t('settingsview.zone.destination'), destSel, { path: 'search.zone.destination' }),
+      field(t('settingsview.zone.minutes'), minutes, { path: 'search.zone.minutes', unit: 'min', hint: t('settingsview.zone.minutesHint') })),
     departments: el('div', {}, depts.length
-      ? el('div', { class: 'set-field wide', 'data-path': 'search.zone.codes' }, el('span', { class: 'set-label', text: 'Départements de la zone' }), el('div', { class: 'set-chips' }, deptBoxes.map(b => b.box)), el('p', { class: 'set-err', hidden: true }))
-      : field('Départements (codes séparés par des virgules)', deptText, { path: 'search.zone.codes', wide: true })),
-    communes: el('div', {}, field('Codes INSEE des communes', insee, { path: 'search.zone.insee', wide: true, hint: 'Séparés par des virgules. Ajoutez-en avec la recherche ci-dessous.' }), addCommune.el),
+      ? el('div', { class: 'set-field wide', 'data-path': 'search.zone.codes' }, el('span', { class: 'set-label', text: t('settingsview.zone.deptsOfZone') }), el('div', { class: 'set-chips' }, deptBoxes.map(b => b.box)), el('p', { class: 'set-err', hidden: true }))
+      : field(t('settingsview.zone.deptsText'), deptText, { path: 'search.zone.codes', wide: true })),
+    communes: el('div', {}, field(t('settingsview.zone.insee'), insee, { path: 'search.zone.insee', wide: true, hint: t('settingsview.zone.inseeHint') }), addCommune.el),
     radius: el('div', {}, center.el, el('div', { class: 'set-grid' },
-      field('Latitude du centre', lat, { path: 'search.zone.lat' }), field('Longitude du centre', lon, { path: 'search.zone.lon' }),
-      field('Rayon', km, { path: 'search.zone.km', unit: 'km' }))),
+      field(t('settingsview.zone.lat'), lat, { path: 'search.zone.lat' }), field(t('settingsview.zone.lon'), lon, { path: 'search.zone.lon' }),
+      field(t('settingsview.zone.km'), km, { path: 'search.zone.km', unit: 'km' }))),
   };
   const show = () => fill(parts, views[kind.value]);
   kind.addEventListener('change', show);
   show();
   return {
-    el: el('div', {}, field('Zone de recherche', kind, { path: 'search.zone', wide: true, hint: 'La changer recalcule la liste des communes de la zone (tâche « Zone de recherche »).' }), parts),
-    apply(t) {
+    el: el('div', {}, field(t('settingsview.zone.field'), kind, { path: 'search.zone', wide: true, hint: t('settingsview.zone.fieldHint') }), parts),
+    apply(tg) {
       const errs = [], k = kind.value;
-      if (k === '') t.search.zone = null;
+      if (k === '') tg.search.zone = null;
       else if (k === 'isochrone') {
-        if (!destSel.value) errs.push({ path: 'search.zone.destination', message: 'Choisissez une destination.' });
-        numberInto(errs, 'search.zone.minutes', minutes.value, { int: true, min: 5, max: 180, required: true }, v => { t.search.zone = { kind: k, destination: destSel.value, minutes: v }; });
+        if (!destSel.value) errs.push({ path: 'search.zone.destination', message: t('settingsview.zone.needDest') });
+        numberInto(errs, 'search.zone.minutes', minutes.value, { int: true, min: 5, max: 180, required: true }, v => { tg.search.zone = { kind: k, destination: destSel.value, minutes: v }; });
       } else if (k === 'departments') {
         const codes = depts.length ? deptBoxes.filter(b => b.input.checked).map(b => b.input.value) : deptText.value.split(/[\s,;]+/).filter(Boolean).map(c => c.toUpperCase());
-        if (!codes.length) errs.push({ path: 'search.zone.codes', message: 'Choisissez au moins un département.' });
-        t.search.zone = { kind: k, codes };
+        if (!codes.length) errs.push({ path: 'search.zone.codes', message: t('settingsview.zone.needDept') });
+        tg.search.zone = { kind: k, codes };
       } else if (k === 'communes') {
         const list = insee.value.split(/[\s,;]+/).filter(Boolean).map(c => c.toUpperCase());
-        if (!list.length) errs.push({ path: 'search.zone.insee', message: 'Indiquez au moins une commune.' });
+        if (!list.length) errs.push({ path: 'search.zone.insee', message: t('settingsview.zone.needCommune') });
         const bad = list.find(c => !/^[0-9][0-9AB][0-9]{3}$/.test(c));
-        if (bad) errs.push({ path: 'search.zone.insee', message: `« ${bad} » n'est pas un code INSEE (5 caractères, par exemple 92012).` });
-        t.search.zone = { kind: k, insee: list };
+        if (bad) errs.push({ path: 'search.zone.insee', message: t('settingsview.zone.badInsee', { code: bad }) });
+        tg.search.zone = { kind: k, insee: list };
       } else if (k === 'radius') {
         const z = { kind: k };
         numberInto(errs, 'search.zone.lat', lat.value, { min: -90, max: 90, required: true }, v => { z.lat = v; });
         numberInto(errs, 'search.zone.lon', lon.value, { min: -180, max: 180, required: true }, v => { z.lon = v; });
         numberInto(errs, 'search.zone.km', km.value, { min: 0.1, max: 200, required: true }, v => { z.km = v; });
-        t.search.zone = z;
+        tg.search.zone = z;
       }
       return errs;
     },
@@ -476,23 +461,23 @@ export function criteriaEditor(ctx, s) {
     const extra = [];
     let eligible = null;
     if (c.id === 'employer_reserved') {
-      eligible = check('Le foyer y a droit (un membre est salarié d’une entreprise qui cotise)', !!((params.employer_reserved || {}).eligible ?? (c.params || {}).eligible), { name: 'eligible' });
+      eligible = check(t('settingsview.crit.eligible'), !!((params.employer_reserved || {}).eligible ?? (c.params || {}).eligible), { name: 'eligible' });
       extra.push(el('div', { class: 'set-sub' }, eligible.box));
     }
     const notes = [];
-    if (c.available === false && c.unavailable_reason !== 'rent_only') notes.push('indisponible sur cette installation' + (c.requires && c.requires.length ? ` (service ${c.requires.join(', ')} arrêté)` : ''));
-    if (c.pack) notes.push(`pack « ${c.pack} »`);
+    if (c.available === false && c.unavailable_reason !== 'rent_only') notes.push(t('settingsview.crit.unavailable') + (c.requires && c.requires.length ? ` (${t('settingsview.crit.serviceStopped', { services: c.requires.join(', ') })})` : ''));
+    if (c.pack) notes.push(t('settingsview.crit.pack', { pack: c.pack }));
     rows.push({ c, box, eligible });
     add(node, el('div', { class: 'set-crit-row', 'data-path': `criteria.enabled.${c.id}` }, box.box,
       el('p', { class: 'set-hint', text: CRITERION_TEXT[c.id] || '' }), notes.length ? el('p', { class: 'set-hint dim', text: notes.join(' · ') }) : null, extra));
   }
-  if (!rows.length) add(node, el('p', { class: 'dim', text: 'Aucun critère optionnel sur cette installation.' }));
+  if (!rows.length) add(node, el('p', { class: 'dim', text: t('settingsview.crit.none') }));
   return {
     el: node,
-    apply(t) {
-      const keep = t.criteria.enabled.filter(id => !rows.some(r => r.c.id === id));
-      t.criteria.enabled = [...keep, ...rows.filter(r => r.box.input.checked).map(r => r.c.id)];
-      for (const r of rows) if (r.eligible) t.criteria.params[r.c.id] = { ...(t.criteria.params[r.c.id] || {}), eligible: r.eligible.input.checked };
+    apply(tg) {
+      const keep = tg.criteria.enabled.filter(id => !rows.some(r => r.c.id === id));
+      tg.criteria.enabled = [...keep, ...rows.filter(r => r.box.input.checked).map(r => r.c.id)];
+      for (const r of rows) if (r.eligible) tg.criteria.params[r.c.id] = { ...(tg.criteria.params[r.c.id] || {}), eligible: r.eligible.input.checked };
       return [];
     },
   };
@@ -510,9 +495,9 @@ export function destinationForm(ctx, dest, { onDone = null, compact = false, not
   const who = ctx.members().filter(m => m.scoring !== false).map(m => ({ m, c: check(m.name, (d.members || []).includes(m.id), { value: m.id }) }));
   const status = el('p', { class: 'set-status', hidden: true, 'aria-live': 'polite' });
   if (notice) say(status, notice, 'good');
-  const search = placeSearch(ctx, { label: 'Chercher le lieu', onPick: p => { lat.value = fmtNum(p.lat); lon.value = fmtNum(p.lon); if (!address.value) address.value = p.label; if (!label.value) label.value = p.label; geoNote(); } });
-  const mapBtn = el('button', { type: 'button', class: 'btn small', text: 'Choisir sur la carte' });
-  const warn = el('p', { class: 'set-warn', hidden: true, text: 'Le point ou le mode a changé : à l’enregistrement, les temps de trajet de toutes les annonces vers cette destination seront recalculés (« en cours de recalcul » le temps du calcul).' });
+  const search = placeSearch(ctx, { label: t('settingsview.dest.search'), onPick: p => { lat.value = fmtNum(p.lat); lon.value = fmtNum(p.lon); if (!address.value) address.value = p.label; if (!label.value) label.value = p.label; geoNote(); } });
+  const mapBtn = el('button', { type: 'button', class: 'btn small', text: t('settingsview.dest.map') });
+  const warn = el('p', { class: 'set-warn', hidden: true, text: t('settingsview.dest.warn') });
   const orig = { lat: d.lat, lon: d.lon, mode: d.mode };
   const geoNote = () => {
     if (!dest) return;
@@ -526,31 +511,31 @@ export function destinationForm(ctx, dest, { onDone = null, compact = false, not
     if (p) { lat.value = fmtNum(p.lat); lon.value = fmtNum(p.lon); geoNote(); }
   });
   const state = dest && dest.state && dest.state !== 'ready'
-    ? el('span', { class: 'set-badge ' + (dest.state === 'failed' ? 'bad' : 'warn'), text: dest.state === 'failed' ? 'échec du recalcul' : 'en cours de recalcul' }) : null;
+    ? el('span', { class: 'set-badge ' + (dest.state === 'failed' ? 'bad' : 'warn'), text: dest.state === 'failed' ? t('settingsview.dest.failed') : t('settingsview.dest.recalc') }) : null;
   const form = el('form', { class: 'set-dest' + (compact ? ' compact' : ''), novalidate: true, 'data-dest': dest ? dest.id : 'new' },
     dest ? el('div', { class: 'set-dest-head' }, el('h3', { text: dest.label }), state) : null,
     el('div', { class: 'set-grid' },
-      field('Libellé', label, { path: 'label', hint: 'Par exemple « Travail » ou « École ».' }),
-      field('Mode de trajet', mode, { path: 'mode' })),
+      field(t('settingsview.dest.label'), label, { path: 'label', hint: t('settingsview.dest.labelHint') }),
+      field(t('settingsview.dest.mode'), mode, { path: 'mode' })),
     el('div', { class: 'set-point' },
-      el('span', { class: 'set-label', text: 'Point' }), search.el,
-      el('div', { class: 'set-grid' }, field('Latitude', lat, { path: 'lat' }), field('Longitude', lon, { path: 'lon' }),
+      el('span', { class: 'set-label', text: t('settingsview.dest.point') }), search.el,
+      el('div', { class: 'set-grid' }, field(t('settingsview.dest.lat'), lat, { path: 'lat' }), field(t('settingsview.dest.lon'), lon, { path: 'lon' }),
         el('div', { class: 'set-field set-mapbtn' }, mapBtn)),
-      field('Adresse (note pour le foyer)', address, { path: 'address', wide: true, hint: "Gardée telle quelle, jamais envoyée à un service de géocodage : c'est la latitude et la longitude qui comptent." }),
+      field(t('settingsview.dest.address'), address, { path: 'address', wide: true, hint: t('settingsview.dest.addressHint') }),
       warn),
     el('div', { class: 'set-grid' },
-      field('Rôle', role, { path: 'role' }),
-      field('Temps maximal', maxm, { path: 'max_minutes', unit: 'min', hint: 'Vide : aucun plafond.' })),
-    who.length ? el('div', { class: 'set-field wide', 'data-path': 'members' }, el('span', { class: 'set-label', text: 'Membres concernés' }), el('div', { class: 'set-chips' }, who.map(w => w.c.box)), el('p', { class: 'set-err', hidden: true })) : null,
+      field(t('settingsview.dest.role'), role, { path: 'role' }),
+      field(t('settingsview.dest.maxMinutes'), maxm, { path: 'max_minutes', unit: 'min', hint: t('settingsview.dest.maxHint') })),
+    who.length ? el('div', { class: 'set-field wide', 'data-path': 'members' }, el('span', { class: 'set-label', text: t('settingsview.dest.members') }), el('div', { class: 'set-chips' }, who.map(w => w.c.box)), el('p', { class: 'set-err', hidden: true })) : null,
     el('div', { class: 'set-actions' },
-      dest ? el('button', { type: 'button', class: 'btn ghost small set-remove', text: 'Retirer' }) : null,
+      dest ? el('button', { type: 'button', class: 'btn ghost small set-remove', text: t('settingsview.dest.remove') }) : null,
       el('span', { class: 'set-spacer' }),
-      el('button', { type: 'submit', class: 'btn primary small', text: dest ? 'Enregistrer' : 'Ajouter la destination' })),
+      el('button', { type: 'submit', class: 'btn primary small', text: dest ? t('settingsview.save') : t('settingsview.dest.add') })),
     status);
   const read = () => {
     const errs = [], body = { label: label.value.trim(), address: address.value.trim() || null, mode: mode.value, role: role.value,
       members: who.filter(w => w.c.input.checked).map(w => w.m.id), transit_stops: d.transit_stops || null };
-    if (!body.label) errs.push({ path: 'label', message: 'Donnez un libellé.' });
+    if (!body.label) errs.push({ path: 'label', message: t('settingsview.dest.needLabel') });
     numberInto(errs, 'lat', lat.value, { min: -90, max: 90, required: true }, v => { body.lat = v; });
     numberInto(errs, 'lon', lon.value, { min: -180, max: 180, required: true }, v => { body.lon = v; });
     numberInto(errs, 'max_minutes', maxm.value, { int: true, min: 1, max: 300 }, v => { body.max_minutes = v; });
@@ -566,7 +551,7 @@ export function destinationForm(ctx, dest, { onDone = null, compact = false, not
     btn.disabled = false;
     if (!r.ok) { if (r.errors) showErrors(form, r.errors, status); else { showErrors(form, []); say(status, r.message, 'bad'); } return; }
     showErrors(form, []);
-    const text = r.jobs.length ? `Enregistré. Recalcul lancé : ${r.jobs.map(j => JOB_TEXT[j.kind] || j.kind).join(', ')}.` : 'Enregistré, sans recalcul.';
+    const text = r.jobs.length ? t('settingsview.saved.jobs', { jobs: r.jobs.map(j => JOB_TEXT[j.kind] || j.kind).join(', ') }) : t('settingsview.saved.noJobs');
     say(status, text, 'good');
     ctx.destNotice = { id: r.destination.id, text };
     if (onDone) await onDone(r);
@@ -575,13 +560,13 @@ export function destinationForm(ctx, dest, { onDone = null, compact = false, not
   if (rm) {
     let armed = false;
     rm.addEventListener('click', async () => {
-      if (!armed) { armed = true; rm.textContent = 'Confirmer le retrait'; rm.classList.add('danger'); return; }
+      if (!armed) { armed = true; rm.textContent = t('settingsview.dest.confirmRemove'); rm.classList.add('danger'); return; }
       rm.disabled = true;
       const r = await ctx.saveDestination('DELETE', dest.id);
-      rm.disabled = false; armed = false; rm.textContent = 'Retirer'; rm.classList.remove('danger');
-      if (!r.ok) { say(status, r.message || 'Retrait refusé.', 'bad'); return; }
-      say(status, 'Destination retirée.', 'good');
-      ctx.destNotice = { id: null, text: `« ${dest.label} » retirée.` };
+      rm.disabled = false; armed = false; rm.textContent = t('settingsview.dest.remove'); rm.classList.remove('danger');
+      if (!r.ok) { say(status, r.message || t('settingsview.dest.removeRefused'), 'bad'); return; }
+      say(status, t('settingsview.dest.removed'), 'good');
+      ctx.destNotice = { id: null, text: t('settingsview.dest.removedNamed', { label: dest.label }) };
       if (onDone) await onDone(r);
     });
   }
@@ -590,7 +575,7 @@ export function destinationForm(ctx, dest, { onDone = null, compact = false, not
 
 // ------------------------------------------------------------------------------------------------ the sections
 registerSection({
-  id: 'foyer', title: 'Foyer',
+  id: 'foyer', title: t('settingsview.sec.foyer'),
   render(ctx, body) {
     const s = ctx.settings;
     const name = input({ value: s.name, maxlength: 80, name: 'name' });
@@ -598,19 +583,19 @@ registerSection({
     pc.value = s.prompt_context || '';
     const members = ctx.members();
     add(body, 
-      el('div', { class: 'set-grid' }, field('Nom du foyer', name, { path: 'name' })),
-      field("Ce que l'analyse des annonces doit savoir du foyer", pc, { path: 'prompt_context', wide: true, hint: 'Facultatif, 1 000 caractères au plus. Par exemple : « deux adultes, un enfant, télétravail trois jours par semaine ».' }),
-      el('div', { class: 'set-members' }, el('span', { class: 'set-label', text: `Membres (${members.length})` }),
-        el('ul', {}, members.map(m => el('li', {}, el('span', { class: `set-dot m${(m.color ?? 0) % 8}` }), el('span', { text: m.name }), el('span', { class: 'dim', text: { owner: ' · propriétaire', member: ' · membre', viewer: ' · lecture seule' }[m.role] || '' })))),
-        el('p', { class: 'set-hint' }, 'Membres, invitations et jetons de l’extension se gèrent dans ', el('a', { href: ACCOUNT_HREF, text: 'Mon compte' }), '.')));
-    body._apply = t => { t.name = name.value.trim(); t.prompt_context = pc.value.trim(); return t.name ? [] : [{ path: 'name', message: 'Donnez un nom au foyer.' }]; };
+      el('div', { class: 'set-grid' }, field(t('settingsview.foyer.name'), name, { path: 'name' })),
+      field(t('settingsview.foyer.context'), pc, { path: 'prompt_context', wide: true, hint: t('settingsview.foyer.contextHint') }),
+      el('div', { class: 'set-members' }, el('span', { class: 'set-label', text: t('settingsview.foyer.members', { n: members.length }) }),
+        el('ul', {}, members.map(m => el('li', {}, el('span', { class: `set-dot m${(m.color ?? 0) % 8}` }), el('span', { text: m.name }), el('span', { class: 'dim', text: ['owner', 'member', 'viewer'].includes(m.role) ? ` · ${t(`settingsview.memberRole.${m.role}`)}` : '' })))),
+        el('p', { class: 'set-hint' }, t('settingsview.foyer.manage'), el('a', { href: ACCOUNT_HREF, text: t('settingsview.foyer.myAccount') }), '.')));
+    body._apply = tg => { tg.name = name.value.trim(); tg.prompt_context = pc.value.trim(); return tg.name ? [] : [{ path: 'name', message: t('settingsview.foyer.needName') }]; };
   },
   save: (ctx, body) => ctx.saveSettings(body._apply),
 });
 
 registerSection({
-  id: 'recherche', title: 'Recherche',
-  intro: 'La zone, le budget et les seuils servent à la collecte, à l’analyse et à l’affichage des annonces.',
+  id: 'recherche', title: t('settingsview.sec.recherche'),
+  intro: t('settingsview.recherche.intro'),
   render(ctx, body) {
     const s = ctx.settings, buy = !!(s.search && s.search.kind === 'buy');      // buy: the price is set in « Louer ou acheter »
     const zone = zoneEditor(ctx, s), budget = budgetEditor(ctx, s, { rent: !buy });
@@ -626,49 +611,49 @@ registerSection({
       eo: numInput(mg.enrich?.rooms_min, { name: 'm_enrich_rooms', inputmode: 'numeric' }), est: numInput(mg.estimate_min, { name: 'm_estimate' }),
     };
     const table = el('table', { class: 'set-preview' });
-    const apply = t => {
-      const errs = [...zone.apply(t), ...budget.apply(t)];
-      t.search.exclude_departments = depts.length ? exclBoxes.filter(b => b.input.checked).map(b => b.input.value) : exclText.value.split(/[\s,;]+/).filter(Boolean).map(c => c.toUpperCase());
+    const apply = tg => {
+      const errs = [...zone.apply(tg), ...budget.apply(tg)];
+      tg.search.exclude_departments = depts.length ? exclBoxes.filter(b => b.input.checked).map(b => b.input.value) : exclText.value.split(/[\s,;]+/).filter(Boolean).map(c => c.toUpperCase());
       const put = (obj, key, inp, path, opts) => numberInto(errs, path, inp.value, opts, v => { if (v == null) delete obj[key]; else obj[key] = v; });
-      t.margins.collect ||= {}; t.margins.enrich ||= {};
-      if (!buy) put(t.margins.collect, 'rent_max', m.cr, 'margins.collect.rent_max', {});
-      put(t.margins.collect, 'surface_min', m.cs, 'margins.collect.surface_min', {});
-      put(t.margins.collect, 'rooms_min', m.co, 'margins.collect.rooms_min', { int: true });
-      put(t.margins.collect, 'max_minutes', m.cm, 'margins.collect.max_minutes', { min: 0 });
-      if (!buy) put(t.margins.enrich, 'rent_max', m.er, 'margins.enrich.rent_max', {});
-      put(t.margins.enrich, 'surface_min', m.es, 'margins.enrich.surface_min', {});
-      put(t.margins.enrich, 'rooms_min', m.eo, 'margins.enrich.rooms_min', { int: true });
-      numberInto(errs, 'margins.estimate_min', m.est.value, { min: 0, required: true }, v => { t.margins.estimate_min = v; });
+      tg.margins.collect ||= {}; tg.margins.enrich ||= {};
+      if (!buy) put(tg.margins.collect, 'rent_max', m.cr, 'margins.collect.rent_max', {});
+      put(tg.margins.collect, 'surface_min', m.cs, 'margins.collect.surface_min', {});
+      put(tg.margins.collect, 'rooms_min', m.co, 'margins.collect.rooms_min', { int: true });
+      put(tg.margins.collect, 'max_minutes', m.cm, 'margins.collect.max_minutes', { min: 0 });
+      if (!buy) put(tg.margins.enrich, 'rent_max', m.er, 'margins.enrich.rent_max', {});
+      put(tg.margins.enrich, 'surface_min', m.es, 'margins.enrich.surface_min', {});
+      put(tg.margins.enrich, 'rooms_min', m.eo, 'margins.enrich.rooms_min', { int: true });
+      numberInto(errs, 'margins.estimate_min', m.est.value, { min: 0, required: true }, v => { tg.margins.estimate_min = v; });
       return errs;
     };
     const redraw = () => {
-      const t = clone(ctx.settings);
-      apply(t);
-      const p = preview(t);
+      const tg = clone(ctx.settings);
+      apply(tg);
+      const p = preview(tg);
       fill(table, 
-        el('thead', {}, el('tr', {}, el('th', { text: '' }), el('th', { text: 'Collecte' }), el('th', { text: 'Analyse' }), el('th', { text: 'Affichage' }))),
-        el('tbody', {}, [['Loyer maximal (€)', 'rent_max'], ['Surface minimale (m²)', 'surface_min'], ['Pièces au minimum', 'rooms_min']].filter(([, k]) => !buy || k !== 'rent_max').map(([lbl, k]) =>
+        el('thead', {}, el('tr', {}, el('th', { text: '' }), el('th', { text: t('settingsview.usage.collect') }), el('th', { text: t('settingsview.usage.enrich') }), el('th', { text: t('settingsview.usage.display') }))),
+        el('tbody', {}, [[t('settingsview.preview.rent'), 'rent_max'], [t('settingsview.preview.surface'), 'surface_min'], [t('settingsview.budget.roomsMin'), 'rooms_min']].filter(([, k]) => !buy || k !== 'rent_max').map(([lbl, k]) =>
           el('tr', {}, el('th', { text: lbl }), ['collect', 'enrich', 'display'].map(u => el('td', { class: 'num', text: fmtNum(p[u][k]) }))))));
     };
     body.addEventListener('input', redraw);
     body.addEventListener('change', redraw);
     add(body, 
-      el('h3', { text: 'Zone' }), zone.el,
+      el('h3', { text: t('settingsview.recherche.zone') }), zone.el,
       depts.length
-        ? el('div', { class: 'set-field wide', 'data-path': 'search.exclude_departments' }, el('span', { class: 'set-label', text: 'Départements à exclure' }), el('div', { class: 'set-chips' }, exclBoxes.map(b => b.box)), el('p', { class: 'set-err', hidden: true }))
-        : field('Départements à exclure', exclText, { path: 'search.exclude_departments', wide: true }),
-      el('h3', { text: 'Budget et logement' }), budget.el,
-      el('details', { class: 'set-details' }, el('summary', { text: 'Seuils par usage (marges)' }),
-        el('p', { class: 'set-hint', text: 'Une marge élargit le budget pour un usage : la collecte garde un peu plus large, pour ne pas perdre une annonce à 20 € près. Vide : aucune marge.' }),
+        ? el('div', { class: 'set-field wide', 'data-path': 'search.exclude_departments' }, el('span', { class: 'set-label', text: t('settingsview.recherche.exclude') }), el('div', { class: 'set-chips' }, exclBoxes.map(b => b.box)), el('p', { class: 'set-err', hidden: true }))
+        : field(t('settingsview.recherche.exclude'), exclText, { path: 'search.exclude_departments', wide: true }),
+      el('h3', { text: t('settingsview.recherche.budget') }), budget.el,
+      el('details', { class: 'set-details' }, el('summary', { text: t('settingsview.margins.title') }),
+        el('p', { class: 'set-hint', text: t('settingsview.margins.intro') }),
         el('div', { class: 'set-grid' },
-          buy ? null : field('Collecte : loyer en plus', m.cr, { path: 'margins.collect.rent_max', unit: '€' }),
-          field('Collecte : surface en plus', m.cs, { path: 'margins.collect.surface_min', unit: 'm²', hint: 'Négatif : accepte plus petit.' }),
-          field('Collecte : pièces en plus', m.co, { path: 'margins.collect.rooms_min' }),
-          field('Collecte : minutes en plus', m.cm, { path: 'margins.collect.max_minutes', unit: 'min' }),
-          buy ? null : field('Analyse : loyer en plus', m.er, { path: 'margins.enrich.rent_max', unit: '€' }),
-          field('Analyse : surface en plus', m.es, { path: 'margins.enrich.surface_min', unit: 'm²' }),
-          field('Analyse : pièces en plus', m.eo, { path: 'margins.enrich.rooms_min' }),
-          field('Marge des temps estimés', m.est, { path: 'margins.estimate_min', unit: 'min', hint: 'Ajoutée aux temps de trajet estimés (sans calcul exact).' })),
+          buy ? null : field(t('settingsview.margins.cr'), m.cr, { path: 'margins.collect.rent_max', unit: '€' }),
+          field(t('settingsview.margins.cs'), m.cs, { path: 'margins.collect.surface_min', unit: 'm²', hint: t('settingsview.margins.negative') }),
+          field(t('settingsview.margins.co'), m.co, { path: 'margins.collect.rooms_min' }),
+          field(t('settingsview.margins.cm'), m.cm, { path: 'margins.collect.max_minutes', unit: 'min' }),
+          buy ? null : field(t('settingsview.margins.er'), m.er, { path: 'margins.enrich.rent_max', unit: '€' }),
+          field(t('settingsview.margins.es'), m.es, { path: 'margins.enrich.surface_min', unit: 'm²' }),
+          field(t('settingsview.margins.eo'), m.eo, { path: 'margins.enrich.rooms_min' }),
+          field(t('settingsview.margins.est'), m.est, { path: 'margins.estimate_min', unit: 'min', hint: t('settingsview.margins.estHint') })),
         el('div', { class: 'set-table-wrap' }, table)));
     redraw();
     body._apply = apply;
@@ -677,8 +662,8 @@ registerSection({
 });
 
 registerSection({
-  id: 'destinations', title: 'Destinations',
-  intro: 'Les lieux où le foyer se rend : leurs temps de trajet comptent dans la note ou écartent une annonce. Changer le point, le mode ou les arrêts d’une destination relance le calcul de ses temps de trajet pour toutes les annonces ; les valeurs sont « en cours de recalcul » jusqu’à la fin.',
+  id: 'destinations', title: t('settingsview.sec.destinations'),
+  intro: t('settingsview.dest.intro'),
   render(ctx, body) {
     const dests = ctx.destinations();
     const n = ctx.destNotice;
@@ -686,23 +671,23 @@ registerSection({
     const done = () => ctx.changed('destinations');           // the section is drawn again with the new states
     if (n && !dests.some(d => d.id === n.id)) add(body, el('p', { class: 'set-status good', text: n.text }));
     for (const d of dests) add(body, destinationForm(ctx, d, { onDone: done, notice: n && n.id === d.id ? n.text : null }));
-    if (!dests.length) add(body, el('p', { class: 'dim', text: 'Aucune destination pour l’instant.' }));
+    if (!dests.length) add(body, el('p', { class: 'dim', text: t('settingsview.dest.none') }));
     if (dests.length < MAX_DESTINATIONS) {
-      const more = el('details', { class: 'set-details set-add' }, el('summary', { text: 'Ajouter une destination' }),
+      const more = el('details', { class: 'set-details set-add' }, el('summary', { text: t('settingsview.dest.addTitle') }),
         destinationForm(ctx, null, { onDone: done }));
       if (!dests.length) more.open = true;
       add(body, more);
-    } else add(body, el('p', { class: 'set-hint', text: `Au plus ${MAX_DESTINATIONS} destinations : retirez-en une pour en ajouter une autre.` }));
+    } else add(body, el('p', { class: 'set-hint', text: t('settingsview.dest.max', { n: MAX_DESTINATIONS }) }));
   },
 });
 
 registerSection({
-  id: 'criteres', title: 'Critères',
-  intro: 'Les critères de base comptent toujours. Ceux-ci s’ajoutent si le foyer le souhaite.',
+  id: 'criteres', title: t('settingsview.sec.criteres'),
+  intro: t('settingsview.crit.intro'),
   render(ctx, body) {
     const ed = criteriaEditor(ctx, ctx.settings);
     const kind = dealKind(ctx.settings), base = ctx.criteria().filter(c => c.kind === 'base' && offered(c, kind));
-    add(body, ed.el, base.length ? el('details', { class: 'set-details' }, el('summary', { text: `Critères toujours actifs (${base.length})` }),
+    add(body, ed.el, base.length ? el('details', { class: 'set-details' }, el('summary', { text: t('settingsview.crit.base', { n: base.length }) }),
       el('p', { class: 'set-hint', text: base.map(c => critLabel(c, kind)).join(' · ') })) : null);
     // custom criteria (docs/ARCHITECTURE.md §8.3): customview.js draws its block here
     const box = el('div', { class: 'set-custom' });
@@ -714,17 +699,17 @@ registerSection({
 });
 
 registerSection({
-  id: 'poids', title: 'Poids par défaut',
-  intro: 'Les poids de départ d’un nouveau membre (de 0 à 100) ; chacun règle ensuite les siens. Vide : la valeur proposée par Affût.',
+  id: 'poids', title: t('settingsview.sec.poids'),
+  intro: t('settingsview.weights.intro'),
   render(ctx, body) {
     const dw = ctx.settings.default_weights || {};
     const kind = dealKind(ctx.settings), rows = ctx.criteria().filter(c => c.weight_key && c.enabled !== false && offered(c, kind));
     const inputs = rows.map(c => ({ c, i: numInput(dw[c.weight_key], { name: 'w_' + c.weight_key, placeholder: String(c.default_weight ?? 0), inputmode: 'numeric' }) }));
-    add(body, el('div', { class: 'set-grid' }, inputs.map(({ c, i }) => field(c.kind === 'destination' ? `Trajet : ${c.label}` : critLabel(c, kind), i, { path: `default_weights.${c.weight_key}` }))));
-    body._apply = t => {
+    add(body, el('div', { class: 'set-grid' }, inputs.map(({ c, i }) => field(c.kind === 'destination' ? t('settingsview.weights.journey', { label: c.label }) : critLabel(c, kind), i, { path: `default_weights.${c.weight_key}` }))));
+    body._apply = tg => {
       const errs = [];
-      t.default_weights ||= {};
-      for (const { c, i } of inputs) numberInto(errs, `default_weights.${c.weight_key}`, i.value, { min: 0, max: 100 }, v => { if (v == null) delete t.default_weights[c.weight_key]; else t.default_weights[c.weight_key] = v; });
+      tg.default_weights ||= {};
+      for (const { c, i } of inputs) numberInto(errs, `default_weights.${c.weight_key}`, i.value, { min: 0, max: 100 }, v => { if (v == null) delete tg.default_weights[c.weight_key]; else tg.default_weights[c.weight_key] = v; });
       return errs;
     };
   },
@@ -732,60 +717,60 @@ registerSection({
 });
 
 registerSection({
-  id: 'sources', title: 'Sources et services',
-  intro: 'Fixés par la personne qui installe, dans le fichier affut.toml : affichés ici pour information.',
+  id: 'sources', title: t('settingsview.sec.sources'),
+  intro: t('settingsview.sources.intro'),
   render(ctx, body) {
     const st = ctx.status;
-    if (!st) { add(body, el('p', { class: 'set-status bad', text: 'État de l’installation illisible.' })); return; }
+    if (!st) { add(body, el('p', { class: 'set-status bad', text: t('settingsview.sources.unreadable') })); return; }
     const on = new Set(st.sources.enabled);
     add(body, 
-      el('ul', { class: 'set-list' }, st.sources.known.map(id => el('li', {}, el('span', { text: SOURCE_TEXT[id] || id }), el('span', { class: 'set-badge ' + (on.has(id) ? 'good' : ''), text: on.has(id) ? 'active' : 'inactive' })))),
-      el('p', { class: 'set-hint' }, 'Clé : ', el('code', { text: st.sources.key }), ' (lecture seule).'),
-      el('h3', { text: 'Services' }),
-      el('ul', { class: 'set-list' }, [['enrich', 'Analyse des annonces par le modèle'], ['routing', 'Temps en voiture et à vélo'], ['journeys', 'Temps en transports en commun']].map(([k, t]) => {
+      el('ul', { class: 'set-list' }, st.sources.known.map(id => el('li', {}, el('span', { text: SOURCE_TEXT[id] || id }), el('span', { class: 'set-badge ' + (on.has(id) ? 'good' : ''), text: on.has(id) ? t('settingsview.sources.on') : t('settingsview.sources.off') })))),
+      el('p', { class: 'set-hint' }, t('settingsview.sources.key'), el('code', { text: st.sources.key }), t('settingsview.sources.readOnly')),
+      el('h3', { text: t('settingsview.sources.services') }),
+      el('ul', { class: 'set-list' }, [['enrich', t('settingsview.service.enrich')], ['routing', t('settingsview.service.routing')], ['journeys', t('settingsview.service.journeys')]].map(([k, txt]) => {
         const sv = st.services[k] || {};
-        return el('li', {}, el('span', { text: t + (k === 'enrich' && sv.enabled && sv.model ? ` (${sv.model})` : '') }), el('code', { text: sv.key }),
-          el('span', { class: 'set-badge ' + (sv.enabled ? 'good' : ''), text: sv.enabled ? 'en marche' : 'arrêté' }));
+        return el('li', {}, el('span', { text: txt + (k === 'enrich' && sv.enabled && sv.model ? ` (${sv.model})` : '') }), el('code', { text: sv.key }),
+          el('span', { class: 'set-badge ' + (sv.enabled ? 'good' : ''), text: sv.enabled ? t('settingsview.state.running') : t('settingsview.sources.stopped') }));
       })));
   },
 });
 
 registerSection({
-  id: 'parcours', title: 'Parcours automatique de l’extension',
-  intro: 'L’extension peut parcourir seule les pages de résultats d’un site. Rien ne se fait sans votre déclaration ici pour ce site, puis celle de chaque membre dans son extension.',
+  id: 'parcours', title: t('settingsview.sec.parcours'),
+  intro: t('settingsview.parcours.intro'),
   render(ctx, body) {
     const sites = (ctx.status && ctx.status.capture_sites) || [];
     const on = new Set(ctx.settings.capture.autopilot_sites || []);
     const boxes = sites.map(site => ({ site, c: check(AUTOPILOT_TEXT, on.has(site.id), { value: site.id, name: 'autopilot' }) }));
     add(body, sites.length ? el('div', { class: 'set-sites' }, boxes.map(({ site, c }) =>
       el('div', { class: 'set-site', 'data-path': `capture.autopilot_sites.${site.id}` }, el('h4', {}, el('span', { text: site.label }),
-        site.enabled === false ? el('span', { class: 'set-badge', text: 'site désactivé' }) : null), c.box, el('p', { class: 'set-err', hidden: true }))))
-      : el('p', { class: 'dim', text: 'Aucun site de capture configuré.' }));
-    const consents = el('div', { class: 'set-consents' }, el('p', { class: 'dim', text: 'Chargement des déclarations…' }));
-    add(body, el('h3', { text: 'Déclarations des membres (dans leur extension)' }), consents);
+        site.enabled === false ? el('span', { class: 'set-badge', text: t('settingsview.parcours.siteOff') }) : null), c.box, el('p', { class: 'set-err', hidden: true }))))
+      : el('p', { class: 'dim', text: t('settingsview.parcours.noSite') }));
+    const consents = el('div', { class: 'set-consents' }, el('p', { class: 'dim', text: t('settingsview.parcours.loading') }));
+    add(body, el('h3', { text: t('settingsview.parcours.members') }), consents);
     ctx.api('GET', 'api/capture/consents').then(r => {
       const cur = (r.ok && r.data && r.data.current) || [];
       if (!r.ok) { fill(consents, el('p', { class: 'set-status bad', text: statusMessage(r.status, r.data) })); return; }
-      if (!cur.length) { fill(consents, el('p', { class: 'dim', text: 'Aucune déclaration reçue pour l’instant.' })); return; }
+      if (!cur.length) { fill(consents, el('p', { class: 'dim', text: t('settingsview.parcours.none') })); return; }
       const label = id => (sites.find(s => s.id === id) || {}).label || id;
       fill(consents, el('ul', { class: 'set-list' }, cur.map(c => el('li', {},
         el('span', { text: `${c.member_name || c.login || c.member_id} · ${label(c.site)}` }),
-        el('span', { class: 'set-badge ' + (c.on ? 'good' : ''), text: c.on ? 'déclaré' : 'retiré' }),
+        el('span', { class: 'set-badge ' + (c.on ? 'good' : ''), text: c.on ? t('settingsview.parcours.on') : t('settingsview.parcours.off') }),
         el('span', { class: 'dim', text: fmtDate(c.at) })))));
     });
-    body._apply = t => { t.capture.autopilot_sites = boxes.filter(b => b.c.input.checked).map(b => b.site.id); return []; };
+    body._apply = tg => { tg.capture.autopilot_sites = boxes.filter(b => b.c.input.checked).map(b => b.site.id); return []; };
   },
   save: (ctx, body) => ctx.saveSettings(body._apply),
 });
 
 registerSection({
-  id: 'etat', title: 'État',
+  id: 'etat', title: t('settingsview.sec.etat'),
   render(ctx, body) {
     const st = ctx.status;
-    const jobsBox = el('div', {}, el('p', { class: 'dim', text: 'Chargement des tâches…' }));
-    const refresh = el('button', { type: 'button', class: 'btn small', text: 'Actualiser' });
+    const jobsBox = el('div', {}, el('p', { class: 'dim', text: t('settingsview.etat.loading') }));
+    const refresh = el('button', { type: 'button', class: 'btn small', text: t('settingsview.etat.refresh') });
     refresh.addEventListener('click', async () => { refresh.disabled = true; await ctx.loadStatus(); fill(body); this.render(ctx, body); });
-    add(body, el('div', { class: 'set-actions' }, el('h3', { text: 'Tâches de calcul' }), el('span', { class: 'set-spacer' }), refresh), jobsBox);
+    add(body, el('div', { class: 'set-actions' }, el('h3', { text: t('settingsview.etat.jobs') }), el('span', { class: 'set-spacer' }), refresh), jobsBox);
     ctx.api('GET', 'api/household/jobs').then(r => {
       if (!r.ok) { fill(jobsBox, el('p', { class: 'set-status bad', text: statusMessage(r.status, r.data) })); return; }
       const open = r.data.jobs.filter(j => j.state !== 'done');
@@ -796,29 +781,29 @@ registerSection({
         el('span', { class: 'dim', text: fmtDate(j.finished_at || j.started_at || j.requested_at) }),
         j.error ? el('p', { class: 'set-hint bad', text: j.error }) : null);
       fill(jobsBox, 
-        open.length ? el('ul', { class: 'set-list', 'data-jobs': 'open' }, open.map(row)) : el('p', { class: 'dim', text: 'Aucune tâche en attente ni en échec.' }),
-        done.length ? el('details', { class: 'set-details' }, el('summary', { text: 'Dernières tâches terminées' }), el('ul', { class: 'set-list' }, done.map(row))) : null,
-        el('p', { class: 'set-hint', text: 'Les tâches tournent sur le serveur toutes les cinq minutes (python -m appart jobs).' }));
+        open.length ? el('ul', { class: 'set-list', 'data-jobs': 'open' }, open.map(row)) : el('p', { class: 'dim', text: t('settingsview.etat.noJobs') }),
+        done.length ? el('details', { class: 'set-details' }, el('summary', { text: t('settingsview.etat.done') }), el('ul', { class: 'set-list' }, done.map(row))) : null,
+        el('p', { class: 'set-hint', text: t('settingsview.etat.jobsHint') }));
     });
     if (!st) return;
     const reg = st.region || {}, tt = reg.timetable || {};
     const items = [];
-    if (reg.error) items.push(['Données de la région', reg.error]);
+    if (reg.error) items.push([t('settingsview.state.regionData'), reg.error]);
     else {
-      items.push(['Région', `${reg.label || reg.id || '—'}${reg.packs && reg.packs.length ? ' · packs ' + reg.packs.join(', ') : ''}`]);
-      items.push(['Horaires des transports valables', tt.validity && tt.validity.from ? `du ${fmtDate(tt.validity.from)} au ${fmtDate(tt.validity.to)}${Number.isInteger(tt.days_left) && tt.days_left >= 0 ? ` (encore ${tt.days_left} jour${tt.days_left > 1 ? 's' : ''})` : ''}` : 'horaires absents']);
-      items.push(['Tableau des horaires construit', tt.built_at ? fmtDate(tt.built_at) : 'pas encore']);
-      for (const [f, at] of Object.entries(reg.files || {})) items.push([`Fichier ${f}`, at ? fmtDate(at) : 'absent']);
+      items.push([t('settingsview.state.region'), `${reg.label || reg.id || '—'}${reg.packs && reg.packs.length ? ' · ' + t('settingsview.state.packs', { packs: reg.packs.join(', ') }) : ''}`]);
+      items.push([t('settingsview.state.timetable'), tt.validity && tt.validity.from ? `${t('settingsview.state.validity', { from: fmtDate(tt.validity.from), to: fmtDate(tt.validity.to) })}${Number.isInteger(tt.days_left) && tt.days_left >= 0 ? ` (${t('settingsview.state.daysLeft', { n: tt.days_left })})` : ''}` : t('settingsview.state.noTimetable')]);
+      items.push([t('settingsview.state.built'), tt.built_at ? fmtDate(tt.built_at) : t('settingsview.state.notYet')]);
+      for (const [f, at] of Object.entries(reg.files || {})) items.push([t('settingsview.state.file', { file: f }), at ? fmtDate(at) : t('settingsview.state.absent')]);
     }
     const en = st.services.enrich || {};
-    items.push(['Analyse par le modèle', en.enabled ? `en marche${en.model ? ' (' + en.model + ')' : ''}` : 'arrêtée']);
-    if (st.legacy_basic && st.legacy_basic.enabled) items.push(['Ancien accès par mot de passe', st.legacy_basic.last_used ? `dernier usage le ${fmtDate(st.legacy_basic.last_used)}` : 'jamais utilisé']);
+    items.push([t('settingsview.state.enrich'), en.enabled ? `${t('settingsview.state.running')}${en.model ? ' (' + en.model + ')' : ''}` : t('settingsview.state.stopped')]);
+    if (st.legacy_basic && st.legacy_basic.enabled) items.push([t('settingsview.state.legacy'), st.legacy_basic.last_used ? t('settingsview.state.lastUsed', { date: fmtDate(st.legacy_basic.last_used) }) : t('settingsview.state.neverUsed')]);
     // the server's advice on the timetable (expired, or about to): its own sentence, with the command to run; an older
     // server without it: the page's own sentence once the calendar has ended
     const stale = tt.validity && tt.validity.to && new Date(tt.validity.to + 'T23:59:59Z') < new Date();
     const advice = typeof tt.advice === 'string' && tt.advice.trim() ? tt.advice.trim()
-      : stale ? 'Les horaires des transports ont expiré : reconstruisez les données de la région sur le serveur.' : null;
-    add(body, el('h3', { text: 'Fraîcheur des données' }), el('dl', { class: 'set-dl' }, items.map(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
+      : stale ? t('settingsview.state.expired') : null;
+    add(body, el('h3', { text: t('settingsview.state.freshness') }), el('dl', { class: 'set-dl' }, items.map(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
       advice ? el('p', { class: 'set-warn', 'data-advice': 'timetable', text: advice }) : null);
   },
 });
@@ -827,7 +812,7 @@ registerSection({
 function sectionCard(ctx, sec) {
   const body = el('div', { class: 'set-body' });
   const status = el('p', { class: 'set-status', hidden: true, 'aria-live': 'polite' });
-  const btn = sec.save ? el('button', { type: 'submit', class: 'btn primary', text: 'Enregistrer' }) : null;
+  const btn = sec.save ? el('button', { type: 'submit', class: 'btn primary', text: t('settingsview.save') }) : null;
   // a section that saves is one form; the destinations section holds one form per destination instead
   const inner = sec.save ? el('form', { class: 'set-form', novalidate: true }, body, el('div', { class: 'set-actions' }, status, el('span', { class: 'set-spacer' }), btn)) : body;
   const card = el('section', { class: 'set-card', id: 'set-' + sec.id, 'data-section': sec.id, 'aria-labelledby': 'set-h-' + sec.id },
@@ -836,7 +821,7 @@ function sectionCard(ctx, sec) {
   const mark = v => { dirty = v; card.classList.toggle('dirty', v && !!sec.save); };
   const draw = () => {
     fill(body);
-    try { sec.render(ctx, body); } catch (e) { fill(body, el('p', { class: 'set-status bad', text: 'Section illisible : ' + (e && e.message ? e.message : e) })); }
+    try { sec.render(ctx, body); } catch (e) { fill(body, el('p', { class: 'set-status bad', text: t('settingsview.unreadable', { error: e && e.message ? e.message : String(e) }) })); }
     mark(false);
   };
   const touched = e => { if (!e.target.closest('.set-search')) mark(true); };
@@ -845,17 +830,17 @@ function sectionCard(ctx, sec) {
   if (sec.save) {
     inner.addEventListener('submit', async e => {
       e.preventDefault();
-      btn.disabled = true; say(status, 'Enregistrement…', 'dim');
+      btn.disabled = true; say(status, t('settingsview.saving'), 'dim');
       let r;
       try { r = await sec.save(ctx, body); } catch (err) { r = { ok: false, message: String((err && err.message) || err) }; }
       btn.disabled = false;
       if (r && r.ok) {
         showErrors(inner, []);
         const jobs = r.jobs || [];
-        say(status, jobs.length ? `Enregistré. Recalcul lancé : ${jobs.map(j => JOB_TEXT[j.kind] || j.kind).join(', ')}.` : 'Enregistré.', 'good');
+        say(status, jobs.length ? t('settingsview.saved.jobs', { jobs: jobs.map(j => JOB_TEXT[j.kind] || j.kind).join(', ') }) : t('settingsview.saved.plain'), 'good');
         mark(false);
-      } else if (r && r.errors) { showErrors(inner, r.errors, status); if (!status.textContent) say(status, 'Corrigez les champs signalés.', 'bad'); }
-      else { showErrors(inner, []); say(status, (r && r.message) || 'Enregistrement refusé.', 'bad'); }
+      } else if (r && r.errors) { showErrors(inner, r.errors, status); if (!status.textContent) say(status, t('settingsview.fixFields'), 'bad'); }
+      else { showErrors(inner, []); say(status, (r && r.message) || t('settingsview.saveRefused'), 'bad'); }
     });
   }
   // another section saved: this one is drawn again unless the person started editing it (the destinations
@@ -867,16 +852,16 @@ function sectionCard(ctx, sec) {
 
 export async function mount(root, { household = null, me = null, reload = null } = {}) {
   loadStyle();
-  fill(root, el('div', { class: 'set-page' }, el('p', { class: 'dim', text: 'Chargement des réglages…' })));
+  fill(root, el('div', { class: 'set-page' }, el('p', { class: 'dim', text: t('settingsview.loading') })));
   const ctx = await makeCtx({ household, me, reload });
   await import('./dealview.js').catch(() => {});        // rent or buy: section « Louer ou acheter », registered before « État »
   await import('./assistantview.js').catch(() => {});   // section « Assistant » (owner only), registered before « État »
   const [ok] = await Promise.all([ctx.loadSettings(), household ? Promise.resolve(true) : ctx.loadHousehold(), ctx.loadStatus()]);
   if (!ok) { fill(root, el('div', { class: 'set-page' }, el('p', { class: 'set-status bad', text: ctx.error }))); return ctx; }
   if (!ctx.household) await ctx.loadHousehold();
-  const nav = el('nav', { class: 'set-nav', 'aria-label': 'Sections des réglages' }, SECTIONS.map(s => el('a', { href: '#set-' + s.id, text: s.title, onclick: e => { e.preventDefault(); const t = root.querySelector('#set-' + s.id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } })));
+  const nav = el('nav', { class: 'set-nav', 'aria-label': t('settingsview.nav') }, SECTIONS.map(s => el('a', { href: '#set-' + s.id, text: s.title, onclick: e => { e.preventDefault(); const target = root.querySelector('#set-' + s.id); if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } })));
   const page = el('div', { class: 'set-page' },
-    el('header', { class: 'set-header' }, el('h1', { text: 'Réglages' }), el('p', { class: 'dim', text: `${ctx.settings.name} · réservé aux propriétaires du foyer` })),
+    el('header', { class: 'set-header' }, el('h1', { text: t('settingsview.title') }), el('p', { class: 'dim', text: `${ctx.settings.name} · ${t('settingsview.ownersOnly')}` })),
     nav, SECTIONS.map(s => sectionCard(ctx, s)));
   fill(root, page);
   ctx.root = page;

@@ -463,7 +463,7 @@ def main() -> int:
             ctx = p.chromium.launch_persistent_context(
                 str(tmp / "profile"), channel="chromium", headless=True, viewport={"width": 1100, "height": 800},
                 args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}", f"--host-resolver-rules={rules}",
-                      "--ignore-certificate-errors", "--disable-background-networking", "--disable-component-update", "--no-first-run"])
+                      "--lang=fr", "--ignore-certificate-errors", "--disable-background-networking", "--disable-component-update", "--no-first-run"])
             seen_hosts = set()
             ctx.on("request", lambda r: seen_hosts.add(urlsplit(r.url).netloc))
             try:

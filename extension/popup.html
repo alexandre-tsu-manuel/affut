@@ -8,29 +8,29 @@
 <body class="popup">
 <header>
   <h1><img src="icons/icon-48.png" alt="">Affût</h1>
-  <a id="dashboard" href="#" target="_blank" rel="noopener">Ouvrir le tableau de bord</a>
+  <a id="dashboard" href="#" target="_blank" rel="noopener" data-i18n="popup_dashboard"></a>
 </header>
-<p id="config" class="note" hidden>Extension à configurer : <a id="options" href="#">ouvrir les réglages</a>.</p>
+<p id="config" class="note" hidden><span data-i18n="popup_configNote"></span> <a id="options" href="#" data-i18n="popup_openSettings"></a>.</p>
 
-<h2>Dernières captures</h2>
+<h2 data-i18n="popup_lastCaptures"></h2>
 <ul id="captures" class="rows"></ul>
 
-<h2>Mode autopilote</h2>
-<p class="muted small">Charge une page à la fois dans une fenêtre à part, par site : toute votre recherche depuis sa page 1 (un parcours complet permet à Affût de savoir qu'une annonce a disparu), puis les annonces à ouvrir (à revérifier, à compléter). Chaque site indique pourquoi il tourne ou s'est arrêté. Après une vérification du site, « Activer » reprend le parcours à la page refusée pendant une heure ; « Relancer la recherche depuis la page 1 » le recommence toujours du début.</p>
+<h2 data-i18n="ap_mode"></h2>
+<p class="muted small" data-i18n="popup_apIntro"></p>
 <div id="ap-rows"></div>
 
 <div class="bar">
-  <h2 id="todo-title">Annonces à compléter</h2>
-  <button id="open5" class="primary" type="button" disabled>Ouvrir les 5 suivantes</button>
+  <h2 id="todo-title" data-i18n="popup_todoTitle"></h2>
+  <button id="open5" class="primary" type="button" disabled data-i18n="popup_open5"></button>
 </div>
-<p id="todo-state" class="muted" role="status">Chargement…</p>
+<p id="todo-state" class="muted" role="status" data-i18n="popup_loading"></p>
 <ul id="todo" class="rows" hidden></ul>
 
-<h2>Configuration des sites</h2>
+<h2 data-i18n="popup_siteConfig"></h2>
 <div class="ap-row">
   <p id="config-info" class="muted" role="status"></p>
   <p id="config-warning" class="err" role="alert" hidden></p>
-  <p class="walk"><button id="config-refresh" type="button">Mettre à jour la configuration</button> <span id="config-result" class="muted" role="status"></span></p>
+  <p class="walk"><button id="config-refresh" type="button" data-i18n="popup_configRefresh"></button> <span id="config-result" class="muted" role="status"></span></p>
 </div>
 
 <script src="lib/config.builtin.js"></script>

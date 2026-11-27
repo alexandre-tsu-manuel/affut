@@ -9,12 +9,13 @@ import { otherScore, scoreGap } from './duo.js';
 import { doorOf, doorHub } from './journey.js';
 import * as deal from './deal.js';
 import * as custom from './custom.js';
+import { t, num as fmtNum } from './i18n.js';
 
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 export const DPE_CLASSES = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 export const STATUS_ORDER = ['candidate', 'visite', 'visite_prevue', 'contacte', 'a_contacter', 'nouveau', 'ecarte'];
-export const GROUPS = [['seen', 'Nouveautés', 'date de détection'], ['prix', 'Prix', 'coût total, loyer, prix au m²'], ['logement', 'Logement', 'surface, pièces, DPE, parking, extérieur'],
-  ['trajets', 'Trajets', '{trajet voiture}, {transports}'], ['lieu', 'Lieu & source', 'communes, sites'], ['suivi', 'Score & suivi', 'score, favoris, statut']];
+export const GROUPS = [['seen', t('filters.group.seen'), t('filters.group.seen.hint')], ['prix', t('filters.group.prix'), t('filters.group.prix.hint')], ['logement', t('filters.group.logement'), t('filters.group.logement.hint')],
+  ['trajets', t('filters.group.trajets'), t('filters.group.trajets.hint')], ['lieu', t('filters.group.lieu'), t('filters.group.lieu.hint')], ['suivi', t('filters.group.suivi'), t('filters.group.suivi.hint')]];
 
 // ---- "fiche incomplète": a Leboncoin / SeLoger listing whose ad page has not been captured yet (it is known by a
 // search card or an alert e-mail only: few fields, one thumbnail). The server says it (`detail_complete`); a server
@@ -49,16 +50,16 @@ export function transitMinutes(l, settings = DEFAULTS) {
   return m.length ? Math.min(...m) : Infinity;
 }
 // Labels that name the other profile carry "{de autre}": "Score de Chloé", "Score d'Anna", "Score de l'autre profil".
-export const deName = n => (n ? (/^[aeiouyhéèêàâîôûœ]/i.test(n) ? `d'${n}` : `de ${n}`) : "de l'autre profil");
+export const deName = n => (n ? t(/^[aeiouyhéèêàâîôûœ]/i.test(n) ? 'filters.deName.vowel' : 'filters.deName.name', { n }) : t('filters.deName.other'));
 // "{voiture}" / "{transports}": the label of the household's main destination of that mode (names.drive,
 // names.transit), else neutral words ("Voiture", "Transports"; "vers {transports}" becomes "en transports");
 // "{trajet voiture}" / "{trajet transports}": the longer form.
 export const named = (text, names) => {
   const car = names && names.drive, tc = names && names.transit;
   return String(text).replace('{de autre}', deName(names && names.other))
-    .replace('{trajet voiture}', car ? `${car} en voiture` : 'Trajet en voiture').replace('{voiture}', car || 'Voiture')
-    .replace('{trajet transports}', tc ? `${tc} en transports` : 'Trajet en transports')
-    .replace('vers {transports}', tc ? `vers ${tc}` : 'en transports').replace('{transports}', tc || 'Transports');
+    .replace('{trajet voiture}', car ? t('filters.named.tripDrive', { name: car }) : t('filters.named.tripDriveNone')).replace('{voiture}', car || t('filters.named.drive'))
+    .replace('{trajet transports}', tc ? t('filters.named.tripTransit', { name: tc }) : t('filters.named.tripTransitNone'))
+    .replace(t('filters.named.toToken'), tc ? t('filters.named.toName', { name: tc }) : t('filters.named.toNone')).replace('{transports}', tc || t('filters.named.transit'));
 };
 // The main destination of a mode in a formula (scoring.js destsOf: the household's, else the seed's two).
 const primaryOf = (s, mode) => destsOf(s || DEFAULTS).find(d => d.mode === mode && d.primary && d.role !== 'info') || null;
@@ -116,40 +117,40 @@ export const valueOf = (key, g, ctx) => {
 // ---- ranges. bounds: which ends can be set. `digits`: values are compared as the cards show them (rounded).
 const R = (id, group, label, short, unit, lo, hi, step, bounds, more = {}) => ({ id, group, label, short, unit, lo, hi, step, bounds, digits: 0, ...more });
 export const RANGES = [
-  R('cost', 'prix', 'Coût total par mois', 'Coût total', '€', 800, 3000, 25, ['max'], { hint: 'loyer, charges et énergie estimée' }),
-  R('rent', 'prix', 'Loyer charges comprises', 'Loyer CC', '€', 600, 2500, 25, ['max']),
-  R('ppm', 'prix', 'Prix au m²', 'Prix au m²', '€/m²', 10, 40, 0.5, ['max'], { digits: 1, hint: 'loyer CC divisé par la surface annoncée' }),
-  R('surface', 'logement', 'Surface annoncée', 'Surface annoncée', 'm²', 15, 150, 1, ['min']),
-  R('rooms', 'logement', 'Pièces', 'pièces', '', 1, 8, 1, ['min'], { choices: [2, 3, 4, 5] }),
-  R('bedrooms', 'logement', 'Chambres', 'chambres', '', 0, 6, 1, ['min'], { choices: [1, 2, 3, 4] }),
-  R('drive', 'trajets', '{trajet voiture}, en pointe', '{voiture}', 'min', 0, 60, 1, ['min', 'max'], { hint: 'estimation, destination principale en voiture' }),
-  R('paris', 'trajets', '{trajet transports}', '{transports}', 'min', 10, 90, 1, ['min', 'max'], { hint: 'de porte à porte' }),
-  R('score', 'suivi', 'Score', 'Score', '', 0, 100, 1, ['min'], { known: true }),
+  R('cost', 'prix', t('filters.range.cost'), t('filters.range.cost.short'), '€', 800, 3000, 25, ['max'], { hint: t('filters.range.cost.hint') }),
+  R('rent', 'prix', t('filters.range.rent'), t('filters.range.rent.short'), '€', 600, 2500, 25, ['max']),
+  R('ppm', 'prix', t('filters.range.ppm'), t('filters.range.ppm'), '€/m²', 10, 40, 0.5, ['max'], { digits: 1, hint: t('filters.range.ppm.hint') }),
+  R('surface', 'logement', t('filters.range.surface'), t('filters.range.surface'), 'm²', 15, 150, 1, ['min']),
+  R('rooms', 'logement', t('filters.range.rooms'), t('filters.range.rooms.short'), '', 1, 8, 1, ['min'], { choices: [2, 3, 4, 5] }),
+  R('bedrooms', 'logement', t('filters.range.bedrooms'), t('filters.range.bedrooms.short'), '', 0, 6, 1, ['min'], { choices: [1, 2, 3, 4] }),
+  R('drive', 'trajets', t('filters.range.drive'), '{voiture}', 'min', 0, 60, 1, ['min', 'max'], { hint: t('filters.range.drive.hint') }),
+  R('paris', 'trajets', '{trajet transports}', '{transports}', 'min', 10, 90, 1, ['min', 'max'], { hint: t('filters.range.paris.hint') }),
+  R('score', 'suivi', t('filters.range.score'), t('filters.range.score'), '', 0, 100, 1, ['min'], { known: true }),
   // strict: a flat without the value (excluded by the other profile's cuts) never passes
-  R('scoreOther', 'suivi', 'Score {de autre}', 'Score {de autre}', '', 0, 100, 1, ['min'], { strict: true, hint: 'avec sa propre formule, pour information' }),
-  R('scoreGap', 'suivi', 'Écart entre nos deux scores', 'Écart entre nos scores', 'points', 0, 100, 1, ['min', 'max'], { strict: true, hint: 'petit : vous la voyez pareil ; grand : pas du tout' }),
+  R('scoreOther', 'suivi', t('filters.range.scoreOther'), t('filters.range.scoreOther'), '', 0, 100, 1, ['min'], { strict: true, hint: t('filters.range.scoreOther.hint') }),
+  R('scoreGap', 'suivi', t('filters.range.scoreGap'), t('filters.range.scoreGap.short'), t('filters.unit.points'), 0, 100, 1, ['min', 'max'], { strict: true, hint: t('filters.range.scoreGap.hint') }),
   // strict: a flat that is not rated never passes. chip / say: the words of the chip and of each choice
-  R('rating', 'suivi', 'Note minimale', 'Note', '', 1, 5, 1, ['min'], { strict: true, choices: [1, 2, 3, 4, 5], hint: 'sur 5, partagée',
-    chip: e => (e.min >= 5 ? 'Note 5 sur 5' : `Note ${e.min} sur 5 ou plus`), say: v => (v >= 5 ? 'Note de 5 sur 5' : `Note de ${v} sur 5 ou plus`) }),
+  R('rating', 'suivi', t('filters.range.rating'), t('filters.range.rating.short'), '', 1, 5, 1, ['min'], { strict: true, choices: [1, 2, 3, 4, 5], hint: t('filters.range.rating.hint'),
+    chip: e => (e.min >= 5 ? t('filters.range.rating.chipFull') : t('filters.range.rating.chipMin', { n: String(e.min) })), say: v => (v >= 5 ? t('filters.range.rating.sayFull') : t('filters.range.rating.sayMin', { n: String(v) })) }),
 ];
 const RANGE = Object.fromEntries(RANGES.map(r => [r.id, r]));
 
 // ---- yes/no chips. tri(g, ctx): true / false / null (not stated). `exact`: the answer is always known.
 const triOf = v => (v === true ? true : v === false ? false : null);
 export const FLAGS = [
-  { id: 'capped', group: 'prix', label: 'Loyer plafonné', exact: true, tri: g => { const k = g.l.capped ? g.l.capped.kind : null; return k === 'intermediate' || k === 'mention' || !!(g.result && g.result.capHint); } },
-  { id: 'parking', group: 'logement', label: 'Parking', tri: g => ({ yes: true, optional: true, no: false, nearby: false }[g.l.parking] ?? null) },
-  { id: 'outdoor', group: 'logement', label: 'Extérieur', tri: g => { const o = outdoorOf(g.l); return o.known ? !!o.kind : null; } },
-  { id: 'wc', group: 'logement', label: 'WC séparés', tri: g => triOf((g.l.layout || {}).wc_separate) },
-  { id: 'complete', group: 'logement', label: 'Fiche complète', exact: true, tri: g => !incompleteFlat(g) },
-  { id: 'photos', group: 'logement', label: 'Avec photos', exact: true, tri: g => realPhotos(g.l).length > 0 },
-  { id: 'plan', group: 'logement', label: 'Avec plan', exact: true, tri: g => !!g.l.plan },      // the gallery opens on the dwelling's floor plan
-  { id: 'fav', group: 'suivi', label: 'Mes favoris', exact: true, tri: (g, ctx) => !!ctx.stateOf(g).favourite },
+  { id: 'capped', group: 'prix', label: t('filters.flag.capped'), exact: true, tri: g => { const k = g.l.capped ? g.l.capped.kind : null; return k === 'intermediate' || k === 'mention' || !!(g.result && g.result.capHint); } },
+  { id: 'parking', group: 'logement', label: t('filters.flag.parking'), tri: g => ({ yes: true, optional: true, no: false, nearby: false }[g.l.parking] ?? null) },
+  { id: 'outdoor', group: 'logement', label: t('filters.flag.outdoor'), tri: g => { const o = outdoorOf(g.l); return o.known ? !!o.kind : null; } },
+  { id: 'wc', group: 'logement', label: t('filters.flag.wc'), tri: g => triOf((g.l.layout || {}).wc_separate) },
+  { id: 'complete', group: 'logement', label: t('filters.flag.complete'), exact: true, tri: g => !incompleteFlat(g) },
+  { id: 'photos', group: 'logement', label: t('filters.flag.photos'), exact: true, tri: g => realPhotos(g.l).length > 0 },
+  { id: 'plan', group: 'logement', label: t('filters.flag.plan'), exact: true, tri: g => !!g.l.plan },      // the gallery opens on the dwelling's floor plan
+  { id: 'fav', group: 'suivi', label: t('filters.flag.fav'), exact: true, tri: (g, ctx) => !!ctx.stateOf(g).favourite },
 ];
 const FLAG = Object.fromEntries(FLAGS.map(f => [f.id, f]));
 export const flagLabel = (f, settings) => (typeof f.label === 'function' ? f.label(settings || DEFAULTS) : f.label);
 // Display switches kept with the filters: [key, default, chip shown when it differs from the default]
-export const SWITCHES = [['hideDiscarded', true, 'Écartées affichées'], ['showRemoved', false, 'Annonces retirées affichées'], ['showCut', false, 'Exclues par les seuils affichées']];
+export const SWITCHES = [['hideDiscarded', true, t('filters.switch.hideDiscarded')], ['showRemoved', false, t('filters.switch.showRemoved')], ['showCut', false, t('filters.switch.showCut')]];
 
 // ---- detection date: the day a flat was first seen by the collection (g.firstSeen: the EARLIEST first sighting of
 // its publications, so a flat published again on a second site is not new). view.seen is null, {preset} or
@@ -157,7 +158,7 @@ export const SWITCHES = [['hideDiscarded', true, 'Écartées affichées'], ['sho
 // A flat without a first-seen date never passes while the filter is on.
 // dN: since the start of the local day N days before today (d0 today, d1 since yesterday...); d2 is what the former
 // "Nouveautés (moins de 48 h)" chip becomes. visit: since the profile's previous visit (ctx.baseline, see visitStep).
-export const SEEN_PRESETS = [['d0', "Aujourd'hui"], ['d1', 'Depuis hier'], ['d3', '3 derniers jours'], ['d7', '7 derniers jours'], ['visit', 'Depuis ma dernière visite']];
+export const SEEN_PRESETS = [['d0', t('filters.preset.d0')], ['d1', t('filters.preset.d1')], ['d3', t('filters.preset.d3')], ['d7', t('filters.preset.d7')], ['visit', t('filters.preset.visit')]];
 const SEEN_DAYS = { d0: 0, d1: 1, d2: 2, d3: 3, d7: 7 };
 const p2 = n => String(n).padStart(2, '0');
 export const dayKey = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
@@ -201,27 +202,26 @@ export const statusByChoices = (ids = []) => [...ids, 'unknown'];
 // A member id as the server writes them (former profiles p1, p2; members m_ + 10 characters).
 const MEMBER_ID = /^(p\d+|m_[a-z0-9]{10})$/;
 const knownMember = (id, ids) => typeof id === 'string' && (Array.isArray(ids) ? ids.includes(id) : MEMBER_ID.test(id));
-export const SINCE_PRESETS = [['d0', "Aujourd'hui"], ['d3', '3 derniers jours'], ['d7', '7 derniers jours']];
+export const SINCE_PRESETS = [['d0', t('filters.preset.d0')], ['d3', t('filters.preset.d3')], ['d7', t('filters.preset.d7')]];
 export function cleanSince(raw) {
   if (raw && raw.preset) return SINCE_PRESETS.some(p => p[0] === raw.preset) ? { preset: raw.preset } : null;
   return cleanSeen(raw);
 }
 // "passé à ce statut depuis le 20/11", "passé à ce statut aujourd'hui", "passé à ce statut du 12/11 au 14/11"
 export function sinceLabel(sel, ctx = {}) {
-  const w = 'passé à ce statut';
-  if (sel.preset === 'd0') return `${w} aujourd'hui`;
-  if (sel.preset) return `${w} depuis le ${dm(new Date(seenBounds(sel, ctx).lo))}`;
+  if (sel.preset === 'd0') return t('filters.since.today');
+  if (sel.preset) return t('filters.since.from', { d: dm(new Date(seenBounds(sel, ctx).lo)) });
   const a = dayStart(sel.from), b = dayStart(sel.to);
-  return a && b ? (sel.from === sel.to ? `${w} le ${dm(a)}` : `${w} du ${dm(a)} au ${dm(b)}`) : a ? `${w} depuis le ${dm(a)}` : `${w} jusqu'au ${dm(b)}`;
+  return a && b ? (sel.from === sel.to ? t('filters.since.on', { d: dm(a) }) : t('filters.since.range', { a: dm(a), b: dm(b) })) : a ? t('filters.since.from', { d: dm(a) }) : t('filters.since.until', { d: dm(b) });
 }
-export const dayTime = d => `${dm(d)} à ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+export const dayTime = d => t('filters.dayTime', { day: dm(d), time: `${p2(d.getHours())}:${p2(d.getMinutes())}` });
 // "Détectées depuis le 16/11", "Détectées du 12/11 au 14/11", "Depuis ma dernière visite (17/11 à 21:40)"
 export function seenLabel(seen, ctx = {}) {
-  if (seen.preset === 'visit') return `Depuis ma dernière visite${ctx.baseline ? ` (${dayTime(new Date(+ctx.baseline))})` : ''}`;
-  if (seen.preset === 'd0') return "Détectées aujourd'hui";
-  if (seen.preset) return `Détectées depuis le ${dm(new Date(seenBounds(seen, ctx).lo))}`;
+  if (seen.preset === 'visit') return ctx.baseline ? t('filters.seen.visitAt', { when: dayTime(new Date(+ctx.baseline)) }) : t('filters.seen.visit');
+  if (seen.preset === 'd0') return t('filters.seen.today');
+  if (seen.preset) return t('filters.seen.from', { d: dm(new Date(seenBounds(seen, ctx).lo)) });
   const a = dayStart(seen.from), b = dayStart(seen.to);
-  return a && b ? (seen.from === seen.to ? `Détectées le ${dm(a)}` : `Détectées du ${dm(a)} au ${dm(b)}`) : a ? `Détectées depuis le ${dm(a)}` : `Détectées jusqu'au ${dm(b)}`;
+  return a && b ? (seen.from === seen.to ? t('filters.seen.on', { d: dm(a) }) : t('filters.seen.range', { a: dm(a), b: dm(b) })) : a ? t('filters.seen.from', { d: dm(a) }) : t('filters.seen.until', { d: dm(b) });
 }
 // Set, change or remove (null) the filter. The "Nouveautés" shortcut of the main page (toggleNews) also sorts by
 // detection date and remembers the sort it replaced: removing the filter, however it is done, puts that sort back
@@ -250,23 +250,23 @@ export function visitStep(rec, now, gap = VISIT_GAP_MS) {
 // ---- sort keys. The criteria come from the lens formula (scoring.js criteriaOf: the household's destinations, its
 // criteria turned on), told by the store (setLines); before that, the seed's.
 export const SORTS = [
-  { key: 'score', label: 'Score global', dir: 'desc', group: 'Score et critères' },
-  ...CRITERIA.map(([k, label]) => ({ key: 'c:' + k, label, dir: 'desc', group: 'Score et critères' })),
+  { key: 'score', label: t('filters.sort.score'), dir: 'desc', group: 'score' },
+  ...CRITERIA.map(([k, label]) => ({ key: 'c:' + k, label, dir: 'desc', group: 'score' })),
   // the other profile's own score, and how far apart the two are (information: never part of my score)
-  { key: 'scoreOther', label: 'Score {de autre}', dir: 'desc', group: 'Score et critères' },
-  { key: 'scoreGap', label: 'Écart entre nos deux scores', dir: 'desc', group: 'Score et critères' },
-  { key: 'cost', label: 'Coût total', dir: 'asc', group: 'Valeurs' },
-  { key: 'rent', label: 'Loyer CC', dir: 'asc', group: 'Valeurs' },
-  { key: 'surface', label: 'Surface annoncée', dir: 'desc', group: 'Valeurs' },
-  { key: 'ppm', label: 'Prix au m²', dir: 'asc', group: 'Valeurs' },
-  { key: 'drive', label: 'Temps en voiture', dir: 'asc', group: 'Valeurs' },
-  { key: 'paris', label: 'Temps vers {transports}', dir: 'asc', group: 'Valeurs' },
-  { key: 'dpe', label: 'DPE', dir: 'asc', group: 'Valeurs' },
-  { key: 'firstSeen', label: 'Date de première vue', dir: 'desc', group: 'Valeurs' },
-  { key: 'status', label: 'Statut de suivi', dir: 'asc', group: 'Valeurs' },
+  { key: 'scoreOther', label: t('filters.range.scoreOther'), dir: 'desc', group: 'score' },
+  { key: 'scoreGap', label: t('filters.range.scoreGap'), dir: 'desc', group: 'score' },
+  { key: 'cost', label: t('filters.range.cost.short'), dir: 'asc', group: 'values' },
+  { key: 'rent', label: t('filters.range.rent.short'), dir: 'asc', group: 'values' },
+  { key: 'surface', label: t('filters.range.surface'), dir: 'desc', group: 'values' },
+  { key: 'ppm', label: t('filters.range.ppm'), dir: 'asc', group: 'values' },
+  { key: 'drive', label: t('filters.sort.drive'), dir: 'asc', group: 'values' },
+  { key: 'paris', label: t('filters.sort.paris'), dir: 'asc', group: 'values' },
+  { key: 'dpe', label: 'DPE', dir: 'asc', group: 'values' },
+  { key: 'firstSeen', label: t('filters.sort.firstSeen'), dir: 'desc', group: 'values' },
+  { key: 'status', label: t('filters.sort.status'), dir: 'asc', group: 'values' },
   // when the flat entered its current status; worded with that status when the filter keeps exactly one (sortLabel)
-  { key: 'statusAt', label: 'Date de passage au statut', dir: 'desc', group: 'Valeurs' },
-  { key: 'rating', label: 'Note de contact', dir: 'desc', group: 'Valeurs' },
+  { key: 'statusAt', label: t('filters.sort.statusAt'), dir: 'desc', group: 'values' },
+  { key: 'rating', label: t('filters.sort.rating'), dir: 'desc', group: 'values' },
 ];
 // A note often saturates (every flat under the full mark has 100 % on the cost, every "parking: oui" has 100 %): flats with
 // the same note are then ordered by the measure behind it, best first, before falling back on the global score.
@@ -284,7 +284,9 @@ const BASE = { ranges: RANGES.slice(), flags: FLAGS.slice(), sorts: SORTS.slice(
 export const CUSTOM = [];
 const refill = (obj, entries) => { for (const k of Object.keys(obj)) delete obj[k]; Object.assign(obj, Object.fromEntries(entries)); };
 // the group of the filter sheet a custom criterion goes in: its group's name when the sheet has it, else "Logement"
-export const customGroup = d => { const k = String(d.group || '').toLowerCase(); const g = GROUPS.find(([id, title]) => id === k || title.toLowerCase() === k); return g ? g[0] : 'logement'; };
+// A household criterion stores the French name of its group ("Logement", "Prix"...), whatever the language of the page.
+const STORED_GROUP = { 'nouveautés': 'seen', 'lieu & source': 'lieu', 'score & suivi': 'suivi' };   // i18n-ok: names stored by custom criteria
+export const customGroup = d => { const k = String(d.group || '').toLowerCase(); const g = GROUPS.find(([id]) => id === k); return g ? g[0] : STORED_GROUP[k] || 'logement'; };
 export function setKind(hh) {
   RANGES.splice(0, RANGES.length, ...BASE.ranges); FLAGS.splice(0, FLAGS.length, ...BASE.flags); SORTS.splice(0, SORTS.length, ...BASE.sorts);
   refill(VALUES, Object.entries(BASE.values));
@@ -326,7 +328,7 @@ function looseCustom(x) {
 const customValue = (key, x) => { if (x == null) return null; const d = customDef(key); return d ? (d.normalize ? d.normalize(x) : CUSTOM_VALUES.includes(x) ? x : null) : looseCustom(x); };
 export const customWord = (d, value) => { if (d.word) return d.word(value); const o = (d.options || []).find(x => x[0] === value); return o ? o[1] : value; };
 let LINES = { lines: CRITERIA, dests: ['drive', 'paris'] };
-const critSort = ([k, label]) => ({ key: 'c:' + k, label, dir: 'desc', group: 'Score et critères' });
+const critSort = ([k, label]) => ({ key: 'c:' + k, label, dir: 'desc', group: 'score' });
 // The lines of the lens formula (an effective formula): the criteria a sort can read.
 export function setLines(settings) { LINES = { lines: criteriaOf(settings), dests: destsOf(settings).filter(d => d.role === 'score').map(d => d.id) }; }
 // The household criteria that are not a line of the lens formula (mode like or info): a sort key each, on their note.
@@ -343,15 +345,16 @@ export const sortDef = key => {
 };
 // Words for the two directions of a key: "du moins cher au plus cher" ...
 export function dirWords(key, dir) {
-  const w = { cost: ['moins cher', 'plus cher'], rent: ['moins cher', 'plus cher'], ppm: ['moins cher', 'plus cher'], price: ['moins cher', 'plus cher'], price_m2: ['moins cher', 'plus cher'], surface: ['plus petit', 'plus grand'],
-    drive: ['plus court', 'plus long'], paris: ['plus court', 'plus long'], scoreGap: ['plus petit', 'plus grand'], dpe: ['A', 'G'], firstSeen: ['plus ancien', 'plus récent'], statusAt: ['plus ancien', 'plus récent'], status: ['plus avancé', 'moins avancé'], rating: ['moins bien noté', 'mieux noté'] }[key] || ['moins bon', 'meilleur'];
-  return dir === 'asc' ? `du ${w[0]} au ${w[1]}` : `du ${w[1]} au ${w[0]}`;
+  const W = { cheap: ['cheapest', 'dearest'], small: ['smallest', 'largest'], short: ['shortest', 'longest'], old: ['oldest', 'newest'], status: ['advanced', 'lessAdvanced'], rating: ['lowRated', 'highRated'], dpe: [null, null], other: ['worst', 'best'] };
+  const kind = { cost: 'cheap', rent: 'cheap', ppm: 'cheap', price: 'cheap', price_m2: 'cheap', surface: 'small', drive: 'short', paris: 'short', scoreGap: 'small', dpe: 'dpe', firstSeen: 'old', statusAt: 'old', status: 'status', rating: 'rating' }[key] || 'other';
+  const w = kind === 'dpe' ? ['A', 'G'] : W[kind].map(x => t(`filters.dir.${x}`));
+  return dir === 'asc' ? t('filters.dir.line', { a: w[0], b: w[1] }) : t('filters.dir.line', { a: w[1], b: w[0] });
 }
 // The label of a sort key in the view: "Date de passage en « À contacter »" when the status filter keeps exactly one
 // status. labels: {status id: words}.
 export function sortLabel(key, view, labels = {}) {
   const def = sortDef(key);
-  if (def.key === 'statusAt' && view && Array.isArray(view.statuses) && view.statuses.length === 1) return `Date de passage en « ${labels[view.statuses[0]] || view.statuses[0]} »`;
+  if (def.key === 'statusAt' && view && Array.isArray(view.statuses) && view.statuses.length === 1) return t('filters.sortLabel.statusAt', { status: labels[view.statuses[0]] || view.statuses[0] });
   return def.label;
 }
 // Unknown (or out of reach) values always last, whatever the direction; ties by score, then by key (stable).
@@ -371,24 +374,28 @@ export function sortGroups(list, sort, ctx, { cutLast = true } = {}) {
 // What the current sort reads on a flat, in words, for the card: "Parking : 100 % (oui)", "Temps en voiture : 23 min".
 // null for the global score (the ring shows it). names: {status: id => label}.
 export function sortNote(key, g, ctx, names = {}) {
-  const def0 = sortDef(key), def = { ...def0, label: named(def0.label, names) }, fr = (v, d = 0) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: d }).format(v);
+  const def0 = sortDef(key), def = { ...def0, label: named(def0.label, names) };
+  const line = text => t('filters.sortNote.line', { label: def.label, text });
   if (def.key === 'score') return null;
-  if (def.key === 'scoreOther') return `${named(def.label, names)} : ${!g.other ? 'inconnu' : g.other.cut ? 'exclu par ses seuils' : `${Math.round(g.other.score)} sur 100`}`;
-  if (def.key === 'scoreGap') { const gap = scoreGap(g); return `${def.label} : ${gap == null ? 'sans objet, exclue par les seuils de l\'un de vous' : `${gap} point${gap > 1 ? 's' : ''} (${Math.round(g.result.score)} pour vous, ${Math.round(g.other.score)} pour ${(names && names.other) || "l'autre profil"})`}`; }
-  if (def.key.startsWith('c:')) { const s = g.result && g.result.subs && g.result.subs[def.key.slice(2)]; return s ? `${def.label} : ${s.unknown ? 'inconnu, note par défaut' : `${Math.round(s.sub * 100)} %`}${s.raw ? ` (${s.raw})` : ''}` : null; }
+  if (def.key === 'scoreOther') return line(!g.other ? t('filters.sortNote.unknown') : g.other.cut ? t('filters.sortNote.otherCut') : t('filters.sortNote.outOf100', { n: String(Math.round(g.other.score)) }));
+  if (def.key === 'scoreGap') {
+    const gap = scoreGap(g);
+    return line(gap == null ? t('filters.sortNote.gapNone') : t(gap > 1 ? 'filters.sortNote.gapMany' : 'filters.sortNote.gapOne', { gap: String(gap), a: String(Math.round(g.result.score)), b: String(Math.round(g.other.score)), other: (names && names.other) || t('filters.sortNote.theOther') }));
+  }
+  if (def.key.startsWith('c:')) { const s = g.result && g.result.subs && g.result.subs[def.key.slice(2)]; return s ? line(`${s.unknown ? t('filters.sortNote.unknownDefault') : t('filters.sortNote.pct', { n: String(Math.round(s.sub * 100)) })}${s.raw ? ` (${s.raw})` : ''}`) : null; }
   const v = valueOf(def.key, g, ctx);
-  if (def.key === 'status') return `${def.label} : ${names.status ? names.status(ctx.stateOf(g).status) : ctx.stateOf(g).status}`;
-  if (def.key === 'rating') return `${def.label} : ${v == null ? 'pas encore notée' : `${v} sur 5`}`;
+  if (def.key === 'status') return line(names.status ? names.status(ctx.stateOf(g).status) : ctx.stateOf(g).status);
+  if (def.key === 'rating') return line(v == null ? t('filters.sortNote.notRated') : t('filters.sortNote.outOf5', { n: String(v) }));
   if (def.key === 'statusAt') {
     const e = ctx.enteredOf ? ctx.enteredOf(g) : null, st = ctx.stateOf(g).status, word = names.status ? names.status(st) : st;
-    if (v == null) return `Passage en « ${word} » : date inconnue`;
-    return `Passage en « ${word} » : ${dayTime(new Date(v))}${e && e.profile && names.profile ? `, par ${names.profile(e.profile)}` : ''}`;
+    if (v == null) return t('filters.sortNote.statusAtUnknown', { word });
+    return t('filters.sortNote.statusAt', { word, when: dayTime(new Date(v)), by: e && e.profile && names.profile ? t('filters.sortNote.by', { name: names.profile(e.profile) }) : '' });
   }
-  if (v == null) return `${def.label} : inconnu`;
-  if (v === Infinity) return `${def.label} : aucune gare à portée`;
-  const text = { cost: () => `${fr(v)} € par mois`, rent: () => `${fr(v)} €`, price: () => `${fr(v)} €`, price_m2: () => `${fr(v)} €/m²`, surface: () => `${fr(v, 1)} m²`, ppm: () => `${fr(v, 1)} €/m²`, drive: () => `${fr(v)} min`, paris: () => `${fr(v)} min`,
-    dpe: () => DPE_CLASSES[v - 1], firstSeen: () => dayTime(new Date(v)) }[def.key];
-  return `${def.label} : ${text ? text() : v}`;
+  if (v == null) return line(t('filters.sortNote.unknown'));
+  if (v === Infinity) return line(t('filters.sortNote.noStation'));
+  const text = { cost: () => t('filters.sortNote.perMonth', { v: fmtNum(v) }), rent: () => t('filters.sortNote.euros', { v: fmtNum(v) }), price: () => t('filters.sortNote.euros', { v: fmtNum(v) }), price_m2: () => t('filters.sortNote.eurosM2', { v: fmtNum(v) }), surface: () => t('filters.sortNote.m2', { v: fmtNum(v, 1) }), ppm: () => t('filters.sortNote.eurosM2', { v: fmtNum(v, 1) }),
+    drive: () => t('filters.sortNote.min', { v: fmtNum(v) }), paris: () => t('filters.sortNote.min', { v: fmtNum(v) }), dpe: () => DPE_CLASSES[v - 1], firstSeen: () => dayTime(new Date(v)) }[def.key];
+  return line(text ? text() : v);
 }
 
 // ---- the view
@@ -444,30 +451,29 @@ export function sanitizeView(raw, ctx = {}) {
   return syncOrder(v);
 }
 
-const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
-const num = (v, unit) => `${nf.format(v)}${unit ? ' ' + unit : ''}`;
+const numUnit = (v, unit) => `${fmtNum(v, 1)}${unit ? ' ' + unit : ''}`;
 function rangeLabel(r, e) {
-  const tail = e.unk === false && !r.strict ? ', connus seulement' : '';
+  const tail = e.unk === false && !r.strict ? t('filters.knownOnly') : '';
   if (r.chip) return r.chip(e);
-  if (r.choices) return `${e.min} ${r.short} et plus${tail}`;
-  if (e.min != null && e.max != null) return `${r.short} ${e.min === e.max ? '' : `${nf.format(e.min)} à `}${num(e.max, r.unit)}${tail}`;
-  return `${r.short} ${e.max != null ? '≤' : '≥'} ${num(e.max != null ? e.max : e.min, r.unit)}${tail}`;
+  if (r.choices) return t('filters.rangeAndMore', { n: String(e.min), short: r.short }) + tail;
+  if (e.min != null && e.max != null) return `${r.short} ${e.min === e.max ? '' : t('filters.rangeFrom', { a: fmtNum(e.min, 1) })}${numUnit(e.max, r.unit)}${tail}`;
+  return `${r.short} ${e.max != null ? '≤' : '≥'} ${numUnit(e.max != null ? e.max : e.min, r.unit)}${tail}`;
 }
 // Active filters, in a fixed order: [{id, label}]. names: {source: id => label, status: id => label, now, baseline}.
 export function activeFilters(view, names = {}) {
   const out = [];
   if (view.seen) out.push({ id: 'seen', group: 'seen', label: seenLabel(view.seen, names) });
   for (const r of RANGES) { const e = view.ranges[r.id]; if (e && (e.min != null || e.max != null)) out.push({ id: r.id, group: r.group, label: named(rangeLabel(r, e), names) }); }
-  if (view.dpe) out.push({ id: 'dpe', group: 'logement', label: `DPE ${view.dpe.worst}${view.dpe.worst === 'A' ? '' : ' ou mieux'}${view.dpe.unk === false ? ', connus seulement' : ''}` });
-  for (const f of FLAGS) if (view.flags.includes(f.id)) out.push({ id: 'flag:' + f.id, group: f.group, label: flagLabel(f, names.settings) + (!f.exact && view.flagsUnk === false ? ', précisé' : '') });
+  if (view.dpe) out.push({ id: 'dpe', group: 'logement', label: `${t('filters.dpe', { worst: view.dpe.worst })}${view.dpe.worst === 'A' ? '' : t('filters.orBetter')}${view.dpe.unk === false ? t('filters.knownOnly') : ''}` });
+  for (const f of FLAGS) if (view.flags.includes(f.id)) out.push({ id: 'flag:' + f.id, group: f.group, label: flagLabel(f, names.settings) + (!f.exact && view.flagsUnk === false ? t('filters.stated') : '') });
   for (const c of view.cities) out.push({ id: 'city:' + c, group: 'lieu', label: c });
   for (const s of view.sources) out.push({ id: 'source:' + s, group: 'lieu', label: names.source ? names.source(s) : s });
-  for (const s of view.statuses) out.push({ id: 'status:' + s, group: 'suivi', label: `Statut : ${names.status ? names.status(s) : s}` });
+  for (const s of view.statuses) out.push({ id: 'status:' + s, group: 'suivi', label: t('filters.chip.status', { status: names.status ? names.status(s) : s }) });
   // who put it in its status / since when: only while the server keeps the history (names.logOff: not yet)
-  if (view.statusBy && !names.logOff) out.push({ id: 'statusBy', group: 'suivi', label: view.statusBy === 'unknown' ? 'par auteur inconnu' : `par ${names.profile ? names.profile(view.statusBy) : view.statusBy}` });
+  if (view.statusBy && !names.logOff) out.push({ id: 'statusBy', group: 'suivi', label: view.statusBy === 'unknown' ? t('filters.chip.byUnknown') : t('filters.chip.by', { name: names.profile ? names.profile(view.statusBy) : view.statusBy }) });
   if (view.statusSince && !names.logOff) out.push({ id: 'statusSince', group: 'suivi', label: sinceLabel(view.statusSince, names) });
   for (const [k, d, label] of SWITCHES) if (view[k] !== d) out.push({ id: k, group: 'suivi', label });
-  for (const [key, value] of Object.entries(view.custom || {})) { const d = customDef(key); if (d) out.push({ id: 'custom:' + key, group: customGroup(d), label: `${d.label} : ${customWord(d, value)}` }); }
+  for (const [key, value] of Object.entries(view.custom || {})) { const d = customDef(key); if (d) out.push({ id: 'custom:' + key, group: customGroup(d), label: t('filters.chip.custom', { label: d.label, word: customWord(d, value) }) }); }
   return out;
 }
 // Order in which the filters were switched on (the empty state offers to remove the last one).

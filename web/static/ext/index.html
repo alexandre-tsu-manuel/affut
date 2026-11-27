@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Affût — extension Chrome</title>
+<title data-i18n="ext.title"></title>
 <link rel="icon" href="../brand/icons/favicon.svg" type="image/svg+xml">
 <style>
 :root { color-scheme: light dark; --bg: #F6F6FB; --surface: #fff; --text: #1A1A36; --text-2: #5A5A7E; --ink: #2A2473; --brand: #4B3FD6; --on-brand: #fff; --border: #DCDCEA; }
@@ -26,57 +26,58 @@ a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 </head>
 <body>
 <main>
-  <h1><img src="../brand/icons/favicon.svg" alt="">Extension Chrome</h1>
-  <p>Leboncoin, SeLoger et PAP n'arrivent dans Affût que par leurs e-mails d'alerte, avec peu de détails. L'extension complète ces annonces : quand vous ouvrez une annonce ou une recherche sur ces sites, elle copie ce que la page affiche vers Affût.</p>
-  <p><a class="button" href="affut-extension.zip" download>Télécharger l'extension (.zip)</a></p>
+  <h1><img src="../brand/icons/favicon.svg" alt=""><span data-i18n="ext.h1"></span></h1>
+  <p data-i18n="ext.intro"></p>
+  <p><a class="button" href="affut-extension.zip" download data-i18n="ext.download"></a></p>
   <ol>
-    <li>Décompressez le fichier : vous obtenez un dossier <code>affut-extension</code>, à garder.</li>
-    <li>Dans Chrome, ouvrez <code>chrome://extensions</code> et activez le <strong>mode développeur</strong> (en haut à droite).</li>
-    <li>Cliquez sur <strong>Charger l'extension non empaquetée</strong> et choisissez le dossier <code>affut-extension</code>.</li>
-    <li>Dans Affût, créez un <strong>jeton d'API</strong> pour l'extension (votre compte, « Jetons d'API ») et copiez-le : il n'est affiché qu'une fois.</li>
-    <li>La page des réglages de l'extension s'ouvre : saisissez l'adresse de votre serveur Affût (celle de cette page, sans <code>ext/</code>), collez le jeton, puis <strong>Tester la connexion</strong>. Chrome vous demande d'autoriser l'accès à cette adresse : acceptez. L'extension affiche alors sous quel nom Affût vous reconnaît.</li>
+    <li><span data-i18n="ext.s1a"></span> <code>affut-extension</code><span data-i18n="ext.s1b"></span></li>
+    <li><span data-i18n="ext.s2a"></span> <code>chrome://extensions</code> <span data-i18n="ext.s2b"></span> <strong><span data-i18n="ext.s2c"></span></strong> <span data-i18n="ext.s2d"></span></li>
+    <li><span data-i18n="ext.s3a"></span> <strong><span data-i18n="ext.s3b"></span></strong> <span data-i18n="ext.s3c"></span> <code>affut-extension</code>.</li>
+    <li><span data-i18n="ext.s4a"></span> <strong><span data-i18n="ext.s4b"></span></strong> <span data-i18n="ext.s4c"></span></li>
+    <li><span data-i18n="ext.s5a"></span> <code>ext/</code><span data-i18n="ext.s5b"></span> <strong><span data-i18n="ext.s5c"></span></strong><span data-i18n="ext.s5d"></span></li>
   </ol>
-  <h2>Mise à jour (version 0.6.0)</h2>
-  <p>Téléchargez à nouveau le fichier, remplacez le dossier <code>affut-extension</code> par le nouveau, puis cliquez sur la flèche de rechargement de l'extension dans <code>chrome://extensions</code>.<br>
-  <strong>L'identifiant, le mot de passe et le profil ne servent plus</strong> : ils sont effacés de l'extension à la mise à jour. Créez un jeton d'API dans Affût, puis, dans les réglages de l'extension (ils s'ouvrent seuls), saisissez l'adresse de votre serveur et collez le jeton ; Chrome demande alors l'accès à cette adresse. Affût sait à qui appartient le jeton : c'est lui qui dit sous quel nom vous êtes reconnu. Si le jeton est révoqué ou expiré, l'extension l'indique (« Jeton refusé ») ; créez-en un autre.<br>
-  <strong>L'autopilote est désormais inactif par défaut.</strong> Il ne fonctionne sur un site que si le propriétaire du foyer a déclaré, dans les Réglages d'Affût, que le foyer dispose de l'autorisation de ce site, et si vous avez coché, dans les réglages de l'extension, votre propre déclaration pour ce site. Sinon, son bouton « Activer » reste inactif et la fenêtre de l'extension dit pourquoi.</p>
+  <h2 data-i18n="ext.h2upd"></h2>
+  <p><span data-i18n="ext.updA"></span> <code>affut-extension</code> <span data-i18n="ext.updB"></span> <code>chrome://extensions</code>.<br>
+  <strong><span data-i18n="ext.u6a"></span></strong> <span data-i18n="ext.u6b"></span><br>
+  <strong><span data-i18n="ext.u6c"></span></strong> <span data-i18n="ext.u6d"></span></p>
   <h2>Version 0.5.3</h2>
-  <p>Téléchargez à nouveau le fichier, remplacez le dossier <code>affut-extension</code> par le nouveau, puis cliquez sur la flèche de rechargement de l'extension dans <code>chrome://extensions</code>.<br>
-  <strong>Chrome demande d'accepter une nouvelle autorisation, <code>scripting</code></strong> : elle permet à l'extension de s'activer sur un site que vous autorisez vous-même depuis sa fenêtre, sans réinstallation. Si l'extension apparaît désactivée après le rechargement, ouvrez sa fiche et acceptez l'autorisation.<br>
-  <strong>C'est la dernière mise à jour nécessaire pour un changement de règles</strong> : ce que l'extension sait de chaque site (quelles pages sont des annonces, où sont l'identifiant, les photos, la suite des résultats, à quoi ressemble une page de vérification) vient désormais d'Affût. L'extension le récupère au démarrage, toutes les heures, et quand vous cliquez sur « Mettre à jour la configuration » dans sa fenêtre, qui affiche la version, la date et les sites de la configuration en cours. Si une configuration demandait un jour une extension plus récente, la fenêtre l'indiquerait : « mise à jour de l'extension nécessaire ».</p>
+  <p><span data-i18n="ext.updA"></span> <code>affut-extension</code> <span data-i18n="ext.updB"></span> <code>chrome://extensions</code>.<br>
+  <strong><span data-i18n="ext.u53a"></span> <code>scripting</code></strong> <span data-i18n="ext.u53b"></span><br>
+  <strong><span data-i18n="ext.u53c"></span></strong> <span data-i18n="ext.u53d"></span></p>
   <ul>
-    <li><strong>PAP.</strong> Dans la fenêtre de l'extension, une ligne « PAP » apparaît avec un bouton <strong>Autoriser PAP</strong>. Cliquez dessus une fois : Chrome demande alors lui-même l'accès à <code>www.pap.fr</code> (les pages) et <code>cdn.pap.fr</code> (les photos) ; acceptez. Tant que vous n'avez pas cliqué, rien n'est capturé sur PAP. Rechargez ensuite votre recherche PAP.</li>
-    <li><strong>Règles PAP à valider.</strong> Aucune page PAP n'a encore été vue par Affût : ses règles sont des hypothèses. L'extension envoie donc toujours la page telle quelle (titre, texte, données intégrées, adresses des images), et Affût corrigera ses règles sans que vous ayez à réinstaller quoi que ce soit. D'ici là, un parcours PAP n'est jamais compté comme complet : aucune annonce PAP n'est retirée sur cette base.</li>
-    <li><strong>Résultats qui défilent.</strong> Sur une recherche PAP, la liste s'allonge quand on descend. L'extension envoie la liste complétée à mesure que vous descendez ; l'autopilote, lui, suit les pages numérotées de la recherche (1, 2, 3…), sans faire défiler ni cliquer à votre place.</li>
+    <li><strong><span data-i18n="ext.pap1a"></span></strong> <span data-i18n="ext.pap1b"></span> <strong><span data-i18n="ext.pap1c"></span></strong><span data-i18n="ext.pap1d"></span> <code>www.pap.fr</code> <span data-i18n="ext.pap1e"></span> <code>cdn.pap.fr</code> <span data-i18n="ext.pap1f"></span></li>
+    <li><strong><span data-i18n="ext.pap2a"></span></strong> <span data-i18n="ext.pap2b"></span></li>
+    <li><strong><span data-i18n="ext.pap3a"></span></strong> <span data-i18n="ext.pap3b"></span></li>
   </ul>
-  <p><strong>Version 0.5.3.</strong> Aucune nouvelle autorisation. La fenêtre de l'extension dit maintenant, pour chaque site, pourquoi l'autopilote tourne ou s'est arrêté (« arrêté : plafond de 300 pages par jour atteint », « arrêté : vérification du site à 23:46 — reprise automatique à 05:46 », « terminé : plus rien à ouvrir ») ; après un plafond de session, « Continuer (80 de plus) » reprend en un clic. Les annonces à ouvrir sont rangées par raison (à revérifier, à compléter, absentes du dernier parcours) et leur nombre est exactement ce que l'autopilote ouvrira.<br>
-  Les annonces hors critères ne sont plus ouvertes par défaut (réglages : « Ouvrir aussi les annonces hors critères », par site) ; celles dont Affût ne connaît que le lien de l'e-mail d'alerte sont comptées à part, plus dans la liste. Chaque démarrage et chaque arrêt de l'autopilote est signalé à Affût (raison et compteurs, rien des pages).</p>
-  <p><strong>Version 0.5.1 (PAP).</strong> Sur une recherche PAP, la page change d'adresse à mesure que vous descendez (page 2, 3… puis « à proximité »). La version 0.5.0 prenait cela pour une page inconnue et n'envoyait que les premières annonces. Désormais toute la liste que vous faites défiler est envoyée comme une seule page, chaque annonce disant si elle vient de votre recherche ou des résultats « à proximité » ; et l'autopilote parcourt la recherche PAP page par page, par ses liens numérotés. Aucune nouvelle autorisation. Avec la 0.5.0, « Mettre à jour la configuration » suffit déjà pour que la liste défilée soit envoyée.</p>
-  <p><strong>Version 0.5.2.</strong> Aucune nouvelle autorisation.</p>
+  <p><strong>Version 0.5.3.</strong> <span data-i18n="ext.v53a"></span><br>
+  <span data-i18n="ext.v53b"></span></p>
+  <p><strong>Version 0.5.1 (PAP).</strong> <span data-i18n="ext.v51"></span></p>
+  <p><strong>Version 0.5.2.</strong> <span data-i18n="ext.v52"></span></p>
   <ul>
-    <li><strong>Parcours de la recherche.</strong> La recherche à parcourir n'est plus seulement dans la mémoire du navigateur (perdue à la réinstallation : plus aucun parcours n'était fait). Affût la garde : celle du dernier parcours complet, ou celle que vous choisissez avec « Utiliser la recherche de cet onglet ». La fenêtre de l'extension indique par site « Dernier parcours complet : 13/11 à 15:29 (il y a 4 jours) — à refaire ». Quand un parcours est à refaire (plus de 20 h), « Activer » commence par lui, depuis la page 1, puis passe aux annonces à compléter ; « Relancer la recherche depuis la page 1 » fonctionne toujours. Si un plafond de pages coupe un parcours, la fenêtre dit à quelle page et qu'il se relève dans les réglages.</li>
-    <li><strong>Annonces supprimées.</strong> Sur une page d'annonce supprimée, l'extension le confirme : coche grise sur l'icône (« Annonce supprimée : signalée à Affût »), message en bas de page et ligne dans la fenêtre. L'annonce quitte aussitôt la liste « à compléter ».</li>
-    <li><strong>Annonce redirigée.</strong> Quand une annonce ouverte depuis la fenêtre de l'extension (ou par l'autopilote) renvoie vers une autre page — PAP renvoie vers la liste de la ville quand l'annonce n'existe plus —, cette page n'est plus prise pour votre recherche : l'annonce est signalée comme probablement supprimée, et vérifiée à nouveau 12 h plus tard.</li>
+    <li><strong><span data-i18n="ext.v52a"></span></strong> <span data-i18n="ext.v52b"></span></li>
+    <li><strong><span data-i18n="ext.v52c"></span></strong> <span data-i18n="ext.v52d"></span></li>
+    <li><strong><span data-i18n="ext.v52e"></span></strong> <span data-i18n="ext.v52f"></span></li>
   </ul>
-  <h2>Sécurité de la configuration</h2>
+  <h2 data-i18n="ext.h2sec"></h2>
   <ul>
-    <li>La configuration est une donnée, pas du code : des motifs, des sélecteurs et des nombres, vérifiés par l'extension avant usage ; une configuration invalide est ignorée et la précédente conservée.</li>
-    <li>Chaque nouveau site demande votre clic (« Autoriser … », puis la question de Chrome) : une configuration ne peut pas faire agir l'extension sur un site que vous n'avez pas approuvé, ni changer l'adresse du serveur.</li>
-    <li>Les pages privées (compte, messagerie, paiement) ne sont jamais capturées : cette liste est dans l'extension, une configuration peut seulement l'allonger.</li>
+    <li data-i18n="ext.sec1"></li>
+    <li data-i18n="ext.sec2"></li>
+    <li data-i18n="ext.sec3"></li>
   </ul>
-  <p>Versions précédentes.<br>
-  Version 0.4.0 : photos SeLoger prises dans la liste de l'annonce elle-même (autorisation <code>mms.seloger.com</code>) ; parcours toujours depuis la page 1 ; reprise d'un parcours dans l'heure après un captcha ; envoi du titre et du début du texte d'une page d'annonce retirée.<br>
-  Envoi des photos des annonces consultées : autorisation d'accès aux serveurs d'images des deux sites (<code>img.leboncoin.fr</code>, <code>cdnihddipa.cloudimg.io</code>).<br>
-  Version 0.2.1 : l'autopilote ne s'arrête plus pour « captcha » sur une page normale qui contient seulement un captcha invisible de formulaire (il vérifie deux fois, à 3 s d'intervalle, que la page est réellement bloquée), et chaque arrêt affiche un lien « Détails » avec la raison exacte, à copier.<br>
-  Version 0.3.0 : Affût sait maintenant quand une annonce Leboncoin ou SeLoger disparaît. Dans la fenêtre de l'extension, « Relancer la recherche depuis la page 1 » fait parcourir à l'autopilote toute votre dernière recherche, de la première à la dernière page ; une annonce connue de cette recherche et absente d'un parcours complet est notée « à vérifier », puis retirée si sa page ne répond plus ou si elle manque encore au parcours suivant (au moins 12 h plus tard).<br>
-  Un parcours interrompu (plafond de pages, captcha, onglet fermé, arrêt) ne retire jamais rien : relancez-le simplement plus tard. Aucune nouvelle autorisation n'est demandée.<br>
-  Version 0.3.1 : le délai de l'autopilote entre deux pages varie un peu autour de la valeur choisie (± 25 % par défaut ; réglage « Variation du délai (%) » par site, 0 = délai fixe).</p>
-  <h2>Mode autopilote</h2>
-  <p>Quand il peut fonctionner : sur un site seulement, et seulement si deux déclarations sont faites. Le propriétaire du foyer déclare, dans les Réglages d'Affût, que le foyer dispose de l'autorisation du site ; et vous cochez, dans les réglages de l'extension, la déclaration suivante : « Je déclare disposer de l'autorisation de ce site pour une consultation automatisée de ses pages par cette extension (autopilote), et j'en assume la responsabilité. » Votre déclaration est transmise à Affût ; décochez-la à tout moment, l'autopilote de ce site s'arrête aussitôt.<br>
-  Ce qu'il fait : une fois activé par vous dans la fenêtre de l'extension, site par site, il charge une page à la fois dans une fenêtre à part — toute votre recherche depuis sa page 1, puis les annonces qu'Affût connaît sans les avoir vues en entier (ou dont il manque les photos) — et chaque page est capturée comme si vous l'aviez ouverte.<br>
-  Ses limites, réglables par site dans les réglages : une page toutes les 30 s, 80 pages par session et 300 par jour par défaut (0 = sans limite) ; il attend toujours la fin de la capture et de l'envoi des photos avant la page suivante, ne démarre jamais seul à l'ouverture du navigateur, et s'arrête si vous fermez sa fenêtre.<br>
-  Pourquoi il s'arrête sur un captcha : si un site demande une vérification, l'autopilote de ce site s'arrête aussitôt sans rien tenter (les autres sites continuent), pour ne pas exposer votre compte ni votre connexion. Il reprend seul après le délai choisi (6 h par défaut ; 0 = jamais), ou quand vous cliquez sur « Débloquer » puis « Activer ». Un parcours interrompu ainsi reprend à la page refusée si vous le relancez dans l'heure ; sinon la recherche repart de la page 1.</p>
-  <p><a href="../../">Retour aux annonces</a></p>
+  <p><span data-i18n="ext.prev0"></span><br>
+  <span data-i18n="ext.prev1a"></span> <code>mms.seloger.com</code><span data-i18n="ext.prev1b"></span><br>
+  <span data-i18n="ext.prev2a"></span><code>img.leboncoin.fr</code>, <code>cdnihddipa.cloudimg.io</code><span data-i18n="ext.prev2b"></span><br>
+  <span data-i18n="ext.prev3"></span><br>
+  <span data-i18n="ext.prev4"></span><br>
+  <span data-i18n="ext.prev5"></span><br>
+  <span data-i18n="ext.prev6"></span></p>
+  <h2 data-i18n="ext.h2ap"></h2>
+  <p><span data-i18n="ext.ap1"></span><br>
+  <span data-i18n="ext.ap2"></span><br>
+  <span data-i18n="ext.ap3"></span><br>
+  <span data-i18n="ext.ap4"></span></p>
+  <p><a href="../../" data-i18n="ext.back"></a></p>
 </main>
+<script type="module" src="index.js"></script>
 </body>
 </html>

@@ -31,6 +31,9 @@ ROLES = {
     "server.port": "Listening port.",
     "server.trusted_proxies": "Addresses of the reverse proxies whose `X-Forwarded-*` headers are trusted.",
     "server.internal_url": "URL through which the commands of `app/` call the server.",
+    "server.default_language": "Language of the page (`fr` or `en`) for a visitor whose browser asks for neither and "
+                               "who has not chosen one; a member's own choice (account menu) and the browser's "
+                               "`Accept-Language` come first.",
     "paths": "Paths. Relative ones: from the folder of `affut.toml`.",
     "paths.var_dir": "Databases, logs, cache, captures, photos, mail, backups, `secret.key`, `service.token`.",
     "paths.data_dir": "Reference data built for the region.",

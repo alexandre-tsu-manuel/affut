@@ -157,3 +157,18 @@ test('route in words', () => {
   assert.equal(routeText({ access: 4, access_mode: 'bike', line: 'RER A', station: 'Trappes', transfer: null }, 'bike'), '4 min à vélo, RER A Trappes, direct');
   assert.equal(routeText(null, 'walk'), null);
 });
+
+test('the comparison in English: row labels, values with units, the summary', async () => {
+  const { setLang } = await import('../static/js/i18n.js');
+  await setLang('en');
+  try {
+    const E = await import('../static/js/compare.js?lang=en');      // labels are read at import: a fresh copy in English
+    const a = flat('aa'), b = flat('bb', { key: 'x:2', rent: 1260, rent_cc: 1260, rent_hc: 1110, total_cost_month: 1360, parking: 'no', dpe: null, outdoor: { kind: 'terrasse', m2: null } });
+    const rows = E.buildTable([a, b], env()).flatMap(g => g.rows), row = id => rows.find(r => r.id === id);
+    assert.equal(E.GROUPS[0][1], 'Cost'); assert.equal(row('cost').label, 'Total cost per month'); assert.equal(row('cost').cells[0].t, '€1,500');
+    assert.equal(row('outdoor').cells[0].t, 'balcony, 6 m²'); assert.equal(row('outdoor').cells[1].t, 'terrace'); assert.equal(row('dpe').cells[1].t, 'not stated');
+    assert.equal(row('parking').cells[1].t, 'no'); assert.match(row('ppm').cells[0].t, /^€17\.5\/m²$/);
+    const [sa, sb] = E.summarize([a, b], env());
+    assert.ok(sa.pros.includes('parking, not the other'), sa.pros.join(' | ')); assert.ok(sb.pros.some(p => /^the cheapest by €140\/month/.test(p)), sb.pros.join(' | '));
+  } finally { await setLang('fr'); }
+});

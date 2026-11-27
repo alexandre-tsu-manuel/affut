@@ -21,6 +21,11 @@ log = logging.getLogger("appart.context")
 
 BAND_LABELS = {1: "parmi les plus calmes de la zone", 2: "plutôt calme pour la zone", 3: "dans la moyenne de la zone",
                4: "plutôt exposée pour la zone", 5: "parmi les plus exposées de la zone"}
+# the same words in English, for the page (stored data keeps the French; web/dash/adapter.py translates by band)
+BAND_LABELS_EN = {1: "among the calmest in the area", 2: "rather calm for the area", 3: "about average for the area",
+                  4: "rather exposed for the area", 5: "among the most exposed in the area"}
+SAFETY_NOTE = "faits enregistrés par la police et la gendarmerie dans la commune, moyenne 2023-2025; aucune donnée sous la commune"
+SAFETY_NOTE_EN = "facts recorded by the police and gendarmerie in the commune, 2023-2025 average; no data below commune level"
 SAFETY_RATES = ("violences_sexuelles", "violences_physiques_hors_famille", "vols_violents_sans_arme", "vols_avec_armes")
 CULTURE = ("cinema", "theatre", "bibliotheque", "centre_culturel", "musee")
 # components of vie_quartier: counts (or metres, or 0/1) within 10 walking minutes
@@ -264,8 +269,7 @@ class Context:
         if not c:
             return None
         out = {"insee": insee, "commune": c.get("nom"), "composites": {}, "rates": {},
-               "note": "faits enregistrés par la police et la gendarmerie dans la commune, moyenne 2023-2025; "
-                       "aucune donnée sous la commune"}
+               "note": SAFETY_NOTE}
         for name in ("violence_personnes", "atteintes_biens"):
             k = c.get("composites", {}).get(name) or {}
             band = self.band(name, k.get("indice"))

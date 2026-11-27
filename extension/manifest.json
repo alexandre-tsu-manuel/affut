@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Affût — capture d'annonces",
+  "name": "__MSG_ext_name__",
   "short_name": "Affût",
   "version": "0.6.0",
-  "description": "Quand vous consultez une annonce ou une recherche sur Leboncoin, SeLoger ou un site que vous avez autorisé, copie ce que la page affiche (texte et photos) vers votre serveur Affût.",
+  "description": "__MSG_ext_description__",
+  "default_locale": "en",
   "minimum_chrome_version": "111",
   "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
   "permissions": ["storage", "alarms", "scripting"],
@@ -18,7 +19,7 @@
     }
   ],
   "action": {
-    "default_title": "Affût",
+    "default_title": "__MSG_ext_title__",
     "default_popup": "popup.html",
     "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png" }
   },

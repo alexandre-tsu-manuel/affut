@@ -1,5 +1,6 @@
 """Real monthly cost (energy) and effective surface: appart/features/home.py and their place in the read layer."""
 import json
+import re
 
 import pytest
 
@@ -496,3 +497,64 @@ def test_no_effective_surface_section_any_more(cfg):
     from appart.config import household_sections
     assert "surface_eff" not in household_sections(household.load()) and "surface_eff" not in cfg.raw
     assert not hasattr(home, "surface_eff")
+
+
+# ---- the assumptions in English (`assumptions_en`, one for one with `assumptions`) ----------------------
+STATED = bienici(energyValue=200, minEnergyConsumption=1000, maxEnergyConsumption=1400, energySimulationReferenceDate="2021-01-01")
+STATED_NO_YEAR = bienici(energyValue=200, minEnergyConsumption=500, maxEnergyConsumption=4000)      # years deduced, big gap
+
+
+def assumption_cases():
+    return [
+        energy(L(heating="électrique individuel", raw_json=STATED)),
+        energy(L(heating="gaz individuel", raw_json=STATED)),
+        energy(L(heating="gaz collectif", raw_json=STATED), {"hot_water_collective": False}),
+        energy(L(heating="électrique individuel", raw_json=STATED_NO_YEAR)),
+        energy(L(dpe="C", heating="électricité individuel")),
+        energy(L(dpe=None, year_built=1968, heating="électricité individuel")),
+        energy(L(raw_json=bienici(energyValue=200))),
+        energy(L(dpe=None)),
+        energy(L(surface=None)),
+        coll_dpe(charges=230), coll_dpe(charges=60), coll_dpe(), coll_dpe(heating="fioul collectif", charges=300),
+        coll_dpe("Ballon d'eau chaude neuf."), coll_dpe(heating="chauffage urbain collectif"),
+        coll_dpe(home_ai={"hot_water_collective": True}),
+    ]
+
+
+def test_every_assumption_has_an_english_twin_and_the_french_is_unchanged():
+    cases = assumption_cases()
+    assert all(e["assumptions"] and len(e["assumptions"]) == len(e["assumptions_en"]) for e in cases)
+    assert all(a and b and a != b for e in cases for a, b in zip(e["assumptions"], e["assumptions_en"]))
+    assert not any(re.search("[àâéèêëîôûùç]", b) for e in cases for b in e["assumptions_en"] if "“" not in b)
+    assert "assumptions_en" in home.ENERGY_DETAIL_KEYS
+    # the French sentences, as the tests always asserted them
+    e = coll_dpe(charges=230)
+    assert ("eau chaude : non précisée ; charges de 3,4 €/m²/mois et chauffage collectif au gaz → supposée "
+            "collective, part retirée (28 % des 5 usages)") in e["assumptions"]
+    assert ("hot water: not stated; charges of 3.4 €/m²/month and communal gas heating → assumed communal, "
+            "share removed (28% of the 5 uses)") in e["assumptions_en"]
+
+
+def test_first_assumption_in_english():
+    e = energy(L(heating="électrique individuel", raw_json=STATED))
+    assert e["assumptions_en"][0].startswith("listing amount (prices 2021, subscriptions included) re-indexed to 2026 prices: ")
+    assert e["assumptions_en"][-1] == "excluding appliances and cooking (not covered by the DPE, the same for every home)"
+    e = energy(L(dpe="C", heating="électricité individuel"))
+    assert e["assumptions_en"][0].startswith("estimated from DPE class C (class midpoint ")
+    assert "electricity subscription 9 kVA included" in e["assumptions_en"]
+    e = energy(L(dpe=None, year_built=1968, heating="électricité individuel"))
+    assert e["assumptions_en"][0].endswith("very uncertain") and e["assumptions"][0].endswith("très incertain")
+    e = energy(L(dpe=None))
+    assert e["assumptions_en"][-1] == "no stated amount, no DPE, no construction period: energy cost unknown"
+    assert energy(L(surface=None))["assumptions_en"][-1] == "surface unknown: energy cost cannot be calculated"
+
+
+def test_assumptions_en_reach_the_read_layer():
+    from appart.readlayer import _home
+    e = energy(L(dpe="C", heating="électricité individuel"))
+    out = {}
+    _home(out, {"energy": e})
+    assert out["energy_cost_detail"]["assumptions_en"] == e["assumptions_en"]
+    out = {}
+    _home(out, {"energy": {"assumptions": ["x"]}})              # computed before assumptions_en existed
+    assert out["energy_cost_detail"]["assumptions_en"] == []
