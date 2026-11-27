@@ -44,5 +44,5 @@ export default {
   'near': 'Bus à moins de 600 m : ',
   'nearPeak': '{n} min en pointe',
   'nearNoPeak': 'pas en pointe',
-  'nearMore': ' et {n} autres',
+  'nearMore': { one: ' et {n} autre', other: ' et {n} autres' },
 };

@@ -104,7 +104,7 @@ function dialog(id, title, build) {
   (box.querySelector('[data-first]') || box.querySelector('button')).focus({ preventScroll: true });
   return close;
 }
-const flatLine = g => h('span', { class: 'cmp-pick-txt' }, h('b', { text: costText(g.l) }), h('span', { text: [surfaceOf(g.l).used != null ? t('compareview.m2', { v: fmt0(surfaceOf(g.l).used) }) : null, isNum(g.l.rooms) ? t('compareview.rooms', { n: String(g.l.rooms) }) : null, g.l.city, isGone(g) ? t('compareview.removedOn', { date: dayFmt(g.removedAt) }) : null].filter(Boolean).join(' · ') }));
+const flatLine = g => h('span', { class: 'cmp-pick-txt' }, h('b', { text: costText(g.l) }), h('span', { text: [surfaceOf(g.l).used != null ? t('compareview.m2', { v: fmt0(surfaceOf(g.l).used) }) : null, isNum(g.l.rooms) ? t('compareview.rooms', { n: g.l.rooms }) : null, g.l.city, isGone(g) ? t('compareview.removedOn', { date: dayFmt(g.removedAt) }) : null].filter(Boolean).join(' · ') }));
 // A 5th flat: the limit is said, and one of the four can give its place.
 function askReplace(g) {
   dialog('cmp-replace', t('compareview.replace.title', { max: String(MAX) }), (box, close) => {
@@ -378,7 +378,7 @@ function render() {
       h('button', { type: 'button', class: 'cmp-fold', id: `cmp-g-${grp.id}`, 'data-fk': `g:${grp.id}`, 'aria-expanded': open ? 'true' : 'false',
         onclick: () => { if (V.closed.has(grp.id)) V.closed.delete(grp.id); else V.closed.add(grp.id); store.set('appart.compare.closed', JSON.stringify([...V.closed])); render(); } },
         h('i', { class: 'cmp-caret', 'aria-hidden': 'true' }), h('span', { text: grp.label })),
-      h('span', { class: 'cmp-gcount', text: grp.differing ? t('compareview.gcount.diff', { n: grp.differing, total: grp.total }) : t('compareview.gcount.same', { n: grp.total }) }))));
+      h('span', { class: 'cmp-gcount', text: grp.differing ? t('compareview.gcount.diff', { n: grp.differing, rows: t('compareview.gcount.rows', { n: grp.total }) }) : t('compareview.gcount.same', { n: grp.total }) }))));
     return h('tbody', { class: 'cmp-group' + (open ? '' : ' closed'), 'data-group': grp.id }, gh,
       rows.length ? rows.map(r => rowEl(r, flats)) : h('tr', { class: 'cmp-none' }, h('th', { scope: 'row', colspan: n + 1 }, h('span', { class: 'dim', text: t('compareview.noDiff') }))));
   });

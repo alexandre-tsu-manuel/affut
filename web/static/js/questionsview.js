@@ -280,7 +280,7 @@ export function renderQuestions(root, ctx) {
         h('button', { class: 'btn', type: 'button', id: 'q-react-open', text: t('questionsview.react.start'), onclick: () => go('react') })),
       mineNotes.slice().reverse().map(noteEl),
       st.notes.themes.length ? h('div', { class: 'qs-row words', id: 'q-themes' }, h('div', { class: 'qs-row-txt' }, h('b', { class: 'qs-label', text: t('questionsview.themes.title') }), h('span', { class: 'qs-desc', text: t('questionsview.themes.desc') })),
-        h('ul', { class: 'qs-themes' }, st.notes.themes.map(tm => h('li', {}, h('b', { text: tm.label }), tm.count > 1 ? t('questionsview.themes.count', { n: String(tm.count) }) : '', tm.quotes[0] ? h('small', { class: 'dim', text: t('questionsview.quote', { quote: tm.quotes[0] }) }) : null)))) : null);
+        h('ul', { class: 'qs-themes' }, st.notes.themes.map(tm => h('li', {}, h('b', { text: tm.label }), tm.count > 1 ? t('questionsview.themes.count', { n: tm.count }) : '', tm.quotes[0] ? h('small', { class: 'dim', text: t('questionsview.quote', { quote: tm.quotes[0] }) }) : null)))) : null);
   }
   // ---- reaction to a real listing: first how tempting it is (the score stays hidden), then only what counted
   function react() {

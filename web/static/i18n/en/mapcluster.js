@@ -16,5 +16,5 @@ export default {
   'zoom': 'Zoom in here',
   'listAll': 'Show all {count} in the list',
   'list': 'Show in the list',
-  'first': 'The first {n} in the current sort order.',
+  'first': { one: 'The first one in the current sort order.', other: 'The first {n} in the current sort order.' },
 };

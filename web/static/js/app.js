@@ -146,7 +146,7 @@ function drawList(animate, only = null) {
   const reorder = () => { syncChildren(box, els); };
   if (animate && box.children.length && !box.querySelector('.skeleton')) flip(box, reorder); else reorder();
   $('more').hidden = shown.length <= S.limit;
-  $('more-btn').textContent = t('app.more', { n: String(fmt0(shown.length - S.limit)) });
+  $('more-btn').textContent = t('app.more', { n: shown.length - S.limit });
   const c = counts();
   empty.hidden = shown.length > 0;
   if (!shown.length) {
@@ -160,7 +160,7 @@ function drawList(animate, only = null) {
       // friendly dead end: say what hides everything and offer to undo the last thing done (a filter or the search)
       const act = active(), last = lastActive(), q = S.filters.text.trim();
       title = t('app.empty.noMatch');
-      text = `${act.length ? t('app.empty.filters', { n: act.length, search: q ? t('app.empty.andSearch') : '' }) : ''}${t('app.empty.counts', { n: c.total, total: fmt0(c.total), cut: fmt0(c.cut), discarded: fmt0(c.discarded), removed: fmt0(c.removed) })}`;
+      text = `${act.length ? t('app.empty.filters', { n: act.length, search: q ? t('app.empty.andSearch') : '' }) : ''}${t('app.empty.counts', { n: c.total, cut: t('app.empty.cut', { n: c.cut }), discarded: t('app.empty.discarded', { n: c.discarded }), removed: t('app.empty.removed', { n: c.removed }) })}`;
       const undoText = q && (lastTouched === 'text' || !last);
       action = h('div', { class: 'empty-actions' },
         undoText ? h('button', { class: 'btn primary', id: 'empty-undo', text: t('app.empty.clearSearch'), onclick: clearSearch })
@@ -535,7 +535,7 @@ function freshness() {
     rows.length ? null : h('div', { class: 'dim', text: t('app.fresh.noCollection') }),
     feedsBlock(),
     stale ? h('div', { class: 'callout', text: t('app.fresh.stale', { stale }) }) : null,
-    h('div', { class: 'dim', text: t('app.fresh.auto', { n: String(REFRESH_MS / 60000) }) }));
+    h('div', { class: 'dim', text: t('app.fresh.auto', { n: REFRESH_MS / 60000 }) }));
 }
 
 // ---- periodic reload: keeps the scroll position and any unsaved slider change

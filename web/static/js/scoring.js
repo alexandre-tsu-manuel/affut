@@ -399,7 +399,7 @@ export function hardCuts(l, s) {
   const rent = sale ? null : rentOf(l), about = rentCCOf(l).estimated ? t('scoring.cut.estimated') : '';
   if (c.rent.on && isNum(rent) && rent > c.rent.max) cuts.push(t('scoring.cut.rent', { about, n: plain(Math.round(rent)), max: plain(c.rent.max) }));
   if (c.surface.on && isNum(l.surface) && l.surface < c.surface.min) cuts.push(t('scoring.cut.surface', { n: String(l.surface), min: String(c.surface.min) }));
-  if (c.rooms.on && isNum(l.rooms) && l.rooms < c.rooms.min) cuts.push(t(l.rooms > 1 ? 'scoring.cut.rooms' : 'scoring.cut.room', { n: String(l.rooms), min: String(c.rooms.min) }));
+  if (c.rooms.on && isNum(l.rooms) && l.rooms < c.rooms.min) cuts.push(t('scoring.cut.rooms', { n: l.rooms, min: String(c.rooms.min) }));
   if (!sale && c.furnished.on && l.furnished === true) cuts.push(t('scoring.cut.furnished'));
   const es = employerCut(l, s);
   if (es) cuts.push(es);
