@@ -23,7 +23,7 @@ const MODE = { walk: 'cards.mode.walk', bike: 'cards.mode.bike' };
 const modeWord = m => (MODE[m] ? t(MODE[m]) : undefined);
 // the outdoor kinds are French data values of the listing ('jardin', 'terrasse', 'balcon'): shown through a label
 const outdoorWord = k => (['jardin', 'terrasse', 'balcon'].includes(k) ? t(`cards.outdoor.${k}`) : String(k));      // i18n-ok: data values
-const roomsText = n => t(n === 1 ? 'cards.roomsOne' : 'cards.rooms', { n: String(n) });
+const roomsText = n => t('cards.rooms', { n });
 const yn = v => (v === true || v === 'yes' ? t('cards.yes') : v === false || v === 'no' ? t('cards.no') : t('cards.unknown'));
 const approx = l => l.loc_basis === 'commune_centroid' || l.loc_basis === 'city_level';
 const mins = v => (isNum(v) ? `${Math.round(v)} min` : '?');
@@ -217,7 +217,7 @@ const pubsEl = g => { const txt = pubsText(g); return txt ? h('div', { class: 'p
 function dupReason(g) {
   const d = g.dup; if (!d || g.members.length < 2) return null;
   const BASES = { origin: 'origin', reference: 'reference', photos: 'photos', 'photos+description': 'photosDescription', description: 'description', picture: 'picture', decision: 'decision' };
-  const why = BASES[d.basis] ? (d.basis === 'photos' && !isNum(d.n_photos) ? t('cards.dup.photosSeveral') : t(`cards.dup.${BASES[d.basis]}`, { n: isNum(d.n_photos) ? String(d.n_photos) : '' })) : null;
+  const why = BASES[d.basis] ? (d.basis === 'photos' && !isNum(d.n_photos) ? t('cards.dup.photosSeveral') : t(`cards.dup.${BASES[d.basis]}`, { n: isNum(d.n_photos) ? d.n_photos : '' })) : null;
   const head = t(g.kind === 'lots' ? 'cards.dup.headLots' : 'cards.dup.head');
   return h('p', { class: 'dim', text: `${head}${why ? t('cards.dup.why', { why }) : ''}${d.basis && d.basis !== 'origin' ? t('cards.dup.same') : ''}${t('cards.dup.tail')}` });
 }

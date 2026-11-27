@@ -33,7 +33,7 @@ export default {
   'pub.shown': 'prix affiché',
   'pub.samePrice': 'même prix',
   'pub.gap': '{v} €',
-  'pub.count': '{n} publications',
+  'pub.count': { one: '{n} publication', other: '{n} publications' },
   'theDest': 'la destination',
   'onFoot': 'à pied',
   'byBike': 'à vélo',

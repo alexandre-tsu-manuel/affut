@@ -2,7 +2,7 @@
 export default {
   'today': 'today',
   'yesterday': 'yesterday',
-  'daysAgo': '{n} days ago',
+  'daysAgo': { one: '{n} day ago', other: '{n} days ago' },
   'onDay': 'on {day}',
   'notRated': 'not rated yet',
   'rated': 'rated {n}/{max}',

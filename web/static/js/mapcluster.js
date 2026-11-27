@@ -90,7 +90,7 @@ export function clusterPanel(host, { onOpen, onList }) {
       foot.replaceChildren(
         b.canZoom ? h('button', { class: 'btn', type: 'button', id: 'mc-zoom', text: t('mapcluster.zoom'), onclick: () => { close(false); b.zoom(); } }) : null,
         h('button', { class: 'btn', type: 'button', id: 'mc-list', text: n > MAX_ROWS ? t('mapcluster.listAll', { count: fmt0(n) }) : t('mapcluster.list'), onclick: () => { close(false); onList(all, label); } }),
-        n > MAX_ROWS ? h('span', { class: 'dim', text: t('mapcluster.first', { n: String(MAX_ROWS) }) }) : null);
+        n > MAX_ROWS ? h('span', { class: 'dim', text: t('mapcluster.first', { n: MAX_ROWS }) }) : null);
       el.hidden = false; list.scrollTop = 0;
       place(b);
       (list.querySelector('.mc-open') || closeBtn).focus({ preventScroll: true });

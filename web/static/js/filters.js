@@ -380,7 +380,7 @@ export function sortNote(key, g, ctx, names = {}) {
   if (def.key === 'scoreOther') return line(!g.other ? t('filters.sortNote.unknown') : g.other.cut ? t('filters.sortNote.otherCut') : t('filters.sortNote.outOf100', { n: String(Math.round(g.other.score)) }));
   if (def.key === 'scoreGap') {
     const gap = scoreGap(g);
-    return line(gap == null ? t('filters.sortNote.gapNone') : t(gap > 1 ? 'filters.sortNote.gapMany' : 'filters.sortNote.gapOne', { gap: String(gap), a: String(Math.round(g.result.score)), b: String(Math.round(g.other.score)), other: (names && names.other) || t('filters.sortNote.theOther') }));
+    return line(gap == null ? t('filters.sortNote.gapNone') : t('filters.sortNote.gap', { n: gap, a: String(Math.round(g.result.score)), b: String(Math.round(g.other.score)), other: (names && names.other) || t('filters.sortNote.theOther') }));
   }
   if (def.key.startsWith('c:')) { const s = g.result && g.result.subs && g.result.subs[def.key.slice(2)]; return s ? line(`${s.unknown ? t('filters.sortNote.unknownDefault') : t('filters.sortNote.pct', { n: String(Math.round(s.sub * 100)) })}${s.raw ? ` (${s.raw})` : ''}`) : null; }
   const v = valueOf(def.key, g, ctx);

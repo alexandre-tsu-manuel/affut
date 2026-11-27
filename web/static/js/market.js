@@ -5,7 +5,7 @@ import { S, api, filtered, profileName, whenWhole } from './store.js';
 import { incomplete, incompleteFlat, approxPosition } from './filters.js';
 import { kaplanMeier, survivalAt, readAt, medianOf, removalMoment, clocked, atRisk, axisBound, plausiblePublished, MIN_EVENTS_TOTAL, MIN_EVENTS_GROUP, MIN_RISK, PUBLISHED_MAX_DAYS, AXIS_CAP_DAYS } from './survival.js';
 import { chart, tableView } from './charts.js';
-import { GRANS, buckets, granularities, defaultGran, latest, stampLabel, tickLabel, spansDays, SCORE_BANDS, scoreBand, categoryStats, defaultSlots, fixedSlots, toggleSlot, repairSlots, scoreDistribution, ageTicks, ageLabel, spanLabel } from './series.js';
+import { GRANS, buckets, granularities, defaultGran, latest, stampLabel, tickLabel, spansDays, SCORE_BANDS, categoryStats, defaultSlots, fixedSlots, toggleSlot, repairSlots, migrateStored, storedChoices, BREAKDOWNS, scoreDistribution, ageTicks, ageLabel, spanLabel } from './series.js';
 import { glossElement } from './gloss.js';
 import { menuSelect } from './menu.js';
 import { kind as householdKind } from './household.js';
@@ -69,18 +69,18 @@ function observations(maxDays = PUBLISHED_MAX_DAYS, bySite = false) {
   return out;
 }
 // Breakdowns. Every category is listed in the table; none is dropped silently.
-//   names: fixed, ordered categories (all of them can be drawn);  open: as many categories as the data has: the
+//   keys: fixed, ordered categories (all of them can be drawn);  open: as many categories as the data has: the
 //   reader picks which ones get a curve (8 at most), the rest is drawn together as `others`.
-// Built on each call (not at import) so that the labels follow the language.
-const priceBands = () => ['low', 'mid1', 'mid2', 'high', 'unknown'].map(k => t(`market.price.${k}`));
+// Built on each call (not at import) so that the labels follow the language. A category is known by its stable key
+// (static/js/series.js, BREAKDOWNS): the ticked curves are stored by key, and survive a change of language.
 const dims = () => {
-  const PRICE = priceBands();
+  const B = BREAKDOWNS;
   return {
-    all: { label: t('market.dim.all.label'), names: [t('market.dim.all.label')], of: () => t('market.dim.all.label') },
-    score: { label: t('market.dim.score.label'), names: SCORE_BANDS, ramp: true, of: o => scoreBand(o.g ? o.g.result.score : null) },
-    price: { label: t('market.dim.price.label'), names: PRICE, of: o => { const r = o.l.rent; return !isNum(r) ? PRICE[4] : r < 1200 ? PRICE[0] : r < 1500 ? PRICE[1] : r < 1800 ? PRICE[2] : PRICE[3]; } },
-    city: { label: t('market.dim.city.label'), open: true, others: t('market.dim.city.others'), of: o => o.l.city || t('market.dim.city.unknown'), all: t('market.dim.city.all'), search: t('market.dim.city.search') },
-    source: { label: t('market.dim.source.label'), open: true, bySite: true, others: t('market.dim.source.others'), of: o => sourceName(o.site || o.l.source), all: t('market.dim.source.all') },
+    all: { ...B.all, label: t('market.dim.all.label') },
+    score: { ...B.score, label: t('market.dim.score.label'), ramp: true },
+    price: { ...B.price, label: t('market.dim.price.label') },
+    city: { ...B.city, label: t('market.dim.city.label'), open: true, others: t('market.dim.city.others'), all: t('market.dim.city.all'), search: t('market.dim.city.search') },
+    source: { ...B.source, nameOf: sourceName, label: t('market.dim.source.label'), open: true, bySite: true, others: t('market.dim.source.others'), all: t('market.dim.source.all') },
   };
 };
 // Buy: the rent bands mean nothing for sales (every sale falls in the unknown band): that breakdown is not offered.
@@ -110,7 +110,7 @@ function survivalCard(raw, m, rawSites) {
   let clock = 'observed', withStock = false, wholeAxis = false, obsFlats = clocked(raw, clock, withStock), obsSites = clocked(rawSites, clock, withStock);
   const sel = menuSelect({ id: 'market-dim', label: t('market.split'), name: t('market.split'), groups: [{ label: null, options: dimsShown(DIMS).map(([k, d]) => ({ value: k, label: d.label })) }], value: 'all',
     onChange: () => { showAll = false; query = ''; draw(); } });
-  const stored = ls.get('appart.marketShown') || {};
+  const stored = storedChoices(ls.get('appart.marketShown'));
   let showAll = false, query = '';
   const nNew = raw.filter(o => !o.initial).length, nDated = raw.filter(o => o.dated).length, nUndated = raw.filter(o => o.undated).length, nImpl = raw.filter(o => o.implausible).length, nStock = nDated + nUndated;
   const entries = raw.filter(o => o.dated).map(o => o.ageEntry).sort((x, y) => x - y);
@@ -118,20 +118,23 @@ function survivalCard(raw, m, rawSites) {
     const id = sel.value, dim = DIMS[id];
     // by site, the unit is the presence of a flat on that site (its publications there), not the flat
     const obs = dim.bySite ? obsSites : obsFlats;
-    const stats = categoryStats(obs, dim.of, dim.names || null);
-    // which categories get a curve: a stored choice, else every fixed category / the 6 best-documented open ones
-    let slots = dim.open ? repairSlots(stored[id], stats, MAX_CURVES) || defaultSlots(stats, { min: MIN_EVENTS_GROUP, max: DEFAULT_CURVES, size: MAX_CURVES })
-      : fixedSlots(stats, Array.isArray(stored[id]) ? stored[id] : stats.map(s => s.name));
+    const stats = categoryStats(obs, dim.of, dim.keys, dim.nameOf);
+    // which categories get a curve: a stored choice (keys; an older page stored names: made keys, written back), else
+    // every fixed category / the 6 best-documented open ones
+    const kept = migrateStored(stored[id], stats);
+    if (kept && JSON.stringify(kept) !== JSON.stringify(stored[id])) { stored[id] = kept; ls.set('appart.marketShown', stored); }
+    let slots = dim.open ? repairSlots(kept, stats, MAX_CURVES) || defaultSlots(stats, { min: MIN_EVENTS_GROUP, max: DEFAULT_CURVES, size: MAX_CURVES })
+      : fixedSlots(stats, kept || stats.map(s => s.key));
     const shown = new Set(slots.filter(Boolean)), full = dim.open && shown.size >= MAX_CURVES;
-    const toggle = name => {
-      slots = dim.open ? toggleSlot(slots, name) : fixedSlots(stats, stats.map(s => s.name).filter(n => (n === name ? !shown.has(n) : shown.has(n))));
+    const toggle = key => {
+      slots = dim.open ? toggleSlot(slots, key) : fixedSlots(stats, stats.map(s => s.key).filter(k => (k === key ? !shown.has(k) : shown.has(k))));
       stored[id] = dim.open ? slots : slots.filter(Boolean); ls.set('appart.marketShown', stored); draw();
     };
-    const by = new Map(stats.map(s => [s.name, { ...s, obs: [] }]));
+    const by = new Map(stats.map(s => [s.key, { ...s, obs: [] }]));
     const rest = [];
-    for (const o of obs) { const n = dim.of(o); if (n == null || !by.has(n)) continue; by.get(n).obs.push(o); if (!shown.has(n)) rest.push(o); }
+    for (const o of obs) { const k = dim.of(o); if (k == null || !by.has(k)) continue; by.get(k).obs.push(o); if (!shown.has(k)) rest.push(o); }
     for (const g of by.values()) g.km = kaplanMeier(g.obs);
-    const groups = slots.map((name, i) => (name ? { ...by.get(name), color: (dim.ramp ? BANDS : COLORS)[i] } : null)).filter(Boolean);
+    const groups = slots.map((k, i) => (k ? { ...by.get(k), color: (dim.ramp ? BANDS : COLORS)[i] } : null)).filter(Boolean);
     if (dim.open && rest.length) groups.push({ name: dim.others, color: C_OTHERS, dash: true, obs: rest, km: kaplanMeier(rest), n: rest.length, others: true });
     const events = obs.filter(o => o.removed).length;
     // the time axis covers only the ages the data says something about (at least MIN_RISK flats watched at that age),
@@ -144,7 +147,7 @@ function survivalCard(raw, m, rawSites) {
     if (id !== 'all') {
       const chips = (dim.open ? groups : stats.map((s0, i) => ({ ...s0, color: (dim.ramp ? BANDS : COLORS)[i] }))).map(g => (g.others
         ? h('span', { class: 'key' }, key(g.color), g.name)
-        : h('button', { type: 'button', class: 'mk-chip', 'aria-pressed': shown.has(g.name) ? 'true' : 'false', 'data-name': g.name, title: shown.has(g.name) ? t('market.chip.off') : t('market.chip.on'), onclick: () => toggle(g.name) }, key(g.color), g.name)));
+        : h('button', { type: 'button', class: 'mk-chip', 'aria-pressed': shown.has(g.key) ? 'true' : 'false', 'data-name': g.name, 'data-key': g.key, title: shown.has(g.key) ? t('market.chip.off') : t('market.chip.on'), onclick: () => toggle(g.key) }, key(g.color), g.name)));
       const k = shown.size, N = stats.length;
       const shownTxt = t(`market.dim.${id}.shown`, { n: k });
       kids.push(h('div', { class: 'legend-row mk-legend', id: 'market-legend' }, chips),
@@ -201,9 +204,9 @@ function survivalCard(raw, m, rawSites) {
     const rows = showAll || q ? all : all.slice(0, ROWS);
     const cell = (txt, isNum_) => h('td', { class: isNum_ ? (txt === NA ? 'num na' : 'num') : '', text: txt });
     const tbody = h('tbody', {}, rows.map(g => {
-      const cb = id === 'all' ? null : h('input', { type: 'checkbox', checked: shown.has(g.name), disabled: full && !shown.has(g.name), 'aria-label': t('market.plot', { name: g.name }), title: full && !shown.has(g.name) ? t('market.maxCurves', { max: MAX_CURVES }) : null });
-      if (cb) cb.addEventListener('change', () => toggle(g.name));
-      return h('tr', { 'data-name': g.name, class: shown.has(g.name) ? 'on' : '' }, h('td', {}, h('label', { class: 'mk-row' }, cb, h('span', { text: g.name }))), cell(fmt0(g.obs.length), 1), cell(fmt0(g.obs.length - g.km.events), 1), cell(fmt0(g.km.events), 1),
+      const cb = id === 'all' ? null : h('input', { type: 'checkbox', checked: shown.has(g.key), disabled: full && !shown.has(g.key), 'aria-label': t('market.plot', { name: g.name }), title: full && !shown.has(g.key) ? t('market.maxCurves', { max: MAX_CURVES }) : null });
+      if (cb) cb.addEventListener('change', () => toggle(g.key));
+      return h('tr', { 'data-name': g.name, 'data-key': g.key, class: shown.has(g.key) ? 'on' : '' }, h('td', {}, h('label', { class: 'mk-row' }, cb, h('span', { text: g.name }))), cell(fmt0(g.obs.length), 1), cell(fmt0(g.obs.length - g.km.events), 1), cell(fmt0(g.km.events), 1),
         cell(med(g), 1), horizons.map(d => cell(at(g, d), 1)));
     }), rows.length ? null : h('tr', {}, h('td', { colspan: 8, class: 'dim', text: t('market.noRow') })));
     const search = dim.search && stats.length > ROWS ? h('input', { type: 'search', id: 'market-search', placeholder: dim.search, 'aria-label': dim.search, value: query }) : null;
@@ -218,7 +221,7 @@ function survivalCard(raw, m, rawSites) {
       // browser-read sites are not read every hour: say up to when each site's listings were really seen online
       const bySrc = new Map();
       for (const o of rawSites) { if (o.removed || !o.lastSeen) continue; const e = bySrc.get(o.site) || { n: 0, stale: 0, last: 0 }; e.n++; e.last = Math.max(e.last, +o.lastSeen); if (S.now - o.lastSeen > DAY) e.stale++; bySrc.set(o.site, e); }
-      const parts = [...bySrc].sort((x, y) => y[1].n - x[1].n).map(([src, e]) => t('market.lastSeen.part', { site: sourceName(src), date: dayFmt(new Date(e.last)) }) + (e.stale ? t('market.lastSeen.stale', { stale: e.stale, n: e.n }) : ''));
+      const parts = [...bySrc].sort((x, y) => y[1].n - x[1].n).map(([src, e]) => t('market.lastSeen.part', { site: sourceName(src), date: dayFmt(new Date(e.last)) }) + (e.stale ? t('market.lastSeen.stale', { n: e.stale, of: e.n }) : ''));
       if (parts.length) kids.push(h('p', { class: 'csub', id: 'market-lastseen', text: t('market.lastSeen.text', { parts: parts.join(t('market.sep')) }) }));
     }
     body.replaceChildren(...kids);
@@ -400,7 +403,7 @@ export async function renderMarket(root) {
     : mid == null ? t('market.medianHint.over', { arrived, age: ageLabel(all.supported || watched(own)), min: MIN_RISK, removals: cnt('removal', all.events) })
       : t('market.medianHint.ok', { arrived, removals: cnt('removal', all.events) });
   const tiles = h('div', { class: 'tiles' },
-    tile(t('market.tile.online'), fmt0(online), t('market.tile.online.hint', { n: fmt0(m.n_missing) })),
+    tile(t('market.tile.online'), fmt0(online), t('market.tile.online.hint', { n: m.n_missing })),
     tile(t('market.tile.new'), fmt0(last7.reduce((a, d) => a + fresh(d), 0)), t('market.tile.new.hint', { days: cnt('dayWatched', last7.length), n: nStock })),
     tile(t('market.tile.removed'), fmt0(m.n_removed), t('market.tile.removed.hint', { flats: cnt('flatWatched', m.n_listings) })),
     tile(t('market.tile.median'), median, medianHint, measurable ? null : 'na'),

@@ -85,7 +85,7 @@ export default {
   'react.start': 'Start',
   'themes.title': 'Criterion ideas that do not exist yet',
   'themes.desc': 'What your texts mention and the ranking cannot score yet.',
-  'themes.count': ' ({n} times)',
+  'themes.count': { one: ' (once)', other: ' ({n} times)' },
   'recap.applied': 'Rows adjusted from your reactions. The summary takes them into account.',
   'recap.count': { one: '{n} reaction saved', other: '{n} reactions saved' },
   'recap.kicker': 'Reactions to listings',

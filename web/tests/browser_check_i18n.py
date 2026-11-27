@@ -4,7 +4,7 @@ Starts its own servers on free ports (never 8767) and stops them. Every context 
 
     cd app && uv run python ../scripts/make_demo_data.py                                   # once
     cd app && uv run python ../scripts/make_demo_data.py --out ../demo/build-buy --kind buy   # once (buy mode)
-    cd web && uv run python tests/browser_check_i18n.py [walk|lang|switch|formats|gloss|phone]
+    cd web && uv run python tests/browser_check_i18n.py [walk|lang|switch|market|formats|gloss|phone]
 
 walk:    the page read in English (locale en-GB): every main view is opened and its visible text, titles, aria-labels and
          placeholders are scanned for French (a Python port of the heuristic of i18n_scan.mjs: an accent, or a French word
@@ -15,6 +15,8 @@ walk:    the page read in English (locale en-GB): every main view is opened and 
 lang:    <html lang> follows the browser (en-GB, fr-FR), and a member's own choice wins over the browser.
 switch:  the language links of the login page (cookie affut_lang) and the account-menu switch (#acct-lang): stored per
          member, kept for a new browser with another language, switched back.
+market:  the curves ticked on the Market page survive a change of language (stored by key, the same value in both), an
+         older stored choice (French names) is read, junk is ignored.
 formats: €1,250 and 26 November 2026 in English, 1 250 € and 26 novembre 2026 in French, on real elements.
 gloss:   the glossary hovers (abbr.ac) in both languages: no markup in a hover, none nested, none empty.
 phone:   390 x 844 in English, light and dark: no horizontal scroll on the list, the details, the market and the
@@ -622,6 +624,66 @@ def switch(browser, tmp, servers):
     check(not bc._own(errors), f"{L} no page error: {bc._own(errors)[:2]}")
 
 
+# ------------------------------------------------------------------------------------------------------------ market
+MARKET_SHOWN = "(() => { try { return localStorage.getItem('appart.marketShown'); } catch { return null; } })()"
+CHIPS = "[...document.querySelectorAll('#market-legend .mk-chip')].map(b => [b.dataset.key, b.dataset.name, b.getAttribute('aria-pressed')])"
+
+
+def open_market(page, dim):
+    page.locator("#tabbtn-market").click(); page.wait_for_selector("#market .tile"); settle(page, 300)
+    bc.pick(page, "#market-dim", dim); page.wait_for_selector("#market-legend .mk-chip"); settle(page, 300)
+
+
+def market_section(browser, tmp, servers):
+    """The curves ticked on the Market page are kept by key: a change of language keeps them (static/js/series.js)."""
+    L = "[market]"
+    srv, base = start_main(tmp, "market"); servers.append(srv)
+    ctx = new_ctx(browser, profile="p2", locale="fr-FR", extra_http_headers={"Accept-Language": "fr-FR,fr;q=0.9"})
+    page = ctx.new_page(); errors = []; watch(page, errors)
+    page.goto(base); wait_cards(page)
+    # a choice stored by an older page, by its French names (two price bands ticked, one name of nothing): made keys
+    page.evaluate("localStorage.setItem('appart.marketShown', JSON.stringify({ price: ['moins de 1 200 €', 'loyer inconnu', 'Ville inconnue'] }))")
+    open_market(page, "price")
+    chips = page.evaluate(CHIPS)
+    on = sorted(k for k, _, p in chips if p == "true")
+    check(on == ["low", "unknown"], f"{L} an older stored choice (French names) is read: the same two bands ticked ({chips})")
+    stored = json.loads(page.evaluate(MARKET_SHOWN) or "{}")
+    check(stored.get("price", [None])[:2] == ["low", "unknown"], f"{L} … and written back as keys ({stored})")
+    # tick one more band in French
+    page.locator("#market-legend .mk-chip[data-key=mid1]").click(); settle(page, 300)
+    fr_value = page.evaluate(MARKET_SHOWN)
+    fr_chips = page.evaluate(CHIPS)
+    check(sorted(k for k, _, p in fr_chips if p == "true") == ["low", "mid1", "unknown"], f"{L} French: three bands ticked ({fr_chips})")
+    # switch to English with the account menu: the same bands are ticked, the stored value has not changed
+    open_menu(page)
+    with page.expect_navigation(timeout=15000):
+        page.locator("#acct-lang button[data-lang=en]").click()
+    page.wait_for_selector("#splash", state="hidden", timeout=15000)      # back on the Market tab (the address keeps it)
+    open_market(page, "price")
+    en_chips = page.evaluate(CHIPS)
+    check(page.evaluate("document.documentElement.lang") == "en" and sorted(k for k, _, p in en_chips if p == "true") == ["low", "mid1", "unknown"],
+          f"{L} English: the same three bands ticked ({en_chips})")
+    check([n for _, n, _ in en_chips] != [n for _, n, _ in fr_chips], f"{L} … under their English names")
+    check(page.evaluate(MARKET_SHOWN) == fr_value, f"{L} the stored value is identical in French and in English ({fr_value})")
+    # untick in English, back to French: still the same choice
+    page.locator("#market-legend .mk-chip[data-key=low]").click(); settle(page, 300)
+    en_value = page.evaluate(MARKET_SHOWN)
+    open_menu(page)
+    with page.expect_navigation(timeout=15000):
+        page.locator("#acct-lang button[data-lang=fr]").click()
+    page.wait_for_selector("#splash", state="hidden", timeout=15000)
+    open_market(page, "price")
+    back = page.evaluate(CHIPS)
+    check(sorted(k for k, _, p in back if p == "true") == ["mid1", "unknown"] and page.evaluate(MARKET_SHOWN) == en_value,
+          f"{L} back in French: the choice made in English is kept ({back})")
+    # junk in storage: no error, the default choice
+    page.evaluate("localStorage.setItem('appart.marketShown', '\"junk\"')")
+    page.reload(); page.wait_for_selector("#splash", state="hidden", timeout=15000); open_market(page, "price")
+    check(all(p == "true" for _, _, p in page.evaluate(CHIPS)), f"{L} junk stored: every band ticked, the default")
+    ctx.close()
+    check(not bc._own(errors), f"{L} no page error: {bc._own(errors)[:2]}")
+
+
 # ----------------------------------------------------------------------------------------------------------- formats
 MONEY = {"en": re.compile(r"^(≈\s?)?€\d{1,3}(,\d{3})*$"), "fr": re.compile(r"^(≈\s?)?\d{1,3}([   ]\d{3})*[  ]€$")}
 DATES = {"en": re.compile(r"\b(\d{2}/\d{2}/\d{4}|\d{1,2} (January|February|March|April|May|June|July|August|September|October|November|December) \d{4})\b"),
@@ -779,7 +841,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            for name, fn in (("walk", walk), ("lang", lang_section), ("switch", switch), ("formats", formats), ("gloss", gloss_section), ("phone", phone)):
+            for name, fn in (("walk", walk), ("lang", lang_section), ("switch", switch), ("market", market_section), ("formats", formats), ("gloss", gloss_section), ("phone", phone)):
                 if only in ("", name):
                     print(f"== {name}", flush=True)
                     fn(browser, tmp, servers)

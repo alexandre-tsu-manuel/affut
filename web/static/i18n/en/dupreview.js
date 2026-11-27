@@ -3,7 +3,7 @@ export default {
   'title': 'Duplicates to check',
   'titleCount': 'Duplicates to check ({n})',
   'badge.aria': { one: '{n} duplicate to check', other: '{n} duplicates to check' },
-  'badge.title': '{n} cases where duplicate detection is not sure: to confirm or reject',
+  'badge.title': { one: '{n} case where duplicate detection is not sure: to confirm or reject', other: '{n} cases where duplicate detection is not sure: to confirm or reject' },
 
   'two': '{a} and {b}',
   'fact.sameCommune': 'Same town',

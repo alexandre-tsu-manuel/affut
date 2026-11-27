@@ -73,47 +73,84 @@ export function tickLabel(x, gran, multiDay) {
 export const spansDays = points => points.length > 1 && new Date(points[0].x).toDateString() !== new Date(points[points.length - 1].x).toDateString();
 
 // ---- score bands: ten bands of 10 points, the last one holding 100
-export const SCORE_BANDS = Array.from({ length: 10 }, (_, i) => t('series.band', { lo: String(i * 10), hi: String(i === 9 ? 100 : i * 10 + 9) }));
+const bandLabel = i => t('series.band', { lo: String(i * 10), hi: String(i === 9 ? 100 : i * 10 + 9) });
+export const SCORE_BANDS = Array.from({ length: 10 }, (_, i) => bandLabel(i));
 export function scoreBand(score) {
   if (typeof score !== 'number' || !Number.isFinite(score)) return null;
   return SCORE_BANDS[Math.min(9, Math.max(0, Math.floor(score / 10)))];
 }
+// The stable key of a band (its lower bound, '0' ... '90'), the same in every language, and its label in the active
+// language (read when called, not at import).
+export const SCORE_BAND_KEYS = Object.freeze(Array.from({ length: 10 }, (_, i) => String(i * 10)));
+export function scoreBandKey(score) {
+  if (typeof score !== 'number' || !Number.isFinite(score)) return null;
+  return SCORE_BAND_KEYS[Math.min(9, Math.max(0, Math.floor(score / 10)))];
+}
+export const scoreBandLabel = key => { const i = SCORE_BAND_KEYS.indexOf(key); return i >= 0 ? bandLabel(i) : key; };
 
 // ---- categories of a breakdown: every one is listed; which ones get a curve is a choice kept as colour slots
-// (slots[i] = name or null), so a category keeps its colour when others are added or removed.
-// stats: [{name, n, events}] -> sorted by number of flats (then name) unless `ordered` (bands keep their order).
-export function categoryStats(obs, of, names = null) {
-  const by = new Map((names || []).map(n => [n, { name: n, n: 0, events: 0 }]));
+// (slots[i] = key or null), so a category keeps its colour when others are added or removed.
+// A category has a stable `key` (a band's lower bound, a price band's code, a site's code, a town as the data writes
+// it) and a `name`, its label in the active language (`label(key)`, the key itself when no label is given). The
+// choice is stored by key, never by name: switching the language must not lose it.
+// stats: [{key, name, n, events}] -> sorted by number of flats (then name) unless `keys` fixes the categories and
+// their order (bands keep their order).
+export function categoryStats(obs, of, keys = null, label = null) {
+  const named = k => ({ key: k, name: label ? label(k) : k, n: 0, events: 0 });
+  const by = new Map((keys || []).map(k => [k, named(k)]));
   for (const o of obs) {
-    const name = of(o); if (name == null) continue;
-    if (!by.has(name)) { if (names) continue; by.set(name, { name, n: 0, events: 0 }); }
-    const s = by.get(name); s.n++; if (o.removed) s.events++;
+    const k = of(o); if (k == null) continue;
+    if (!by.has(k)) { if (keys) continue; by.set(k, named(k)); }
+    const s = by.get(k); s.n++; if (o.removed) s.events++;
   }
   const out = [...by.values()];
-  return names ? out : out.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, locale()));
+  return keys ? out : out.sort((a, b) => b.n - a.n || String(a.name).localeCompare(String(b.name), locale()));
 }
 // Default choice: the `max` categories with the most data among those reaching `min` observed removals.
 export function defaultSlots(stats, { min, max, size }) {
-  const pick = stats.filter(s => s.events >= min).sort((a, b) => b.n - a.n).slice(0, max).map(s => s.name);
-  const names = stats.map(s => s.name).filter(n => pick.includes(n));          // in the order of the table
-  return Array.from({ length: size }, (_, i) => names[i] ?? null);
+  const pick = stats.filter(s => s.events >= min).sort((a, b) => b.n - a.n).slice(0, max).map(s => s.key);
+  const keys = stats.map(s => s.key).filter(k => pick.includes(k));          // in the order of the table
+  return Array.from({ length: size }, (_, i) => keys[i] ?? null);
 }
 // Ordered categories (score bands): the slot of a band is its rank, so the ramp always reads low -> high.
-export const fixedSlots = (stats, shown) => stats.map(s => (shown.includes(s.name) ? s.name : null));
+export const fixedSlots = (stats, shown) => stats.map(s => (shown.includes(s.key) ? s.key : null));
 // Add or remove one category. Adding takes the first free slot; a full set is left as it is.
-export function toggleSlot(slots, name) {
-  const i = slots.indexOf(name), out = slots.slice();
+export function toggleSlot(slots, key) {
+  const i = slots.indexOf(key), out = slots.slice();
   if (i >= 0) { out[i] = null; return out; }
   const free = out.indexOf(null);
-  if (free >= 0) out[free] = name;
+  if (free >= 0) out[free] = key;
   return out;
 }
 // A stored choice made valid for today's categories (a city without any flat left is dropped).
 export function repairSlots(slots, stats, size) {
   if (!Array.isArray(slots)) return null;
-  const names = new Set(stats.map(s => s.name)), seen = new Set();
-  return Array.from({ length: size }, (_, i) => { const n = slots[i]; if (typeof n !== 'string' || !names.has(n) || seen.has(n)) return null; seen.add(n); return n; });
+  const keys = new Set(stats.map(s => s.key)), seen = new Set();
+  return Array.from({ length: size }, (_, i) => { const k = slots[i]; if (typeof k !== 'string' || !keys.has(k) || seen.has(k)) return null; seen.add(k); return k; });
 }
+// A choice stored by an older page, which kept the NAMES (the labels of the language of that day): an entry that is
+// the name of one of today's categories becomes its key; a key stays; anything else (a name in the other language,
+// a city without any flat left, junk) is kept as it is, and is simply never drawn. Not an array: null.
+export function migrateStored(list, stats) {
+  if (!Array.isArray(list)) return null;
+  const keys = new Set(stats.map(s => s.key)), byName = new Map(stats.map(s => [s.name, s.key]));
+  return list.map(v => (typeof v !== 'string' || keys.has(v) ? v : byName.has(v) ? byName.get(v) : v));
+}
+// The choices of the Market page, as kept in localStorage: an object { <breakdown id>: [keys or null] }; anything
+// else read back (an older format, junk) counts as no choice.
+export const storedChoices = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+
+// The breakdowns of the survival card: how an observation gets the KEY of its category (`of`), and the name of a key
+// in the active language (`nameOf`, read when called). `keys`: the fixed categories, in their order; null: as many as the data has.
+export const CITY_UNKNOWN = '~unknown';
+export const BREAKDOWNS = Object.freeze({
+  all: { keys: ['all'], of: () => 'all', nameOf: () => t('market.dim.all.label') },
+  score: { keys: SCORE_BAND_KEYS, of: o => scoreBandKey(o.g ? o.g.result.score : null), nameOf: scoreBandLabel },
+  price: { keys: ['low', 'mid1', 'mid2', 'high', 'unknown'], nameOf: k => t(`market.price.${k}`),
+    of: o => { const r = o.l.rent; return typeof r !== 'number' || !Number.isFinite(r) ? 'unknown' : r < 1200 ? 'low' : r < 1500 ? 'mid1' : r < 1800 ? 'mid2' : 'high'; } },
+  city: { keys: null, of: o => o.l.city || CITY_UNKNOWN, nameOf: k => (k === CITY_UNKNOWN ? t('market.dim.city.unknown') : k) },
+  source: { keys: null, of: o => o.site || o.l.source || null, nameOf: k => k },     // the page names a site: market.js
+});
 
 // ---- distribution of the global score per site
 // Quantile of a sorted array, linear between the two nearest values (p in 0..1); null when empty.

@@ -7,8 +7,9 @@
 // The catalogues are plain modules: web/static/i18n/fr.js and en.js gather one file per area (web/static/i18n/fr/*.js),
 // each a flat object { 'key': 'text' }. A key is `<area>.<name>` (the name may hold dots), a stable identifier, never
 // the French text. A value is a string, or for a count an object of plural forms ({ one, other }, chosen with
-// Intl.PluralRules on the parameter `n`). `{name}` in a text is replaced by the parameter of that name; a number
-// parameter is written in the locale's format (grouping, at most two decimals): pass a string for a year or a code.
+// Intl.PluralRules on the parameter `n`, a number). A count written next to its noun always goes through plural forms
+// ("0 pièce", "1 pièce", "2 pièces"; "0 rooms", "1 room"): web/tests/plural.test.js checks it. `{name}` in a text is
+// replaced by the parameter of that name; a number parameter is written in the locale's format (grouping, at most two decimals): pass a string for a year or a code.
 //
 // The language is the one the server wrote in <html lang> (dash/lang.py: the member's choice, else the browser's
 // language, else the installation's default). French is always loaded (the fallback of a key missing in English:
@@ -66,12 +67,18 @@ export const has = key => lookup(CATALOGUES[lang], key) !== undefined || lookup(
 const plural = new Map();
 const pluralOf = n => { let r = plural.get(lang); if (!r) { r = new Intl.PluralRules(LOCALES[lang]); plural.set(lang, r); } return r.select(n); };
 const PARAM = /\{(\w+)\}/g;
+// The count that picks the plural form: the parameter `n`, a number (a plain numeric string is read too); 0 without it.
+// French uses the singular for 0 and 1 (and up to 2 excluded), English only for exactly 1: Intl.PluralRules knows.
+const countOf = params => {
+  const n = params ? params.n : undefined;
+  if (typeof n === 'number') return Number.isFinite(n) ? n : 0;
+  return typeof n === 'string' && /^-?\d+(\.\d+)?$/.test(n.trim()) ? Number(n) : 0;
+};
 export function t(key, params) {
   let v = entry(key);
   if (v === undefined) return key;
   if (v && typeof v === 'object') {
-    const n = params && typeof params.n === 'number' ? params.n : 0;
-    v = v[pluralOf(n)] ?? v.other ?? '';
+    v = v[pluralOf(countOf(params))] ?? v.other ?? '';
   }
   if (!params) return v;
   return v.replace(PARAM, (all, name) => {

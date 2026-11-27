@@ -169,7 +169,9 @@ export function makeContrib({ open = false, onToggle = null, settings = () => S.
     if (legend.hidden || !last) return;
     legend.replaceChildren(...last.lines.map(l => { const sw = h('i'); sw.style.background = critColor(l.key, settings()); return h('div', { class: 'cl-row' }, sw, h('span', { class: 'cl-name', text: l.label }), h('span', { class: 'cl-raw', text: l.raw }), h('b', { text: t('ui.pt', { n: fmt(l.contribution) }) })); }));
   };
-  const fmt = v => numFmt(Math.round(v * 10) / 10 || 0, 1);
+  const round = v => Math.round(v * 10) / 10 || 0, fmt = v => numFmt(round(v), 1);
+  // points: the plural form follows the number as shown (rounded to a tenth)
+  const pts = v => ({ n: round(v), v: fmt(v) });
   btn.addEventListener('click', () => { legend.hidden = !legend.hidden; btn.setAttribute('aria-expanded', legend.hidden ? 'false' : 'true'); fill(); if (onToggle) onToggle(!legend.hidden); });
   const set = result => {
     last = result;
@@ -180,13 +182,13 @@ export function makeContrib({ open = false, onToggle = null, settings = () => S.
       if (l.contribution < TINY) { seg.style.transform = `translateX(${start}%) scaleX(0)`; rest += l.contribution; if (l.contribution >= 0.05) small.push(l.label); continue; }
       const w = Math.max(0, l.contribution - 0.35);            // 0.35 % = the gap between segments
       seg.style.transform = `translateX(${start}%) scaleX(${w / 100})`;
-      seg.title = t('ui.seg', { label: l.label, n: fmt(l.contribution), raw: l.raw });
+      seg.title = t('ui.seg', { label: l.label, ...pts(l.contribution), raw: l.raw });
       start += l.contribution;
     }
     other.style.transform = `translateX(${start}%) scaleX(${Math.max(0, rest - 0.35) / 100})`;
-    other.title = small.length ? t('ui.others', { names: small.join(', '), n: fmt(rest) }) : '';
+    other.title = small.length ? t('ui.others', { names: small.join(', '), ...pts(rest) }) : '';
     track.classList.toggle('cut', !!result.cut);
-    btn.setAttribute('aria-label', t('ui.contrib') + result.lines.filter(l => l.contribution >= 0.05).map(l => t('ui.contribLine', { label: l.label, n: fmt(l.contribution) })).join(', '));
+    btn.setAttribute('aria-label', t('ui.contrib') + result.lines.filter(l => l.contribution >= 0.05).map(l => t('ui.contribLine', { label: l.label, ...pts(l.contribution) })).join(', '));
     fill();
   };
   return { btn, legend, set };
