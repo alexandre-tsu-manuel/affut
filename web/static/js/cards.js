@@ -154,10 +154,11 @@ function badges(g) {
   if (l.summer.top_floor === true) add(t('cards.badge.topFloor'), 'warn');
   if (l.summer.through === true) add(t('cards.badge.through'), 'good');
   if (l.renovated_or_recent === 'yes') add(t('cards.badge.recent'), '');      // a fact of the sheet (no longer a note of looks)
-  const ar = l.area || {}, sv = bandWords((ar.safety || {}).violence);
-  // the band in words (scoring.js bandWords, in the page's language; a label from the server is French)
-  if (sv && (sv === bandWords({ band: 'low' }) || sv.includes('parmi les plus calmes'))) add(t('cards.badge.calm'), 'good', t('cards.badge.safetyTitle'));      // i18n-ok: a server label is French
-  else if (sv && (sv === bandWords({ band: 'high' }) || sv.includes('parmi les plus exposées'))) add(t('cards.badge.exposed'), 'warn', t('cards.badge.safetyTitle'));      // i18n-ok: a server label is French
+  const ar = l.area || {}, vio = (ar.safety || {}).violence, sv = bandWords(vio);
+  // a label from the server (in the page's language) goes with its band, 1 (calmest) to 5 (most exposed)
+  const edge = vio && vio.label ? Number(vio.band) : null;
+  if (sv && (edge === 1 || sv === bandWords({ band: 'low' }) || sv.includes('parmi les plus calmes'))) add(t('cards.badge.calm'), 'good', t('cards.badge.safetyTitle'));      // i18n-ok: an older server label, French
+  else if (sv && (edge === 5 || sv === bandWords({ band: 'high' }) || sv.includes('parmi les plus exposées'))) add(t('cards.badge.exposed'), 'warn', t('cards.badge.safetyTitle'));      // i18n-ok: an older server label, French
   if (ar.supermarket && isNum(ar.supermarket.walk_min) && ar.supermarket.walk_min <= 5 && ar.pharmacy && isNum(ar.pharmacy.walk_min) && ar.pharmacy.walk_min <= 7) add(t('cards.badge.shops', { n: String(Math.max(1, Math.round(ar.supermarket.walk_min))) }), 'good', t('cards.badge.shopsTitle'));
   if (wantedSuspect(l)) add(sale ? deal.WORDS.buy.wanted : WANTED_BADGE, 'warn', l.ad_kind_reason ? t('cards.badge.wantedQuoted', { quote: l.ad_kind_reason }) : t('cards.badge.wantedTitle'));
   // housing reserved through Action Logement: a discreet badge when the profile's cut lets it through (when it cuts,
@@ -656,7 +657,7 @@ function areaSection(g) {
   if (shops.length) kids.push(h('h4', { text: t('cards.area.shops') }), h('dl', { class: 'facts' }, shops.map(([s, label]) => [h('dt', { text: label }), h('dd', { text: `${t('cards.area.walk', { n: String(Math.round(s.walk_min)) })}${s.name ? `, ${s.name}` : ''}${s.unverified ? t('cards.area.unverified') : ''}` })])),
     h('p', { class: 'dim', text: t('cards.area.walkNote') }));
   // what is around, as plain facts: it does not count in the score (owner decision), folded so it does not clutter
-  const near = (lf.items || []).map(i => [h('dt', { text: i.label }), h('dd', { text: i.label.includes('marché') || i.label.includes('berges') ? t('cards.yes') : `${i.n10}${i.n5 ? t('cards.area.within5', { n: String(i.n5) }) : ''}` })]); // i18n-ok: reads the French labels the server sends
+  const near = (lf.items || []).map(i => [h('dt', { text: i.label }), h('dd', { text: (i.key ? i.key === 'market' || i.key === 'riverside_path' : i.label.includes('marché') || i.label.includes('berges')) ? t('cards.yes') : `${i.n10}${i.n5 ? t('cards.area.within5', { n: String(i.n5) }) : ''}` })]); // i18n-ok: reads the French labels the server sends
   if (lf.park) near.push([h('dt', { text: t('cards.area.nearestPark') }), h('dd', { text: t('cards.area.parkWalk', { name: lf.park.name || t('cards.area.park'), n: String(Math.round(lf.park.walk_min)) }) })]);
   if (near.length) kids.push(h('details', { class: 'fold near' }, h('summary', { text: t('cards.area.within10') }), h('dl', { class: 'facts' }, near)));
   return kids.length ? h('section', { class: 'area' }, h('h3', { text: t('cards.area.title') }), kids) : null;
