@@ -16,6 +16,11 @@ import * as await_km from '../static/js/survival.js';
 import { gloss, checkGloss, GLOSSARY, setGlossary, BASE_GLOSSARY } from '../static/js/gloss.js';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
+// a note of a snapshot (data/scoring-v*.json): equal to 1e-12, not to the last bit, since Math.pow may differ by one ulp
+// from one engine to another (V8 of Node.js 24 against 22); a real change of a note moves it far more than that
+const sameNote = (a, b, where) => (typeof a === 'number' && typeof b === 'number'
+  ? assert.ok(Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b)), `${where}: ${a} != ${b}`) : assert.equal(a, b, where));
+const sameNotes = (xs, ys, where) => { assert.equal(xs.length, ys.length, where); xs.forEach((x, i) => sameNote(x, ys[i], where)); };
 const R = (mid, lo = mid, hi = mid) => ({ mid, lo, hi });
 const opt = (min, station = 'Exemple-Gare', line = 'RER A') => (min == null ? null : { min: typeof min === 'number' ? R(min) : min, station, line, mode: 'rer', access: 8, wait: 5, ride: 20, transfer: null });
 // the seed's transit destination, station model of the region's hubs: walk and bike options, off-peak and peak (peak 4 min faster)
@@ -424,7 +429,7 @@ test('continuity: the lines the removal kept give exactly the notes of v5, read 
       const where = `formula ${fi}, listing ${id}, ${k}`;
       assert.equal(subs0[i] == null, !!(left[k] && left[k].has(id)), where);
       if (subs0[i] == null) return;
-      assert.equal(clamp(subs[k].sub ?? 0), subs0[i], where); n++;
+      sameNote(clamp(subs[k].sub ?? 0), subs0[i], where); n++;
     });
   }
   assert.equal(n, fs.length * (ls.size * core.keys.length - left.surface.size - left.outdoor.size));
@@ -438,9 +443,9 @@ test('snapshot v6: with the frozen household of the corpus, effective() gives ex
   for (const [fi, id, score0, base0, cut0, ncuts, nflags, subs0, weights0] of snap.results) {
     const s = effective(fs[fi], hh), r = score(ls.get(id), s), where = `formula ${fi}, listing ${id}`;
     assert.deepEqual(r.lines.map(x => x.key), snap.keys, where);
-    assert.equal(r.score, score0, where); assert.equal(r.base, base0, where);
+    sameNote(r.score, score0, where); sameNote(r.base, base0, where);
     assert.equal(r.cut ? 1 : 0, cut0, where); assert.equal(r.cuts.length, ncuts, where); assert.equal(r.flags.length, nflags, where);
-    assert.deepEqual(r.lines.map(x => x.sub), subs0, where); assert.deepEqual(r.lines.map(x => x.weight), weights0, where);
+    sameNotes(r.lines.map(x => x.sub), subs0, where); sameNotes(r.lines.map(x => x.weight), weights0, where);
     n++;
   }
   assert.ok(n >= 900);

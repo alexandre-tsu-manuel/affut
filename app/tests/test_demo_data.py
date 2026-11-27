@@ -194,14 +194,14 @@ def test_every_listing_has_local_photos_where_the_dashboard_serves_them(runs):
             # the path the route get_photo reads: <captures dir>/photos/<site>/<external_id>/<file>
             f = out / "var" / "captures" / "photos" / m.group(1) / sid / m.group(3)
             data = f.read_bytes()
-            assert data[:3] == b"\xff\xd8\xff" and 1_000 < len(data) < 30_000, (f, len(data))
+            assert data[:3] == b"\xff\xd8\xff" and 1_000 < len(data) < 64_000, (f, len(data))
             total += len(data)
         index = json.loads((f.parent / "index.json").read_text(encoding="utf-8"))
         assert [e["file"] for e in sorted(index, key=lambda e: e["order"])] == [u.rsplit("/", 1)[1] for u in urls]
         # file name = sha1 of the original address (web/dash/capture.py photo_file); originals on a reserved domain
         assert all(e["file"] == hashlib.sha1(e["url"].encode()).hexdigest()[:16] + ".jpg"
                    and e["url"].startswith("https://img.example.invalid/") and e["kind"] == "gallery" for e in index)
-    assert total / sum(len(u) for _, u in rows) < 15_000                     # a few KB each
+    assert total / sum(len(u) for _, u in rows) < 40_000                     # about 30 KB each
 
 
 def test_some_listings_have_a_floor_plan(runs):

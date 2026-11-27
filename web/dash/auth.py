@@ -23,6 +23,7 @@ import hmac
 import ipaddress
 import json
 import logging
+import math
 import re
 import secrets
 import sqlite3
@@ -540,7 +541,7 @@ def legacy_ok(scope, headers) -> bool:
     return basic_login(headers) is not None
 
 
-_legacy_touched = [0.0]
+_legacy_touched = [-math.inf]       # never: time.monotonic() counts from boot, it can be under LEGACY_TOUCH_SECONDS
 
 
 def _legacy(request: Request) -> Actor | None:
