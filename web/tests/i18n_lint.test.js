@@ -34,7 +34,6 @@ const PENDING = new Set([
   'web/static/js/contact.js',
   'web/static/js/custom.js',
   'web/static/js/customview.js',
-  'web/static/js/dealview.js',
   'web/static/js/dests.js',
   'web/static/js/duo.js',
   'web/static/js/duoview.js',

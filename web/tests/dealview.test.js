@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SECTIONS } from '../static/js/settingsview.js';
-import { switchText, dealPatch, RATE_HINT, HINTS_TEXT } from '../static/js/dealview.js';
+import { switchText, dealPatch, rateHint, hintsText } from '../static/js/dealview.js';
 
 const settings = () => ({ search: { kind: 'rent', furnished: false, shared: false }, budget: { rent_max: 1500, surface_min: 60, rooms_min: 3, ppm_min: 9 },
   margins: { collect: { rent_max: 100 }, enrich: {}, estimate_min: 5 }, finance: null });
@@ -21,8 +21,8 @@ test('the switch says what happens (docs/ARCHITECTURE.md §10.3)', () => {
   assert.match(toBuy, /Rien n'est supprimé/); assert.match(toBuy, /ne sont plus servies ni collectées/);
   assert.match(toBuy, /formules/); assert.match(toBuy, /prix maximal et le financement/);
   assert.match(switchText('buy', 'rent').join(' '), /Rien n'est supprimé/);
-  assert.match(RATE_HINT, /Aucun taux n'est proposé/);
-  assert.equal(HINTS_TEXT.replace(/ /g, ' '), "Champ vide : 25 ans, assurance 0,3 %, frais de notaire 7,5 % dans l'ancien et 2,5 % dans le neuf, apport 0 €.");
+  assert.match(rateHint(), /Aucun taux n'est proposé/);
+  assert.equal(hintsText().replace(/ /g, ' '), "Champ vide : 25 ans, assurance 0,3 %, frais de notaire 7,5 % dans l'ancien et 2,5 % dans le neuf, apport 0 €.");
 });
 
 test('saving: a switch needs the confirmation; the rent settings stay as they are', () => {
@@ -45,4 +45,14 @@ test('saving: a switch needs the confirmation; the rent settings stay as they ar
   assert.equal(back.search.kind, 'rent'); assert.deepEqual(back.finance, { rate_pct: 3 });
   // the same kind again: no confirmation needed
   assert.deepEqual(dealPatch(settings(), form({ kind: 'rent', saved: 'rent', confirmed: false })), []);
+});
+
+test('the section speaks English after setLang("en")', async () => {
+  const { setLang } = await import('../static/js/i18n.js');
+  await setLang('en');
+  try {
+    assert.match(switchText('rent', 'buy').join(' '), /Nothing is deleted/);
+    assert.match(rateHint(), /No rate is suggested/);
+    assert.equal(hintsText(), 'If left empty: 25 years, insurance 0.3%, notary fees 7.5% for an old property and 2.5% for a new one, down payment €0.');
+  } finally { await setLang('fr'); }
 });
