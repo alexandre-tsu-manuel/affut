@@ -23,10 +23,7 @@ const PENDING = new Set([
   'extension/popup.html',
   'extension/popup.js',
   'web/static/ext/index.html',
-  'web/static/js/accountview.js',
   'web/static/js/assistantview.js',
-  'web/static/js/custom.js',
-  'web/static/js/customview.js',
   'web/static/js/deal.js',
   'web/static/js/dealview.js',
   'web/static/js/dupreview.js',
@@ -37,8 +34,6 @@ const PENDING = new Set([
   'web/static/js/questions.js',
   'web/static/js/questionsview.js',
   'web/static/js/scoring.js',
-  'web/static/js/settingsview.js',
-  'web/static/js/setupview.js',
 ]);
 // The modules that own the language: the names of the languages in their own words, the locales.
 const OWNERS = new Set(['web/static/js/i18n.js']);

@@ -52,25 +52,28 @@ export function customOf(hh) {
 
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const clamp = x => Math.min(1, Math.max(0, x));
+import { t, getLang } from './i18n.js';
+
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const SCALE_MIN = 0.25;
 const UNKNOWN_NOTE = 0.5;
 export const LIKE_MAX = 30;
 export const ANSWERS = ['tri', 'scale', 'number', 'enum'];
 export const MODES = ['weight', 'like', 'info'];
-export const UNKNOWN_TEXT = "l'annonce ne le dit pas";
-export const NOT_EVALUATED_TEXT = 'non évalué';
-export const UNKNOWN_FILTER_TEXT = 'inconnu ou non évalué';
+// Built once, in the page's language (fixed before any module runs).
+export const UNKNOWN_TEXT = t('custom.unknown');
+export const NOT_EVALUATED_TEXT = t('custom.notEvaluated');
+export const UNKNOWN_FILTER_TEXT = t('custom.unknownFilter');
 export const UNAVAILABLE_TEXT = {
-  enrich_disabled: "Non évalué : l'enrichissement par modèle est désactivé sur cette installation ([enrich] enabled). Ce critère ne compte pas dans les notes.",
+  enrich_disabled: t('custom.unavailable.enrich_disabled'),
 };
-const TRI_OPTIONS = [['yes', 'oui'], ['no', 'non'], ['unknown', UNKNOWN_FILTER_TEXT]];
+const TRI_OPTIONS = [['yes', t('custom.yes')], ['no', t('custom.no')], ['unknown', UNKNOWN_FILTER_TEXT]];
 const TRI_VALUES = TRI_OPTIONS.map(o => o[0]);
 // answers that take a minimal note in their cut ({on, min})
 const withMin = answer => answer === 'scale' || answer === 'number';
 
-// Numbers in French: one decimal at most, a comma. "23,5 m²", "50 %".
-export const fmtNum = n => String(Math.round(n * 10) / 10).replace('.', ',').replace('-', '−');
+// Numbers: one decimal at most, a comma in French ("23,5 m²", "50 %"), a point in English; a true minus sign.
+export const fmtNum = n => String(Math.round(n * 10) / 10).replace('.', getLang() === 'fr' ? ',' : '.').replace('-', '−');
 const withUnit = (n, unit) => (unit ? `${fmtNum(n)} ${unit}` : fmtNum(n));
 // The words of an enum value: "carrelage_ancien" -> "carrelage ancien".
 export const choiceText = c => String(c).replace(/_/g, ' ');
@@ -189,7 +192,7 @@ export function applyEffective(s, hh, off) {
 
 const defsOf = s => (s && Array.isArray(s._custom) ? s._custom : null);
 const has = (l, id) => !!(l && l.custom && typeof l.custom === 'object' && Object.prototype.hasOwnProperty.call(l.custom, id));
-const answerWord = (t, scale) => (scale ? `${Math.round(t * 100)} %` : t >= 0.5 ? 'oui' : 'non');
+const answerWord = (deg, scale) => (scale ? t('custom.percent', { v: String(Math.round(deg * 100)) }) : deg >= 0.5 ? t('custom.yes') : t('custom.no'));
 // The criterion's note for a degree of truth t: t when it is a plus, 1 - t when it is a minus.
 export const noteOf = (def, t) => (def.polarity === 'bad' ? 1 - clamp(t) : clamp(t));
 
@@ -274,9 +277,10 @@ export function cuts(l, s, cutsOut, flags) { // eslint-disable-line no-unused-va
     if (withMin(d.answer)) {
       const min = isNum(c.min) ? c.min : SCALE_MIN;
       if (note >= min) continue;
-      cutsOut.push(d.answer === 'scale' || isNum(x.t) ? `${d.label} : ${Math.round(note * 100)} % < ${Math.round(min * 100)} %`
-        : `${d.label} : ${textOf(d, x)} (note ${Math.round(note * 100)} % < ${Math.round(min * 100)} %)`);
-    } else if (note <= 0) cutsOut.push(`${d.label} : ${textOf(d, x)}`);
+      const pc = { note: String(Math.round(note * 100)), min: String(Math.round(min * 100)) };
+      cutsOut.push(d.answer === 'scale' || isNum(x.t) ? t('custom.cut.scale', { label: d.label, ...pc })
+        : t('custom.cut.number', { label: d.label, value: textOf(d, x), ...pc }));
+    } else if (note <= 0) cutsOut.push(t('custom.cut.value', { label: d.label, value: textOf(d, x) }));
   }
 }
 
@@ -334,9 +338,9 @@ function cleanRange(v) {
 }
 const inRange = (v, r) => (r.min == null || v >= r.min) && (r.max == null || v <= r.max);
 const rangeWord = (r, unit) => {
-  const u = n => (unit === '%' ? `${fmtNum(n)} %` : withUnit(n, unit));
-  if (r.min != null && r.max != null) return `de ${u(r.min)} à ${u(r.max)}`;
-  return r.min != null ? `au moins ${u(r.min)}` : `au plus ${u(r.max)}`;
+  const u = n => (unit === '%' ? t('custom.percent', { v: fmtNum(n) }) : withUnit(n, unit));
+  if (r.min != null && r.max != null) return t('custom.range.between', { min: u(r.min), max: u(r.max) });
+  return r.min != null ? t('custom.range.atLeast', { v: u(r.min) }) : t('custom.range.atMost', { v: u(r.max) });
 };
 const isAll = v => v == null || v === '' || v === 'all' || (Array.isArray(v) && !v.length);
 
@@ -385,7 +389,7 @@ export function filterDefs(hh) {
     return { ...base, kind: 'multi', options: [...choices.map(c => [c, choiceText(c)]), ['unknown', UNKNOWN_FILTER_TEXT]],
       valueOf: l => { const x = stateOf(l, d); return x.c ?? null; },
       normalize: v => { const p = [...new Set(pickOf(v))]; return p.length ? p : null; },
-      word: v => pickOf(v).map(c => (c === 'unknown' ? UNKNOWN_FILTER_TEXT : choiceText(c))).join(' ou '),
+      word: v => pickOf(v).map(c => (c === 'unknown' ? UNKNOWN_FILTER_TEXT : choiceText(c))).join(t('custom.or')),
       test: (l, value) => {
         if (isAll(value)) return true;
         const p = pickOf(value);
@@ -428,14 +432,14 @@ export function cutDefs(hh) {
     key: d.id, label: d.label, group: d.group, answer: d.answer, mode: d.mode,
     scale: withMin(d.answer), min: withMin(d.answer) ? SCALE_MIN : null,
     enabled: d.enabled, available: d.available,
-    reason: d.available ? null : (UNAVAILABLE_TEXT[d.reason] || 'Non disponible sur cette installation.'),
+    reason: d.available ? null : (UNAVAILABLE_TEXT[d.reason] || t('custom.unavailable.other')),
     text: cutText(d.id, hh),
   }));
 }
 
 const MUST = {
-  min: 'écarter les annonces trop mal notées sur ce point',
-  enum: 'écarter les annonces dont la valeur a la note 0',
+  min: t('custom.must.min'),
+  enum: t('custom.must.enum'),
 };
 // The text of the cut of a custom criterion, for duo.js and the panel; null for an id the household does not have, or
 // a criterion of mode info (it never cuts).
@@ -444,9 +448,9 @@ export function cutText(id, hh) {
   if (!c) return null;
   const d = info(c);
   if (d.mode === 'info') return null;
-  if (withMin(d.answer)) return `${d.label} : ${MUST.min}`;
-  if (d.answer === 'enum') return `${d.label} : ${MUST.enum}`;
-  return `${d.label} : écarter les annonces où ${d.polarity === 'bad' ? "c'est le cas" : "ce n'est pas le cas"}`;
+  if (withMin(d.answer)) return t('custom.cut.value', { label: d.label, value: MUST.min });
+  if (d.answer === 'enum') return t('custom.cut.value', { label: d.label, value: MUST.enum });
+  return t('custom.cut.value', { label: d.label, value: d.polarity === 'bad' ? t('custom.must.isCase') : t('custom.must.notCase') });
 }
 
 // The criteria that get questions (questions.js setCustomCriteria): one row and one item each for mode weight, a line
@@ -454,12 +458,11 @@ export function cutText(id, hh) {
 export function questionDefs(hh) {
   const defs = customOf(hh).map(info);
   remember(defs);
-  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
   return defs.filter(d => d.mode !== 'info').map(d => ({
     id: d.id, label: d.label, phrase: d.phrase, group: d.group, polarity: d.polarity, mode: d.mode, unit: d.unit,
-    itemLabel: d.label, vs: d.polarity === 'bad' ? 'le cas' : 'pas le cas', answer: d.answer,
-    mustText: withMin(d.answer) ? cap(MUST.min) : d.answer === 'enum' ? cap(MUST.enum)
-      : `Écarter les annonces où ${d.polarity === 'bad' ? "c'est le cas" : "ce n'est pas le cas"}`,
+    itemLabel: d.label, vs: d.polarity === 'bad' ? t('custom.vs.isCase') : t('custom.vs.notCase'), answer: d.answer,
+    mustText: cap(withMin(d.answer) ? MUST.min : d.answer === 'enum' ? MUST.enum : d.polarity === 'bad' ? t('custom.must.isCase') : t('custom.must.notCase')),
   }));
 }
 
@@ -491,9 +494,9 @@ export function fillCustom(l, members, hh) {
 }
 
 // ---- method suggestion (docs/ARCHITECTURE.md §8.3) -------------------------------------------------------------------
-const fold = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const fold = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const NEG = /\b(pas|jamais|hors|eviter|evite|sans|aucun|aucune|ni)\b/;
-const minutesIn = t => { const m = t.match(/\b(\d{1,3}) ?(min|mn|minute|minutes)\b/); return m ? Math.min(120, Math.max(1, +m[1])) : null; };
+const minutesIn = x => { const m = x.match(/\b(\d{1,3}) ?(min|mn|minute|minutes)\b/); return m ? Math.min(120, Math.max(1, +m[1])) : null; };
 const POI = [
   [/\b(ecole|ecoles|college|lycee|creche|maternelle)\b/, 'school'],
   [/\bboulangeri/, 'bakery'], [/\bpharmaci/, 'pharmacy'], [/\b(supermarche|hypermarche|grande surface)/, 'supermarket'],
@@ -503,55 +506,53 @@ const POI = [
   [/\b(cinema|theatre|musee|bibliotheque|mediatheque)/, 'culture'], [/\b(restaurant|restaurants|cafe|cafes|bar|bars)\b/, 'restaurant'],
   [/\b(salle de sport|gymnase|equipement sportif)\b/, 'sport'],
 ];
-const POI_TEXT = { bakery: 'une boulangerie', pharmacy: 'une pharmacie', supermarket: 'un supermarché', superette: 'une supérette',
-  organic: 'un magasin bio', market: 'un marché', park: 'un parc ou jardin', station: 'une gare', pool: 'une piscine',
-  culture: 'un lieu culturel', restaurant: 'un restaurant, café ou bar', sport: 'un équipement sportif' };
+const POI_TEXT = cat => t(`custom.poi.${cat}`);
 const fieldEq = (path, value) => ({ method: 'field', spec: { path, op: '==', value } });
 const atLeast = (path, value) => ({ method: 'field', spec: { path, op: '>=', value } });
-export const SCHOOL_TEXT = "La distance à une école n'est pas disponible dans cette version : le modèle lira ce que l'annonce en dit, d'après le texte de l'annonce, pas d'après une carte.";
+export const SCHOOL_TEXT = t('custom.school');
 
 export function suggestMethod(phrase) {
-  const t = fold(phrase);
-  const out = (s, text) => ({ answer: 'tri', ...s, text: `Ce critère peut être calculé sans modèle : ${text}.` });
+  const txt = fold(phrase);
+  const out = (s, text) => ({ answer: 'tri', ...s, text: t('custom.suggest.noModel', { how: text }) });
   const model = { method: 'model', spec: {}, answer: 'tri', text: null };
-  if (!t) return model;
-  const neg = NEG.test(t);
+  if (!txt) return model;
+  const neg = NEG.test(txt);
   for (const [re, cat] of POI) {                          // places first: "à 10 min d'une boulangerie"
-    if (!re.test(t)) continue;
+    if (!re.test(txt)) continue;
     if (cat === 'school') return { ...model, text: SCHOOL_TEXT };
-    const max = minutesIn(t) || 10;
-    return out({ method: 'poi', spec: { category: cat, max_walk_min: max } }, `${POI_TEXT[cat]} à ${max} min à pied au plus (estimation à vol d'oiseau)`);
+    const max = minutesIn(txt) || 10;
+    return out({ method: 'poi', spec: { category: cat, max_walk_min: max } }, t('custom.suggest.poi', { place: POI_TEXT(cat), max: String(max) }));
   }
-  if (/\b(rez de chaussee|rdc)\b/.test(t)) {
-    return neg ? out(atLeast('floor', 1), "l'étage de l'annonce, 1 ou plus") : out(fieldEq('floor', 0), "l'étage de l'annonce, 0 (rez-de-chaussée)");
+  if (/\b(rez de chaussee|rdc)\b/.test(txt)) {
+    return neg ? out(atLeast('floor', 1), t('custom.suggest.floor1')) : out(fieldEq('floor', 0), t('custom.suggest.ground'));
   }
-  if (/\bdernier etage\b/.test(t)) return out(fieldEq('sheet.top_floor', neg ? 'no' : 'yes'), 'le dernier étage relevé dans la fiche');
-  const floorN = t.match(/\b(\d{1,2}) ?(e|er|eme|ieme)? etage/);
-  if (floorN) return out(atLeast('floor', +floorN[1]), `l'étage de l'annonce, ${floorN[1]} ou plus`);
-  if (/\b(en etage|etage eleve)\b/.test(t)) return out(atLeast('floor', 1), "l'étage de l'annonce, 1 ou plus");
-  const lt = t.match(/\b(dpe|ges)\b(?: [a-z]+){0,3}? ([a-g])\b/);
+  if (/\bdernier etage\b/.test(txt)) return out(fieldEq('sheet.top_floor', neg ? 'no' : 'yes'), t('custom.suggest.topFloor'));
+  const floorN = txt.match(/\b(\d{1,2}) ?(e|er|eme|ieme)? etage/);
+  if (floorN) return out(atLeast('floor', +floorN[1]), t('custom.suggest.floorN', { n: floorN[1] }));
+  if (/\b(en etage|etage eleve)\b/.test(txt)) return out(atLeast('floor', 1), t('custom.suggest.floor1'));
+  const lt = txt.match(/\b(dpe|ges)\b(?: [a-z]+){0,3}? ([a-g])\b/);
   if (lt) {
     const path = lt[1], L = lt[2].toUpperCase();
-    return out({ method: 'field', spec: { path, op: '<=', value: L } }, `la lettre ${path.toUpperCase()} de l'annonce, ${L} ou mieux`);
+    return out({ method: 'field', spec: { path, op: '<=', value: L } }, t('custom.suggest.letter', { path: path.toUpperCase(), letter: L }));
   }
-  if (/\b(dpe|ges)\b/.test(t)) {
-    const path = /\bges\b/.test(t) ? 'ges' : 'dpe';
-    return out({ method: 'field', answer: 'scale', spec: { path, zero: 'G', full: 'A' } }, `la lettre ${path.toUpperCase()} de l'annonce, de G (0) à A (1)`);
+  if (/\b(dpe|ges)\b/.test(txt)) {
+    const path = /\bges\b/.test(txt) ? 'ges' : 'dpe';
+    return out({ method: 'field', answer: 'scale', spec: { path, zero: 'G', full: 'A' } }, t('custom.suggest.letterScale', { path: path.toUpperCase() }));
   }
-  const yr = t.match(/\b(18|19|20)\d\d\b/);
-  if (yr && /\b(construit|construite|construction|annee|immeuble|batiment|apres|avant|depuis|recent|recente)\b/.test(t)) {
-    const y = +yr[0], before = /\bavant\b/.test(t);
-    return out({ method: 'field', spec: { path: 'year_built', op: before ? '<' : '>=', value: y } }, `l'année de construction, ${before ? 'avant' : 'à partir de'} ${y}`);
+  const yr = txt.match(/\b(18|19|20)\d\d\b/);
+  if (yr && /\b(construit|construite|construction|annee|immeuble|batiment|apres|avant|depuis|recent|recente)\b/.test(txt)) {
+    const y = +yr[0], before = /\bavant\b/.test(txt);
+    return out({ method: 'field', spec: { path: 'year_built', op: before ? '<' : '>=', value: y } }, (before ? t('custom.suggest.yearBefore', { year: String(y) }) : t('custom.suggest.yearFrom', { year: String(y) })));
   }
-  if (/\bcuisine (fermee|separee|independante)\b/.test(t)) return out(fieldEq('sheet.kitchen_layout', 'closed'), 'la cuisine fermée relevée dans la fiche');
-  if (/\bcuisine (ouverte|americaine)\b/.test(t)) return out({ method: 'field', spec: { path: 'sheet.kitchen_layout', op: 'in', value: ['open', 'semi_open'] } }, 'la cuisine ouverte relevée dans la fiche');
-  if (/\bcuisine (equipee|amenagee)\b/.test(t)) return out(fieldEq('sheet.kitchen_equipped', 'yes'), 'la cuisine équipée relevée dans la fiche');
-  const flags = [[/\bascenseur\b/, 'elevator', "l'ascenseur indiqué par l'annonce"], [/\bcave\b/, 'cellar', "la cave indiquée par l'annonce"],
-    [/\bbalcon/, 'balcony', "le balcon indiqué par l'annonce"], [/\bterrasse/, 'terrace', "la terrasse indiquée par l'annonce"],
-    [/\b(climatisation|climatise|climatisee|clim)\b/, 'air_conditioning', "la climatisation indiquée par l'annonce"]];
-  for (const [re, path, text] of flags) if (re.test(t)) return out(fieldEq(path, !neg), text);
-  if (/\b(parking|garage|place de stationnement|box)\b/.test(t)) return out(fieldEq('parking', neg ? 'no' : 'yes'), "le parking indiqué par l'annonce");
-  if (/\btraversant\b/.test(t)) return out(fieldEq('sheet.through', neg ? 'no' : 'yes'), 'le logement traversant relevé dans la fiche');
-  if (/\b(wc|toilettes?) separe/.test(t)) return out(fieldEq('home.wc_separate', !neg), 'les WC séparés relevés dans la fiche');
+  if (/\bcuisine (fermee|separee|independante)\b/.test(txt)) return out(fieldEq('sheet.kitchen_layout', 'closed'), t('custom.suggest.kitchenClosed'));
+  if (/\bcuisine (ouverte|americaine)\b/.test(txt)) return out({ method: 'field', spec: { path: 'sheet.kitchen_layout', op: 'in', value: ['open', 'semi_open'] } }, t('custom.suggest.kitchenOpen'));
+  if (/\bcuisine (equipee|amenagee)\b/.test(txt)) return out(fieldEq('sheet.kitchen_equipped', 'yes'), t('custom.suggest.kitchenEquipped'));
+  const flags = [[/\bascenseur\b/, 'elevator', t('custom.suggest.elevator')], [/\bcave\b/, 'cellar', t('custom.suggest.cellar')],
+    [/\bbalcon/, 'balcony', t('custom.suggest.balcony')], [/\bterrasse/, 'terrace', t('custom.suggest.terrace')],
+    [/\b(climatisation|climatise|climatisee|clim)\b/, 'air_conditioning', t('custom.suggest.aircon')]];
+  for (const [re, path, text] of flags) if (re.test(txt)) return out(fieldEq(path, !neg), text);
+  if (/\b(parking|garage|place de stationnement|box)\b/.test(txt)) return out(fieldEq('parking', neg ? 'no' : 'yes'), t('custom.suggest.parking'));
+  if (/\btraversant\b/.test(txt)) return out(fieldEq('sheet.through', neg ? 'no' : 'yes'), t('custom.suggest.through'));
+  if (/\b(wc|toilettes?) separe/.test(txt)) return out(fieldEq('home.wc_separate', !neg), t('custom.suggest.wc'));
   return model;
 }
