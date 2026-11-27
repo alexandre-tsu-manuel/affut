@@ -1,6 +1,6 @@
 """End-to-end check of the extension in Playwright's Chromium, against INVENTED pages served from this machine.
 
-    uv run python extension/tests/e2e/run_e2e.py [--shots DIR]
+    cd web && uv run python ../extension/tests/e2e/run_e2e.py [--shots DIR]
 
 The real sites are never contacted: Chromium runs with --host-resolver-rules that send www.leboncoin.fr and
 www.seloger.com to a local HTTPS server and make every other name unresolvable. Before any of those addresses is
@@ -32,9 +32,10 @@ HERE = Path(__file__).resolve().parent
 EXT = HERE.parents[1]
 WEB = EXT.parent / "web"
 PAGES = HERE / "pages"
-TOKEN = "afm_" + "E2eTestTokenNotARealOne_0123456789abcdefghij"[:43]     # an API token (§3.7) of the stand-in server
+TOKEN = "afm_" + "E2eTestTokenNotARealOne_0123456789abcdefghij"[:43]     # an API token (§3.7), seeded by capture_server.py
 WRONG_TOKEN = "afm_" + "x" * 43                                  # well formed, unknown to the server
-MEMBER = {"id": "membre-test", "name": "Membre Test", "color": "#4B3FD6"}   # the token's member, as the server tells it
+MEMBER = {"id": "m_membretest", "name": "Membre Test"}   # the token's member, seeded by capture_server.py
+BUDGET = {"rent_max": 2000}        # the household's cuts (seeded by capture_server.py): rent 1500 is within, 2600 is out
 LBC, SL = "https://www.leboncoin.fr", "https://www.seloger.com"
 SENTINEL = "https://affut-sentinel.invalid/"
 SL_PATH = "/annonces/locations/appartement/poissy-78/centre/245123456.htm"
@@ -408,7 +409,7 @@ def main() -> int:
         allowed_file.write_text("")
         env = {**os.environ, "APPART_DB": str(tmp / "appart.db"), "APPART_DASHBOARD_DB": str(tmp / "dashboard.db"),
                "APPART_CAPTURES_DIR": str(tmp / "captures"), "APPART_CAPTURE_CONFIG": str(tmp / "capture_config.json"), "E2E_LOG": str(log),
-               "E2E_TOKEN": TOKEN, "E2E_MEMBER": json.dumps(MEMBER), "E2E_ALLOWED": str(allowed_file)}
+               "E2E_TOKEN": TOKEN, "E2E_MEMBER": json.dumps(MEMBER), "E2E_BUDGET": json.dumps(BUDGET), "E2E_ALLOWED": str(allowed_file)}
         server = subprocess.Popen([sys.executable, "-m", "uvicorn", "capture_server:app", "--host", "127.0.0.1", "--port", str(api_port),
                                    "--log-level", "warning"], cwd=HERE, env=env)
         api = f"http://127.0.0.1:{api_port}/"
@@ -525,7 +526,7 @@ def main() -> int:
                 doc, c = d[0], d[0]["capture"]
                 raw = captures()[0].read_text(encoding="utf-8")
                 check("ad: envelope", doc["site"] == "leboncoin" and doc["page_type"] == "ad" and doc["external_id"] == "2912345678"
-                      and doc["profile"] is None and doc["login"] == MEMBER["id"] and doc["known"] is True, json.dumps({k: doc[k] for k in doc if k != "capture"}))
+                      and doc["profile"] == doc["member_id"] == MEMBER["id"] and doc["login"] is None and "profile" not in c and doc["known"] is True, json.dumps({k: doc[k] for k in doc if k != "capture"}))
                 check("ad: url, canonical, title, time", c["url"].endswith("/ad/locations/2912345678?utm_source=test")
                       and c["canonical"] == LBC + "/ad/locations/2912345678" and c["title"].startswith("FIXTURE Appartement") and c["captured_at"].endswith("Z"))
                 kinds = sorted(b["kind"] for b in c["json"])
@@ -741,7 +742,7 @@ def main() -> int:
                 # the autopilot's two conditions (0.6.0): Affût allows the site (the household's capture.autopilot_sites,
                 # served as autopilot.allowed) AND the member ticked his own declaration in the options
                 def consents_told():
-                    return [(e_["site"], e_["event"]["on"], e_["event"]["text_version"], e_["login"]) for e_ in events() if e_["kind"] == "autopilot-consent"]
+                    return [(e_["site"], e_["event"]["on"], e_["event"]["text_version"], e_["member_id"]) for e_ in events() if e_["kind"] == "autopilot-consent"]
 
                 def gate_line(site):
                     return pop.inner_text(f"#ap-last-{site}")
@@ -758,7 +759,7 @@ def main() -> int:
                 ev_c = [e_ for e_ in events() if e_["kind"] == "autopilot-consent"]
                 check("autopilot gate: the declaration was told to Affût (api/capture/event, kind autopilot-consent: site, on, text version, its text, by the token's member)",
                       len(ev_c) == 1 and ev_c[0]["site"] == "seloger" and ev_c[0]["event"]["on"] is True and ev_c[0]["event"]["text_version"] == 1
-                      and "consultation automatisée" in ev_c[0]["event"]["text"] and "responsabilité" in ev_c[0]["event"]["text"] and ev_c[0]["login"] == MEMBER["id"], str(ev_c)[:400])
+                      and "consultation automatisée" in ev_c[0]["event"]["text"] and "responsabilité" in ev_c[0]["event"]["text"] and ev_c[0]["member_id"] == MEMBER["id"], str(ev_c)[:400])
                 opt.uncheck("#ap-seloger-consent")
                 wait_for(lambda: ("seloger", False, 1, MEMBER["id"]) in consents_told(), 10)
                 allowed_file.write_text("leboncoin,seloger,testimmo")    # the owner declares these sites in Affût's Réglages (never pap)
@@ -943,7 +944,7 @@ def main() -> int:
                 wait_for(lambda: len(challenges(events()[n_ev0:])) >= 1, 10)
                 ev = challenges(events()[n_ev0:])
                 check("challenge stop is reported to the server as one small event: rule and evidence, nothing else of the page",
-                      len(ev) == 1 and ev[0]["site"] == "leboncoin" and ev[0]["kind"] == "autopilot-stop" and ev[0]["login"] == MEMBER["id"]
+                      len(ev) == 1 and ev[0]["site"] == "leboncoin" and ev[0]["kind"] == "autopilot-stop" and ev[0]["member_id"] == MEMBER["id"]
                       and ev[0]["event"]["reason"] == "challenge" and ev[0]["event"]["diag"]["rule"] == "frame-wall" and ev[0]["event"]["diag"]["confirmed"] is True
                       and ev[0]["event"]["diag"]["path"] == "/recherche" and ev[0]["event"]["diag"]["status"] == 403
                       and ev[0]["event"]["diag"]["frames"] == [{"host": "geo.captcha-delivery.com", "w": ev[0]["event"]["diag"]["frames"][0]["w"],
@@ -1097,7 +1098,7 @@ def main() -> int:
                                                                       full["site_total"], full["ended_by"], full["complete"], full["why"]) == (
                           "leboncoin", "leboncoin /recherche?category=11&locations=Poissy_78300", LBC + WALK3 + "&from=ms", 1, 3, 6, 6, "end", 1, None)
                       and [(p_["page"], p_["ads"]) for p_ in w_pages] == [(n, [str(2920000000 + 10 * n + k) for k in (1, 2)]) for n in (1, 2, 3)]
-                      and full["first_capture_at"] and full["login"] == MEMBER["id"], str({k: v for k, v in full.items() if k != "pages"}) + str(w_pages)[:300])
+                      and full["first_capture_at"] and full["member_id"] == MEMBER["id"], str({k: v for k, v in full.items() if k != "pages"}) + str(w_pages)[:300])
                 by_id = {d_["id"]: d_ for d_ in docs()}
                 check("each page of the walk names a stored capture that carries the walk's tag",
                       all(p_["capture_id"] in by_id and by_id[p_["capture_id"]]["capture"].get("walk", {}).get("id") == full["id"]
@@ -1149,7 +1150,7 @@ def main() -> int:
                 page.wait_for_timeout(1500)
                 g = table("capture_gone")[n_gone:]
                 check("expired ad pages: one small gone event each (id, path, verdict, evidence), no capture", len(g) == 2 and len(captures()) == n_caps
-                      and [(x["site"], x["external_id"], x["path"], x["state"], x["evidence"], x["status"], x["by"], x["login"]) for x in g] == [
+                      and [(x["site"], x["external_id"], x["path"], x["state"], x["evidence"], x["status"], x["by"], x["member_id"]) for x in g] == [
                           ("leboncoin", "2999990411", "/ad/locations/2999990411", "gone", "http-410", 410, "user", MEMBER["id"]),
                           ("leboncoin", "2999990201", "/ad/locations/2999990201", "gone", "text-start", 200, "user", MEMBER["id"])]
                       and g[1]["phrase"] == "cette annonce n'est plus disponible" and g[1]["title"] == "FIXTURE leboncoin", str(g))
