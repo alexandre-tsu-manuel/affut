@@ -13,16 +13,20 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import deal
+from .texts import Bi
 
 REGISTRY_FILE = Path(__file__).resolve().parent / "data" / "criteria.json"
 GROUPS = ("Trajets", "Logement", "Prix", "Quartier")
+# The groups are codes (the page and the custom criteria store the French word); their English names, for the page
+GROUP_EN = {"Trajets": "Journeys", "Logement": "Home", "Prix": "Price", "Quartier": "Neighbourhood"}
 KINDS = ("base", "optional", "destination", "custom")     # destination and custom: generated, never in the file
 SERVICES = ("enrich", "routing", "journeys", "context")
 FIELDS = ("id", "label", "group", "kind", "pack", "weight_key", "default_weight", "parent", "cuts", "questions",
           "likes", "requires", "features", "prompt")
 # `deals`: the kinds of search the criterion applies to (deal.KINDS; absent = both). `custom`: the definition of a
-# custom criterion (docs/ARCHITECTURE.md §9.3), on generated entries only.
-OPTIONAL_FIELDS = ("params", "deals", "custom")
+# custom criterion (docs/ARCHITECTURE.md §9.3), on generated entries only. `label_en`: the English label (in the
+# file only: registry() serves `label` as an appart.texts.Bi, French with its English version).
+OPTIONAL_FIELDS = ("params", "deals", "custom", "label_en")
 ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 MODE_SERVICE = {"drive": "routing", "transit": "journeys", "bike": "routing"}
 
@@ -66,6 +70,8 @@ def validate_registry(entries: list) -> list[str]:
                 errs.append(f"{cid}: {k} must be a list of names")
         if any(s not in SERVICES for s in c["requires"] if isinstance(c["requires"], list)):
             errs.append(f"{cid}: requires {c['requires']}")
+        if "label_en" in c and not (isinstance(c["label_en"], str) and c["label_en"].strip()):
+            errs.append(f"{cid}: label_en")
         if c["prompt"] is not None and not isinstance(c["prompt"], str):
             errs.append(f"{cid}: prompt")
         if "params" in c and not isinstance(c["params"], dict):
@@ -102,8 +108,19 @@ def _load() -> tuple:
 
 
 def registry() -> list[dict]:
-    """The registry file, validated (a fresh copy)."""
-    return copy.deepcopy(list(_load()))
+    """The registry file, validated (a fresh copy). `label` is French and carries the file's `label_en`
+    (appart.texts.Bi), which is not a key of the entries."""
+    out = copy.deepcopy(list(_load()))
+    for c in out:
+        en = c.pop("label_en", None)
+        if en:
+            c["label"] = Bi(c["label"], en)
+    return out
+
+
+def group_label(group) -> Bi | str:
+    """The name of a group for the page (French, with its English version); an unknown group as it is."""
+    return Bi(group, GROUP_EN[group]) if group in GROUP_EN else group
 
 
 def destination_criterion(dest: dict) -> dict:

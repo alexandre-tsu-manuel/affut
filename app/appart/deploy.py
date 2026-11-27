@@ -156,6 +156,8 @@ def schema(name: str) -> dict:
 
 _TYPE_WORDS = {"string": "texte", "integer": "entier", "number": "nombre", "boolean": "booléen", "object": "table",
                "array": "liste", "null": "vide"}
+_TYPE_WORDS_EN = {"string": "text", "integer": "integer", "number": "number", "boolean": "boolean", "object": "table",
+                  "array": "list", "null": "empty"}
 
 
 def _err(path: list, message: str) -> dict:
@@ -163,27 +165,35 @@ def _err(path: list, message: str) -> dict:
 
 
 def _message(kind: str, value) -> str:
+    """The French message of a JSON Schema error, carrying its English version (appart.texts.Bi: the Réglages page
+    shows it in the member's language)."""
+    from .texts import Bi
     if kind == "type":
         types = value if isinstance(value, list) else [value]
-        return "doit être de type " + " ou ".join(_TYPE_WORDS.get(t, t) for t in types)
+        return Bi("doit être de type " + " ou ".join(_TYPE_WORDS.get(t, t) for t in types),
+                  "must be of type " + " or ".join(_TYPE_WORDS_EN.get(t, t) for t in types))
     if kind == "enum":
-        return "doit valoir l'une de ces valeurs : " + ", ".join(json.dumps(v, ensure_ascii=False) for v in value)
-    return {
-        "const": lambda: f"doit valoir {json.dumps(value, ensure_ascii=False)}",
-        "pattern": lambda: "format invalide",
-        "minLength": lambda: "ne doit pas être vide" if value == 1 else f"au moins {value} caractères",
-        "maxLength": lambda: f"au plus {value} caractères",
-        "minimum": lambda: f"doit être supérieur ou égal à {value}",
-        "maximum": lambda: f"doit être inférieur ou égal à {value}",
-        "exclusiveMinimum": lambda: f"doit être strictement supérieur à {value}",
-        "minItems": lambda: f"au moins {value} élément(s)",
-        "maxItems": lambda: f"au plus {value} élément(s)",
-        "uniqueItems": lambda: "éléments en double",
-        "minProperties": lambda: "au moins une entrée",
-        "required": lambda: "clé obligatoire absente",
-        "additionalProperties": lambda: "clé inconnue",
-        "propertyNames": lambda: "nom de clé invalide",
-    }.get(kind, lambda: "valeur invalide")()
+        listed = ", ".join(json.dumps(v, ensure_ascii=False) for v in value)
+        return Bi("doit valoir l'une de ces valeurs : " + listed, "must be one of these values: " + listed)
+    v = json.dumps(value, ensure_ascii=False) if kind == "const" else value
+    fr, en = {
+        "const": lambda: (f"doit valoir {v}", f"must be {v}"),
+        "pattern": lambda: ("format invalide", "invalid format"),
+        "minLength": lambda: (("ne doit pas être vide", "must not be empty") if value == 1
+                              else (f"au moins {value} caractères", f"at least {value} characters")),
+        "maxLength": lambda: (f"au plus {value} caractères", f"at most {value} characters"),
+        "minimum": lambda: (f"doit être supérieur ou égal à {value}", f"must be greater than or equal to {value}"),
+        "maximum": lambda: (f"doit être inférieur ou égal à {value}", f"must be less than or equal to {value}"),
+        "exclusiveMinimum": lambda: (f"doit être strictement supérieur à {value}", f"must be greater than {value}"),
+        "minItems": lambda: (f"au moins {value} élément(s)", f"at least {value} item(s)"),
+        "maxItems": lambda: (f"au plus {value} élément(s)", f"at most {value} item(s)"),
+        "uniqueItems": lambda: ("éléments en double", "duplicate items"),
+        "minProperties": lambda: ("au moins une entrée", "at least one entry"),
+        "required": lambda: ("clé obligatoire absente", "required key missing"),
+        "additionalProperties": lambda: ("clé inconnue", "unknown key"),
+        "propertyNames": lambda: ("nom de clé invalide", "invalid key name"),
+    }.get(kind, lambda: ("valeur invalide", "invalid value"))()
+    return Bi(fr, en)
 
 
 def _extra_keys(instance: Mapping, sch: Mapping) -> list[str]:

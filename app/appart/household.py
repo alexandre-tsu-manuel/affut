@@ -20,6 +20,7 @@ from pathlib import Path
 
 from . import deal
 from . import deploy as deploy_mod
+from .texts import Bi
 
 # Optional criteria removed from the registry (docs/ARCHITECTURE.md §8.1): they reflected one household's tastes.
 # A stored household or an affut.toml seed that still enables one stays valid: the id is dropped when read.
@@ -95,7 +96,8 @@ def seed_errors(seed: Mapping, pack_fr: bool = True, use_jsonschema: bool | None
     """Errors of the [household] seed of affut.toml (paths relative to [household])."""
     for key in SEED_LISTS:
         if not isinstance(seed.get(key, []), list):
-            return [{"path": key, "message": f"doit être une liste de tables [[household.{key}]]"}]
+            return [{"path": key, "message": Bi(f"doit être une liste de tables [[household.{key}]]",
+                                                    f"must be a list of tables [[household.{key}]]")}]
     settings, dests, customs = _split_seed(seed, pack_fr)
     sch = deploy_mod.schema("household")
     errs = deploy_mod.schema_errors(settings, sch, use_jsonschema)
@@ -108,20 +110,22 @@ def seed_errors(seed: Mapping, pack_fr: bool = True, use_jsonschema: bool | None
         if isinstance(d, Mapping):
             ids.append(d.get("id") or _seed_dest_id(i, str(d.get("label", ""))))
     if len(dests) > MAX_DESTINATIONS:
-        errs.append({"path": "destinations", "message": f"au plus {MAX_DESTINATIONS} destinations"})
+        errs.append({"path": "destinations", "message": Bi(f"au plus {MAX_DESTINATIONS} destinations",
+                                                                     f"at most {MAX_DESTINATIONS} destinations")})
     for i, x in enumerate(ids):
         if x in ids[:i]:
-            errs.append({"path": f"destinations.{i}.id", "message": "identifiant en double"})
+            errs.append({"path": f"destinations.{i}.id", "message": Bi("identifiant en double", "duplicate identifier")})
     errs += _custom_seed_errors(customs, sch, use_jsonschema)
     if not errs:
         zone = settings["search"]["zone"]
         if zone and zone.get("kind") == "isochrone" and zone["destination"] not in ids:
-            errs.append({"path": "search.zone.destination", "message": "aucune destination de ce nom"})
+            errs.append({"path": "search.zone.destination", "message": Bi("aucune destination de ce nom",
+                                                                                 "no destination with this id")})
         from . import criteria
         optional = {c["id"] for c in criteria.registry() if c["kind"] == "optional"}
         for i, cid in enumerate(settings["criteria"]["enabled"]):
             if cid not in optional and cid not in RETIRED_OPTIONAL:
-                errs.append({"path": f"criteria.enabled.{i}", "message": "critère optionnel inconnu"})
+                errs.append({"path": f"criteria.enabled.{i}", "message": Bi("critère optionnel inconnu", "unknown optional criterion")})
     return errs
 
 
@@ -138,10 +142,11 @@ def _custom_seed_errors(customs: list, sch: dict, use_jsonschema: bool | None) -
     given = [c.get("id") for c in customs]
     for i, x in enumerate(given):
         if x and x in given[:i]:
-            errs.append({"path": f"custom_criteria.{i}.id", "message": "identifiant en double"})
+            errs.append({"path": f"custom_criteria.{i}.id", "message": Bi("identifiant en double", "duplicate identifier")})
     limit = _max_active()
     if sum(1 for c in customs if c.get("state", "active") == "active") > limit:
-        errs.append({"path": "custom_criteria", "message": f"au plus {limit} critères personnalisés actifs"})
+        errs.append({"path": "custom_criteria", "message": Bi(f"au plus {limit} critères personnalisés actifs",
+                                                                  f"at most {limit} active custom criteria")})
     return errs
 
 
@@ -194,18 +199,19 @@ def settings_errors(s, destinations: list[dict], use_jsonschema: bool | None = N
     is an active one, the optional criteria are known ones). Shared by the Réglages page (web/dash/settings_api.py,
     which adds the capture sites) and `python -m appart household set` (householdcli)."""
     if not isinstance(s, dict):
-        return [{"path": "", "message": "un objet JSON est attendu"}]
+        return [{"path": "", "message": Bi("un objet JSON est attendu", "a JSON object is expected")}]
     errs = deploy_mod.schema_errors(s, deploy_mod.schema("household"), use_jsonschema)
     if errs:
         return errs
     zone = s["search"].get("zone")
     if zone and zone.get("kind") == "isochrone" and zone["destination"] not in {x["id"] for x in destinations}:
-        errs.append({"path": "search.zone.destination", "message": "aucune destination active de ce nom"})
+        errs.append({"path": "search.zone.destination", "message": Bi("aucune destination active de ce nom",
+                                                                             "no active destination with this id")})
     from . import criteria
     optional = {c["id"] for c in criteria.registry() if c["kind"] == "optional"}
     for i, cid in enumerate(s["criteria"]["enabled"]):
         if cid not in optional and cid not in RETIRED_OPTIONAL:
-            errs.append({"path": f"criteria.enabled.{i}", "message": "critère optionnel inconnu"})
+            errs.append({"path": f"criteria.enabled.{i}", "message": Bi("critère optionnel inconnu", "unknown optional criterion")})
     return errs
 
 
