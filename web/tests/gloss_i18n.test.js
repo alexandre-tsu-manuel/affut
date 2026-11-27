@@ -5,7 +5,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gloss, checkGloss, setGlossary, GLOSSARY, baseGlossary, packGlossary, buyGlossary } from '../static/js/gloss.js';
-import { readFileSync, readdirSync } from 'node:fs';
 import { setLang } from '../static/js/i18n.js';
 import fr from '../static/i18n/fr.js';
 import en from '../static/i18n/en.js';
@@ -61,12 +60,6 @@ test('English glossary: the same checks, with the English terms', async () => {
 // English text of the catalogues (other than the glossary's own), unless it is a word of the domain that the texts
 // quote as it is.
 const DOMAIN = new Set(['DPE', 'LLI', 'Pinel', 'VEFA', 'viager', 'Kaplan-Meier']);
-// While a module that says the term is still written in French (not yet translated), its English text does not exist
-// yet: the French term is then still in its code, and the check waits (it bites once every module is translated).
-const JS = new URL('../static/js/', import.meta.url);
-const CODE = readdirSync(JS).filter(f => f.endsWith('.js')).map(f => readFileSync(new URL(f, JS), 'utf8')).join('\n');
-// (the stem: market.js says « censurés » where the term is « censurées »)
-const frenchTermIn = (set, id) => { const term = fr.gloss[`${set}.${id}.term`]; return CODE.includes(term) || CODE.includes(term.slice(0, 6)); };
 test('every English glossary term occurs in an English text of the page (or is a domain word)', () => {
   const texts = [];
   for (const [area, o] of Object.entries(en)) if (area !== 'gloss') for (const v of Object.values(o)) texts.push(...(v && typeof v === 'object' ? Object.values(v) : [v]).map(String));
@@ -78,7 +71,7 @@ test('every English glossary term occurs in an English text of the page (or is a
       assert.ok(term, `${set}.${id}`);
       if (DOMAIN.has(term)) continue;
       const re = new RegExp('(^|[^\\p{L}\\p{N}_])' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}_])', 'u');
-      if (!re.test(all) && !frenchTermIn(set, id)) missing.push(term);
+      if (!re.test(all)) missing.push(term);
     }
   }
   assert.deepEqual(missing, []);
