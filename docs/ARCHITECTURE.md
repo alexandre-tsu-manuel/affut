@@ -19,8 +19,8 @@ databases.
 | `web/` (package `dash`) | One FastAPI process and a framework-free JavaScript page. It authenticates, serves the listings and stores everything people type. | `var/dashboard.db`: members, sessions, household settings, formulas, statuses, notes, captures. It cannot be rebuilt. |
 | `extension/` | Chrome MV3 extension: sends the server copies of the listing pages a member opens. | `chrome.storage.local`: server URL, API token. |
 
-The text shown by the page and the extension is in French. Everything else (code, logs, command output, these
-documents) is in English.
+The text shown by the page and the extension is in French and in English (§1.4). Everything else (code, logs,
+command output, these documents) is in English.
 
 ### 1.2 Principles
 

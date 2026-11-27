@@ -19,13 +19,56 @@ it on your own server; it gathers the listings, merges the duplicates, follows p
 door-to-door travel times to *your* destinations, and gives every listing a score computed with the formula of *each*
 member of the household.
 
-> The interface is in French for now (the screenshots below show it as it is). All screenshots come from the demo
-> mode: every listing in them is fictional.
+> All screenshots come from the demo mode: every listing in them is fictional, and the listing pictures are
+> illustrations drawn by the demo generator.
 
 <p align="center">
-  <img src="docs/img/list-score.png" alt="The list of listings, best first, each with its score ring, its monthly cost and its travel times; on the right, the score settings of one member with a weight slider per criterion" width="100%">
+  <img src="docs/img/list-score.png" alt="The list of listings, best first, each with its illustrated photo, score ring, monthly cost and travel times; on the right, one member's score settings with a weight slider per criterion" width="100%">
   <br><sub>Best first, by your own formula. Each member has their own weights; the list re-sorts as you move a slider.</sub>
 </p>
+
+## First step after installing: talk to your assistant
+
+Once Affût runs, you do not have to fill in boxes. Tell it **in your own words** what you are looking for, in a
+conversation: the assistant asks you the questions (rent or buy, where, budget, who commutes where), then turns each
+wish, even the ones no form has a box for ("a room for the piano", "not on a busy street"), into criteria that score
+every listing. The assistant is **your own coding agent**, running on your server and answering you in the page.
+
+1. [Install](#install) and start Affût, then sign in as the owner.
+2. On the server, in the repository folder, launch your coding agent and tell it `Follow prompts/assistant.md`. With
+   Claude Code: `claude "Follow prompts/assistant.md"`. It is tested with Claude Code; any coding agent that can run
+   shell commands should work.
+3. Open the page. On a new installation the owner lands on the conversation by itself ("Talk to your assistant",
+   also in the account menu). It is off until the owner presses "Turn the conversation on"; then the page shows
+   "Assistant connected" and you can write.
+
+<p align="center">
+  <img src="docs/img/assistant.png" alt="The first-run screen, Talk to your assistant: the status line reads Assistant connected, session open on the server; in the conversation the owner says where each of them works and the assistant answers with two destinations, then offers to write two criteria of their own; below, the message box" width="520">
+  <br><sub>The conversation in the page. The replies in this screenshot come from a scripted stand-in, not from a model.</sub>
+</p>
+
+What to know:
+
+- The agent shows you a few real listings with its verdict before it turns a criterion on, asks before any command
+  as root or any model call, and writes only in the installation's own criteria folder. Only the household's owner
+  sees the conversation.
+- **This attached session lives as long as its terminal stays open** (and stops by itself after an hour without a
+  message). Your messages wait in a queue until you start the agent again.
+- If you prefer not to keep a terminal open, an optional spawned mode lets a service on the server start your agent
+  for each message (`[assistant] command`, off by default):
+  [docs/CUSTOMIZE.md](docs/CUSTOMIZE.md#talk-to-your-assistant), [docs/SECURITY.md](docs/SECURITY.md).
+- Prefer forms? The first-run screen keeps a link to fill in the settings yourself, and the Settings page stays.
+
+## French and English
+
+<table>
+  <tr>
+    <td valign="middle">The interface speaks <strong>French and English</strong>. Each member picks their language
+    in the account menu; the first visit follows the browser, and <code>[server] default_language</code> decides for
+    a browser that asks for neither. What listings say and what you write (criteria, notes) is never translated.</td>
+    <td width="360"><img src="docs/img/list-fr.png" alt="The same list of listings and score settings in French: Annonces, Favoris, Questions, Carte, Marché" width="360"></td>
+  </tr>
+</table>
 
 ## What it does
 
@@ -57,20 +100,20 @@ member of the household.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/img/listing-detail.png" alt="A listing's detail: the last lines of its score table, then its travel times with a map of the nearby rail line and a table of the door-to-door trip to the city centre"><br><sub>Every listing explains its score and its door-to-door trips.</sub></td>
-    <td width="50%"><img src="docs/img/compare.png" alt="Three flats side by side: cost and travel rows, the best value of each row highlighted"><br><sub>Compare flats line by line; the best value of each row stands out.</sub></td>
+    <td width="50%"><img src="docs/img/listing-detail.png" alt="A listing's detail: the end of its score table (each criterion with its bar and its points, then the score out of 100), the evidence behind the household's own criteria, then the Journeys section with the door-to-door trip to the centre and a map of the rail lines"><br><sub>Every listing explains its score and its door-to-door trips.</sub></td>
+    <td width="50%"><img src="docs/img/compare.png" alt="Three flats side by side, scrolled to the rows: shared status, each member's favourites, then the cost rows, the best value of each row ticked on a blue background and the worst marked in pink"><br><sub>Compare flats line by line; the best value of each row stands out.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/img/map-dark.png" alt="Dark map of the search area with listing bubbles coloured by score, rail lines and the 30-minute driving limit around the workplace"><br><sub>The map, here in the dark theme: scores, rail lines, the area within reach.</sub></td>
-    <td width="50%"><img src="docs/img/market.png" alt="Market page: listings online, new listings, removals and median time online, with three charts over time"><br><sub>The market at a glance: stock, arrivals, removals, time online.</sub></td>
+    <td width="50%"><img src="docs/img/map-dark.png" alt="Dark map of the search area with listing bubbles coloured by score, rail lines and the 30-minute driving limit around the workplace, the list of listings on the left"><br><sub>The map, here in the dark theme: scores, rail lines, the area within reach.</sub></td>
+    <td width="50%"><img src="docs/img/market.png" alt="Market page: flats online, new in 7 days, observed removals, median time online and history, with three charts over time"><br><sub>The market at a glance: stock, arrivals, removals, time online.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/img/settings-destinations.png" alt="Household settings: a destination named Bureau with its travel mode, position, role in the score, maximum travel time and the members it counts for"><br><sub>Your destinations, and who travels to each, set in the page.</sub></td>
-    <td width="50%"><img src="docs/img/settings-criteria.png" alt="Household settings, Vos critères: two criteria written on the server, Boulangerie à pied (a walk to a place, no model) and Pas de vis-à-vis (listing text, then photos), each with its folder and how many listings it has answered"><br><sub>The household's own criteria, each a small folder on your server.</sub></td>
+    <td width="50%"><img src="docs/img/settings-destinations.png" alt="Household settings, Destinations: a destination named Bureau with its label, travel mode (car), position, role in the score, maximum travel time and the members it counts for"><br><sub>Your destinations, and who travels to each, set in the page.</sub></td>
+    <td width="50%"><img src="docs/img/settings-criteria.png" alt="Household settings, Your criteria: two criteria written on the server, Boulangerie à pied (a walk to a place, no model) and Confort d'été (keywords and listing data), each with its folder and how many listings it has answered; their labels are in French because the household wrote them so"><br><sub>The household's own criteria, each a small folder on your server.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/img/members-formulas.png" alt="Questions tab seen by Bruno: the weight of each criterion, out of 100, for Bruno and for Alice side by side"><br><sub>Two members, two formulas, side by side. Nothing averages them for you.</sub></td>
-    <td width="50%" align="center"><img src="docs/img/members-status.png" alt="A favourite card: its score for Alice and for Bruno, the status Visite prévue set by Bruno two days ago, a note field read by the whole household, and each member's rating" width="230"><br><sub>Who set the status, and when; one rating per member.</sub></td>
+    <td width="50%"><img src="docs/img/members-formulas.png" alt="Questions tab, Together step, seen by Bruno: the weight of each criterion, out of 100, for Bruno and for Alice side by side"><br><sub>Two members, two formulas, side by side. Nothing averages them for you.</sub></td>
+    <td width="50%" align="center"><img src="docs/img/members-status.png" alt="A favourite card on a phone-width screen: its score and Bruno's score, the status Visit planned set by Bruno two days ago, a note field read by the whole household, and each member's rating" width="230"><br><sub>Who set the status, and when; one rating per member.</sub></td>
   </tr>
   <tr>
     <td width="50%" align="center" colspan="2"><img src="docs/img/phone-map.png" alt="The map on a phone, with the tab bar at the bottom" width="260"><br><sub>Works on a phone too.</sub></td>
@@ -101,7 +144,7 @@ other origin. You are Alice. To see the page as Bruno or Chloé, the script prin
 the browser console before reloading (and one to come back to Alice). Ctrl-C stops the server and removes the
 temporary data.
 
-The demo needs no sign-in, and the server only accepts that mode on a local address. Listing links and photos point to
+The page opens in your browser's language, French or English; the account menu switches it. The demo needs no sign-in, and the server only accepts that mode on a local address. Listing links and photos point to
 the reserved domain `example.invalid`; the pictures you see are drawn by the generator. The neighbourhood figures and
 places are random and say nothing about the real towns whose names they carry. Options: `DEMO_LISTINGS`, `DEMO_SEED`
 (see the head of the script).
@@ -128,31 +171,11 @@ confirm you are allowed to, and never turns on the extension's automatic browsin
 3. Ask it: "Install Affût by following docs/INSTALL-WITH-AN-AGENT.md".
 4. Do the few things that stay manual: create the sign-in application at your provider, point the DNS, type the
    secrets into the file meant for them, approve the installation of the services.
+5. Sign in as the owner and [talk to your assistant](#first-step-after-installing-talk-to-your-assistant): your agent
+   is already in the repository, and the installation procedure ends by offering to switch to the conversation.
 
 Prefer to do it by hand? [docs/INSTALL.md](docs/INSTALL.md) covers Docker (`deploy/compose.yaml`) and systemd, with
 nginx and Caddy examples.
-
-## First step after installing: talk to your assistant
-
-Once the page opens, tell Affût what you are looking for **in your own words**, in a conversation, instead of filling
-boxes: the assistant asks you the questions (rent or buy, where, budget, who commutes where), then turns each wish,
-even the ones no form has a box for ("a room for the piano", "not on a busy street"), into criteria that score every
-listing. It is your coding agent, running on your server, that answers you in the page.
-
-```sh
-git clone https://github.com/alexandre-tsu-manuel/affut.git && cd affut
-# start Affût (see Install above), sign in as the owner, then, in the same folder:
-claude "Follow prompts/assistant.md"     # or start your own coding agent and tell it: Follow prompts/assistant.md
-```
-
-Then open the page: the first-run screen opens on "Parlez à votre assistant" (also in the account menu). The agent
-waits for your messages and answers them; it shows you a few real listings with its verdict before turning a
-criterion on, asks before any command as root or any model call, and writes only in the installation's own criteria
-folder. Tested with Claude Code; any agent that can read files and run commands will do. The conversation is for
-the household's owner only and stays off until they turn it on. Optionally, `[assistant] command` in `affut.toml`
-lets a server-side service start the agent for each message instead (spawned mode, off by default:
-[docs/CUSTOMIZE.md](docs/CUSTOMIZE.md#talk-to-your-assistant), [docs/SECURITY.md](docs/SECURITY.md)). Prefer forms?
-The first-run screen keeps a link to fill in the settings yourself.
 
 ## How it works
 
@@ -213,10 +236,18 @@ Affût was written for one household's search and this is its first public versi
 - **France first.** The sources target French sites and the neighbourhood data comes from French public datasets.
   Only an Île-de-France region preset exists; building another region is documented in
   [docs/REGION.md](docs/REGION.md).
-- **French interface**, for now (the documentation is in English).
-- **Buying is recent and not yet validated.** Few sources handle sales, and the reading of sale listings has not been
-  checked against real ones: such listings carry a "vente : non validée" badge in the page. Which source does what,
-  for renting and for buying, is in [docs/SOURCES.md](docs/SOURCES.md).
+- **Two languages only.** The interface is in French and English; the documentation is in English. Other languages are out of scope for now.
+- **Buying is recent and not yet validated.** Few sources handle sales, and the reading of sale pages has not been
+  checked against real ones: the Settings page marks the sale sources "sales: not validated" (« vente : non validée »
+  in French), and `status` says so. Which source does what, for renting and for buying, is in
+  [docs/SOURCES.md](docs/SOURCES.md).
+- **The conversational onboarding is checked by automated tests, not by a fleet of real agents.** Its queue, its
+  routes and its page are covered by the test suites and by a browser check in which a stand-in agent, with no model
+  behind it, answers; no real agent or model is called by the tests. It has been tried with Claude Code; how another
+  agent follows `prompts/assistant.md` is up to that agent.
+- **Remote fonts and map.** By default each member's browser loads two typefaces from Google Fonts, the map library
+  from cdnjs and the map tiles from OpenFreeMap. `[server] remote_fonts = false` (default `true`) stops the font
+  request and uses the system fonts; details in [docs/SECURITY.md](docs/SECURITY.md).
 - **No school or noise data**: criteria that need them cannot be written yet.
 - The extension targets Chrome and is loaded in developer mode (it is not on the Chrome Web Store).
 - The Apple sign-in preset has not been tested with a real account.

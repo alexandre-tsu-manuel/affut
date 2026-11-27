@@ -28,15 +28,18 @@ the page, or talk to the same agent in a terminal on the server. Example request
 
 ## Talk to your assistant
 
-The panel « Parlez à votre assistant » (first-run screen, account menu, and a block of Réglages) is a conversation
+The panel "Talk to your assistant" (« Parlez à votre assistant » in the French page; first-run screen, account menu,
+and a block of the Settings page) is a conversation
 between the household's **owner** and a coding agent that runs **on your server**. Affût itself calls no model for it:
 the agent is yours, with its own login and its own cost. Tested with Claude Code; any agent that can read files and
 run shell commands will do.
 
-1. Turn it on: Réglages, block « Assistant » (or the button of the panel), or `[assistant] enabled = true` in
-   `affut.toml`. Only an owner sees it.
+1. Turn it on: the button "Turn the conversation on" of the panel, the Assistant block of the Settings page, or
+   `[assistant] enabled = true` in `affut.toml`. Only an owner sees it. On a new installation the first-run screen
+   opens on this panel by itself.
 2. On the server, in the repository folder, start your coding agent and tell it **Follow prompts/assistant.md**
-   (with Claude Code: `claude "Follow prompts/assistant.md"`). The panel shows « Assistant connecté ».
+   (with Claude Code: `claude "Follow prompts/assistant.md"`). The panel shows "Assistant connected" (« Assistant
+   connecté »).
 3. Write in the panel. The agent greets you, asks what you look for, and for each wish chooses a setting, a built-in
    criterion, a criterion created like those of the page, or a small criterion folder (section 3). It tries each one on
    a few real listings and shows you the verdicts before turning it on, keeps `criteria-wishlist.md` next to

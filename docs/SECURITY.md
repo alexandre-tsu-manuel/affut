@@ -114,13 +114,14 @@ security:
 
 ## The assistant's conversation
 
-The panel « Parlez à votre assistant » lets the household's owner talk to a coding agent running on the server
+The panel "Talk to your assistant" (« Parlez à votre assistant » in the French page) lets the household's owner talk to a coding agent running on the server
 ([CUSTOMIZE.md](CUSTOMIZE.md#talk-to-your-assistant), [ARCHITECTURE.md](ARCHITECTURE.md) §14). That agent can run
 commands with the rights of the user that started it, so:
 
 - **Owner only.** Every route of the conversation has the policy `owner`: a member, a viewer, an API token or the
   service token gets 403, and the page shows no entry point to them. Writes need the page's origin.
-- **Off by default.** The owner turns it on in Réglages, or `[assistant] enabled = true`; `setup status` shows it.
+- **Off by default.** The owner turns it on in the Settings page (Réglages) or with the panel's button, or
+  `[assistant] enabled = true`; `setup status` shows it.
 - **The web process runs nothing.** It stores the owner's messages in `dashboard.db`; the agent reads them with
   `appart assistant wait`, on the server, from the database file (no network route, no token).
 - **Bounded input.** Text only (no attachment), 4,000 characters, 5 open messages, 30 per hour; answers are shown
