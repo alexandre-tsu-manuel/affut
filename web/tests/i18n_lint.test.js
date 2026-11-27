@@ -31,8 +31,6 @@ const PENDING = new Set([
   'web/static/js/filtersview.js',
   'web/static/js/gloss.js',
   'web/static/js/panel.js',
-  'web/static/js/questions.js',
-  'web/static/js/questionsview.js',
   'web/static/js/scoring.js',
 ]);
 // The modules that own the language: the names of the languages in their own words, the locales.

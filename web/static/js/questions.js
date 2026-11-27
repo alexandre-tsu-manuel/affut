@@ -48,19 +48,23 @@ import { DEFAULTS, CRITERIA, subScores, clone, curveAt, outdoorOf, surfaceOf, fe
 import * as custom from './custom.js';
 import { kind as householdKind } from './household.js';
 import { regionHubs } from './journey.js';
+import { t } from './i18n.js';
 
 // ---- the destinations in the texts ---------------------------------------------------
 const destOf = (c, id) => (c && c.dest ? (typeof c.dest === 'function' ? c.dest(id) : c.dest[id]) : null) || null;
-const toDest = (c, id) => { const d = destOf(c, id); return d && d.label ? ` vers ${d.label}` : ''; };
+const toDest = (c, id) => { const d = destOf(c, id); return d && d.label ? t('questions.dest.to', { label: d.label }) : ''; };
 const someoneElse = (c, id) => { const d = destOf(c, id); return d && !d.mine && d.who ? d.who : null; };
-const forWho = (c, id) => { const w = someoneElse(c, id); return w ? ` pour ${w}` : ''; };
-const placeOf = (c, id) => { const d = destOf(c, id); return d && d.label ? d.label : 'la destination'; };
-const cap1 = t => t.charAt(0).toUpperCase() + t.slice(1);
-const driveQ = id => c => { const w = someoneElse(c, id); return w ? `Jusqu'à combien de minutes de voiture${toDest(c, id)} ça ne dérange pas du tout ${w} ?` : `Jusqu'à combien de minutes de voiture${toDest(c, id)} ça ne te dérange pas du tout ?`; };
-const driveRow = id => c => { const w = someoneElse(c, id); return w ? `Le trajet en voiture de ${w}${toDest(c, id)}` : `Ton trajet en voiture${toDest(c, id)}`; };
+const forWho = (c, id) => { const w = someoneElse(c, id); return w ? t('questions.dest.for', { who: w }) : ''; };
+const placeOf = (c, id) => { const d = destOf(c, id); return d && d.label ? d.label : t('questions.dest.default'); };
+const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
+const driveQ = id => c => { const w = someoneElse(c, id); return w ? t('questions.curve.drive.comfortOther', { to: toDest(c, id), who: w }) : t('questions.curve.drive.comfort', { to: toDest(c, id) }); };
+const driveRow = id => c => { const w = someoneElse(c, id); return w ? t('questions.row.driveOther', { who: w, to: toDest(c, id) }) : t('questions.row.drive', { to: toDest(c, id) }); };
 
 // ---- the importance scale --------------------------------------------------------
-export const LEVELS = ["Ça m'est égal", 'Un tout petit plus', 'Un petit plus', 'Ça compte', 'Important', 'Très important', 'Indispensable'];
+// The texts of the scale (LEVELS, BIPOLAR, APPEAL, PAIR_ANSWERS, PROMPTS) are read in the active language when this
+// module is imported; the functions (positionText, likeText...) read the catalogue at each call.
+const level = l => t(`questions.level.${l}`);
+export const LEVELS = [0, 1, 2, 3, 4, 5, 6].map(level);
 export const POS_MAX = 600, LEVEL_MUST = 6, NUDGE = 25;
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const clampN = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -70,9 +74,9 @@ export const positionOf = v => (v > 0 ? clampN(Math.round((Math.log2(v) + 1) * 1
 export const levelOf = pos => clampN(Math.round(pos / 100), 0, LEVEL_MUST);
 // "Ça compte", "Ça compte, un peu plus", "Ça compte, un peu moins"
 export function positionText(pos) {
-  if (!isNum(pos)) return 'sans réponse';
+  if (!isNum(pos)) return t('questions.pos.none');
   const l = levelOf(pos), off = pos - l * 100;
-  return LEVELS[l] + (off >= 20 ? ', un peu plus' : off <= -20 ? ', un peu moins' : '');
+  return off >= 20 ? t('questions.pos.more', { level: level(l) }) : off <= -20 ? t('questions.pos.less', { level: level(l) }) : level(l);
 }
 // answers of the former page (euros a month, "must", "skip") as a position: 0 -> égal, 25 -> un petit plus,
 // 50 -> ça compte, 100 and 150 -> important, 200 and 300 -> très important, must -> indispensable.
@@ -84,7 +88,7 @@ export function oldPosition(v) {
   return OLD_CHIPS.reduce((best, c) => (Math.abs(c[0] - v) < Math.abs(best[0] - v) ? c : best))[1];
 }
 // the five answers of a comparison, as log-ratios value(A) / value(B): "nettement" = 3 times, "un peu" = 1.5 times
-export const PAIR_ANSWERS = ['A, nettement', 'A, un peu', 'Pareil', 'B, un peu', 'B, nettement'];
+export const PAIR_ANSWERS = [1, 2, 3, 4, 5].map(v => t(`questions.pair.${v}`));
 export const PAIR_T = [null, Math.log(3), Math.log(1.5), 0, -Math.log(1.5), -Math.log(3)];
 export const MIN_DELTA = 0.02;                              // under this difference of note an item says nothing
 
@@ -93,15 +97,15 @@ export const MIN_DELTA = 0.02;                              // under this differ
 // settings amount to (shown before any answer; not answering changes nothing).
 export const CURVES = {
   drive: { unit: 'min', comfortQ: driveQ('drive'),
-    botherQ: () => "À partir de combien de minutes c'est franchement pénible ?", comfort: [5, 10, 15, 20, 25], bother: [25, 30, 35, 40, 45], def: s => [s.drive.plateau, 40], note: 'Le matin en heure de pointe. Au-delà du maximum fixé pour la destination, les annonces sont déjà écartées.' },
-  paris: { unit: 'min', comfortQ: c => `Jusqu'à combien de minutes pour rejoindre ${placeOf(c, 'paris')} c'est parfait ?`, botherQ: () => 'À partir de combien de minutes c\'est franchement trop loin ?', comfort: [15, 20, 25, 30, 35], bother: [40, 45, 50, 60, 75], def: s => [s.paris.full, s.paris.zero], note: 'De la porte au quai : marche, attente et train compris.' },
-  surface: { unit: 'm²', comfortQ: () => "À partir de quelle surface des m² en plus ne t'apportent presque plus rien ?", botherQ: () => "En dessous de quelle surface c'est vraiment trop petit pour vous ?", comfort: [50, 60, 70, 80, 90, 100, 110], bother: [30, 40, 50, 60, 70], def: s => [s.surface.full, s.surface.zero], note: 'Surface annoncée du logement.' },
-  supermarket: { unit: 'min', comfortQ: () => "Jusqu'à combien de minutes à pied le supermarché est « juste à côté » ?", botherQ: () => "À partir de combien de minutes à pied tu prends la voiture ?", comfort: [3, 5, 8, 10], bother: [12, 15, 20, 30], def: s => [s.supermarket.full, s.supermarket.zero], note: 'Un vrai supermarché, pas une supérette.' },
+    botherQ: () => t('questions.curve.drive.bother'), comfort: [5, 10, 15, 20, 25], bother: [25, 30, 35, 40, 45], def: s => [s.drive.plateau, 40], get note() { return t('questions.curve.drive.note'); } },
+  paris: { unit: 'min', comfortQ: c => t('questions.curve.paris.comfort', { place: placeOf(c, 'paris') }), botherQ: () => t('questions.curve.paris.bother'), comfort: [15, 20, 25, 30, 35], bother: [40, 45, 50, 60, 75], def: s => [s.paris.full, s.paris.zero], get note() { return t('questions.curve.transit.note'); } },
+  surface: { unit: 'm²', comfortQ: () => t('questions.curve.surface.comfort'), botherQ: () => t('questions.curve.surface.bother'), comfort: [50, 60, 70, 80, 90, 100, 110], bother: [30, 40, 50, 60, 70], def: s => [s.surface.full, s.surface.zero], get note() { return t('questions.curve.surface.note'); } },
+  supermarket: { unit: 'min', comfortQ: () => t('questions.curve.supermarket.comfort'), botherQ: () => t('questions.curve.supermarket.bother'), comfort: [3, 5, 8, 10], bother: [12, 15, 20, 30], def: s => [s.supermarket.full, s.supermarket.zero], get note() { return t('questions.curve.supermarket.note'); } },
   // the cost: the second anchor is where it starts to hurt (a quarter of the note lost), so the note reaches zero as far
   // again beyond it: zero = 2 x anchor - comfort
-  cost: { unit: '€', half: true, comfortQ: () => "Jusqu'à quel coût total par mois vous êtes à l'aise ?", botherQ: () => 'À partir de quel coût total tu commences à tiquer ?', comfort: [600, 800, 1000, 1200, 1400, 1600], bother: [1000, 1200, 1400, 1600, 1800, 2000],
-    def: s => [s.cost.full, s.cost.zero], note: 'Loyer, charges et énergie estimée. Le plafond de loyer (charges comprises) reste un seuil à part.' },
-  pharmacy: { unit: 'min', comfortQ: () => "Jusqu'à combien de minutes à pied la pharmacie est « juste à côté » ?", botherQ: () => "À partir de combien de minutes à pied c'est trop loin ?", comfort: [3, 5, 8, 10], bother: [12, 15, 20, 30], def: s => [s.pharmacy.full, s.pharmacy.zero], note: null },
+  cost: { unit: '€', half: true, comfortQ: () => t('questions.curve.cost.comfort'), botherQ: () => t('questions.curve.cost.bother'), comfort: [600, 800, 1000, 1200, 1400, 1600], bother: [1000, 1200, 1400, 1600, 1800, 2000],
+    def: s => [s.cost.full, s.cost.zero], get note() { return t('questions.curve.cost.note'); } },
+  pharmacy: { unit: 'min', comfortQ: () => t('questions.curve.pharmacy.comfort'), botherQ: () => t('questions.curve.pharmacy.bother'), comfort: [3, 5, 8, 10], bother: [12, 15, 20, 30], def: s => [s.pharmacy.full, s.pharmacy.zero], note: null },
 };
 export const CURVE_G = [0.25, 0.5, 0.75];
 // Note at progress g (0 at the bother threshold, 1 at the comfort one): fast at first, then flattening.
@@ -147,50 +151,61 @@ const cutAtLimit = (key, field, crit, words) => {
     active: s => !!(s.cuts[key] && s.cuts[key].on && s.cuts[key][field] === limit(s)),
     apply: s => { const v = limit(s); s.cuts[key] = { ...(s.cuts[key] || {}), [field]: v, on: true }; } };
 };
-const unit = (crit, t) => `${t.comfort} ${CURVES[crit].unit} plutôt que ${t.bother}`;
+const unit = (crit, th) => t('questions.unit.rather', { a: String(th.comfort), u: CURVES[crit].unit, b: String(th.bother) });
 
 // ---- items: "this rather than that" ----------------------------------------------
 // label: the better situation. vs: the worse one ("plutôt que ..."). f: share of its criterion's note the item is
 // worth with the default settings; an item nobody rated follows the others of its criterion in these proportions.
-const I = (id, row, crit, f, label, vs, a, b, more = {}) => ({ id, row, crit, f, label: typeof label === 'function' ? label : () => label, vs: typeof vs === 'function' ? vs : () => vs, a, b, ...more });
+// A label or vs given as a string is a key of the catalogue (the household's own words come as functions).
+const I = (id, row, crit, f, label, vs, a, b, more = {}) => ({ id, row, crit, f, label: typeof label === 'function' ? label : () => t(label), vs: typeof vs === 'function' ? vs : () => t(vs), a, b, ...more });
 export const ITEMS = [
-  I('c_drive', 'c_drive', 'drive', 1, c => `Un trajet en voiture court${toDest(c, 'drive')}${forWho(c, 'drive')}`, (c, t) => unit('drive', t || thresholds('drive')), span('drive').a, span('drive').b, { curve: true }),
-  I('c_paris', 'p_paris', 'paris', 1, c => `Rejoindre vite ${placeOf(c, 'paris')}`, (c, t) => unit('paris', t || thresholds('paris')), span('paris').a, span('paris').b, { curve: true }),
+  I('c_drive', 'c_drive', 'drive', 1, c => t('questions.item.c_drive', { to: toDest(c, 'drive'), who: forWho(c, 'drive') }), (c, th) => unit('drive', th || thresholds('drive')), span('drive').a, span('drive').b, { curve: true }),
+  I('c_paris', 'p_paris', 'paris', 1, c => t('questions.item.c_paris', { place: placeOf(c, 'paris') }), (c, th) => unit('paris', th || thresholds('paris')), span('paris').a, span('paris').b, { curve: true }),
   // Informational (the score uses the walk + bus + public-transport time, the bike is shown, never scored): the answer only sets paris.bike_factor, which no listing with a computed journey reads.
   // Kept in the pool: taking it out of itemsOf() stalls the refine batch (tried, browser check `questions`).
-  I('paris_walk', 'p_paris', 'paris', 0.25, 'La gare à pied', 'la gare à vélo, à temps total égal (information : hors note)', parisAt(25, 'bike'), parisAt(25)),
-  I('c_surface', 'c_surface', 'surface', 1, 'De la place', (c, t) => unit('surface', t || thresholds('surface')), span('surface').a, span('surface').b, { curve: true }),
-  I('parking', 'p_parking', 'parking', 1, 'Une place de parking incluse', 'la voiture dans la rue, sans place facile', { parking: 'no' }, { parking: 'yes' }),
-  I('parking_opt', 'p_parking', 'parking', 0.7, 'Une place de parking en option payante', 'aucune place possible', { parking: 'no' }, { parking: 'optional' }),
-  I('parking_near', 'p_parking', 'parking', 0.2, 'Du stationnement facile dans la rue', 'aucune place possible', { parking: 'no' }, { parking: 'nearby' }),
-  I('outdoor_balcony', 'p_outdoor', 'outdoor', 0.5, 'Un balcon', 'aucun extérieur', out({}), out({ kind: 'balcon' })),
-  I('outdoor', 'p_outdoor', 'outdoor', 0.7, "Une terrasse d'environ 10 m²", 'aucun extérieur', out({}), out({ kind: 'terrasse' })),
-  I('outdoor_garden', 'p_outdoor', 'outdoor', 0.8, 'Un jardin privatif', 'aucun extérieur', out({}), out({ kind: 'jardin' })),
-  I('capped', 'capped', 'capped', 1, 'Un loyer plafonné', 'un bail classique au même prix', { capped: { kind: null } }, { capped: { kind: 'intermediate' } }),
-  I('c_supermarket', 'p_supermarket', 'supermarket', 1, 'Un supermarché à pied', (c, t) => unit('supermarket', t || thresholds('supermarket')), span('supermarket').a, span('supermarket').b, { curve: true }),
-  I('supermarket_ette', 'p_supermarket', 'supermarket', 0.5, 'Une supérette à 5 min à pied', 'aucun commerce à moins de 25 min', { area: { supermarket: { walk_min: 60, kind: 'supermarket' } } }, { area: { supermarket: { walk_min: 60, kind: 'supermarket' }, superette: { walk_min: 1 } } }),
-  I('c_pharmacy', 'c_pharmacy', 'pharmacy', 1, 'Une pharmacie à pied', (c, t) => unit('pharmacy', t || thresholds('pharmacy')), span('pharmacy').a, span('pharmacy').b, { curve: true }),
-  I('safety_violence', 'p_safety', 'safety', 0.75, 'Deux fois moins de violences que la moyenne', 'une commune dans la moyenne de la zone', avg({}), avg({ violence: { ratio: 0.5 } })),
-  I('safety_property', 'p_safety', 'safety', 0.25, 'Deux fois moins de vols et de cambriolages', 'une commune dans la moyenne de la zone', avg({}), avg({ property: { ratio: 0.5 } })),
+  I('paris_walk', 'p_paris', 'paris', 0.25, 'questions.item.paris_walk', 'questions.item.paris_walk.vs', parisAt(25, 'bike'), parisAt(25)),
+  I('c_surface', 'c_surface', 'surface', 1, 'questions.item.c_surface', (c, th) => unit('surface', th || thresholds('surface')), span('surface').a, span('surface').b, { curve: true }),
+  I('parking', 'p_parking', 'parking', 1, 'questions.item.parking', 'questions.item.parking.vs', { parking: 'no' }, { parking: 'yes' }),
+  I('parking_opt', 'p_parking', 'parking', 0.7, 'questions.item.parking_opt', 'questions.item.noSpace', { parking: 'no' }, { parking: 'optional' }),
+  I('parking_near', 'p_parking', 'parking', 0.2, 'questions.item.parking_near', 'questions.item.noSpace', { parking: 'no' }, { parking: 'nearby' }),
+  I('outdoor_balcony', 'p_outdoor', 'outdoor', 0.5, 'questions.item.outdoor_balcony', 'questions.item.noOutdoor', out({}), out({ kind: 'balcon' })),
+  I('outdoor', 'p_outdoor', 'outdoor', 0.7, 'questions.item.outdoor', 'questions.item.noOutdoor', out({}), out({ kind: 'terrasse' })),
+  I('outdoor_garden', 'p_outdoor', 'outdoor', 0.8, 'questions.item.outdoor_garden', 'questions.item.noOutdoor', out({}), out({ kind: 'jardin' })),
+  I('capped', 'capped', 'capped', 1, 'questions.item.capped', 'questions.item.capped.vs', { capped: { kind: null } }, { capped: { kind: 'intermediate' } }),
+  I('c_supermarket', 'p_supermarket', 'supermarket', 1, 'questions.item.c_supermarket', (c, th) => unit('supermarket', th || thresholds('supermarket')), span('supermarket').a, span('supermarket').b, { curve: true }),
+  I('supermarket_ette', 'p_supermarket', 'supermarket', 0.5, 'questions.item.supermarket_ette', 'questions.item.supermarket_ette.vs', { area: { supermarket: { walk_min: 60, kind: 'supermarket' } } }, { area: { supermarket: { walk_min: 60, kind: 'supermarket' }, superette: { walk_min: 1 } } }),
+  I('c_pharmacy', 'c_pharmacy', 'pharmacy', 1, 'questions.item.c_pharmacy', (c, th) => unit('pharmacy', th || thresholds('pharmacy')), span('pharmacy').a, span('pharmacy').b, { curve: true }),
+  I('safety_violence', 'p_safety', 'safety', 0.75, 'questions.item.safety_violence', 'questions.item.averageTown', avg({}), avg({ violence: { ratio: 0.5 } })),
+  I('safety_property', 'p_safety', 'safety', 0.25, 'questions.item.safety_property', 'questions.item.averageTown', avg({}), avg({ property: { ratio: 0.5 } })),
 ];
 // ---- rows of the overview: one tap each --------------------------------------------
 // A row with several items gives its importance to each of them (in the proportions `f`) until one is rated alone.
 // must: the hard filter proposed when the row is "Indispensable" (a suggestion, never applied alone).
 // old: ids of the former page whose answer the row takes over.
-const R = (id, group, ref, label, desc, more = {}) => ({ id, group, ref, label: typeof label === 'function' ? label : () => label, desc: typeof desc === 'function' ? desc : () => desc, ...more });
+// group: the name of the group, a stable value (GROUP_NAMES; groupName() says it in the active language).
+const R = (id, group, ref, label, desc, more = {}) => ({ id, group, ref, label: typeof label === 'function' ? label : () => t(label), desc: typeof desc === 'function' ? desc : () => t(desc), ...more });
+// a hard filter whose text is a key of the catalogue
+const mustOf = (key, cut) => ({ get text() { return t(key); }, ...cut });
+const cutWords = (none, some) => v => (v == null ? t(none) : t(some, { v: String(v) }));
+// i18n-ok-start: the names of the groups are stable values (custom criteria name theirs); groupName() translates them
+const TRIPS = 'Trajets', HOME = 'Logement', AREA = 'Quartier', COST = 'Coût';
+// i18n-ok-end
 export const ROWS = [
-  R('c_drive', 'Trajets', 'c_drive', driveRow('drive'), (c, t) => `${unit('drive', t.drive)}, le matin en heure de pointe`, { old: ['drive_15_25'],
-    must: cutAtLimit('drive', 'max', 'drive', v => (v == null ? 'Exclure les annonces trop loin en voiture' : `Exclure les annonces à plus de ${v} min de voiture`)) }),
-  R('p_paris', 'Trajets', 'c_paris', c => `${cap1(placeOf(c, 'paris'))} en transports`, (c, t) => `${unit('paris', t.paris)}, de la porte au quai`, { old: ['paris_30_45'], must: cutAtLimit('paris', 'max', 'paris', v => (v == null ? 'Exclure les annonces trop loin en transports' : `Exclure les annonces à plus de ${v} min en transports`)) }),
-  R('c_surface', 'Logement', 'c_surface', 'De la place', (c, t) => `${unit('surface', t.surface)}`, { old: ['surface_10'], must: cutAtLimit('surface', 'min', 'surface', v => (v == null ? 'Exclure les annonces trop petites' : `Exclure les annonces de moins de ${v} m²`)) }),
-  R('p_parking', 'Logement', 'parking', 'Une place de parking', 'Une place incluse dans le loyer, plutôt que la voiture dans la rue', { old: ['parking'], must: { text: 'Exclure les annonces sans parking', ...setCut('parking', {}) } }),
-  R('p_outdoor', 'Logement', 'outdoor', 'Un extérieur', "Une terrasse d'environ 10 m², plutôt qu'aucun extérieur", { old: ['outdoor'], must: { text: 'Exclure les annonces sans extérieur', ...setCut('outdoor', {}) } }),
-  R('capped', 'Logement', 'capped', 'Un loyer plafonné', "Bailleur institutionnel, loyer encadré dans la durée, plutôt qu'un bail classique au même prix", { old: ['capped'] }),
-  R('p_supermarket', 'Quartier', 'c_supermarket', 'Un supermarché à pied', (c, t) => `${unit('supermarket', t.supermarket)} à pied (un vrai supermarché)`, { old: ['supermarket_5_15'], must: cutAtLimit('supermarket', 'max', 'supermarket', v => (v == null ? "Exclure les annonces trop loin d'un supermarché" : `Exclure les annonces à plus de ${v} min à pied d'un supermarché`)) }),
-  R('c_pharmacy', 'Quartier', 'c_pharmacy', 'Une pharmacie à pied', (c, t) => `${unit('pharmacy', t.pharmacy)} à pied`, { old: ['pharmacy_5_15'] }),
-  R('p_safety', 'Quartier', 'safety_violence', 'Une commune plus sûre', "Deux fois moins de violences et de vols que la moyenne de la zone, plutôt qu'une commune dans la moyenne", { old: ['safety'] }),
+  R('c_drive', TRIPS, 'c_drive', driveRow('drive'), (c, th) => t('questions.row.c_drive.desc', { span: unit('drive', th.drive) }), { old: ['drive_15_25'],
+    must: cutAtLimit('drive', 'max', 'drive', cutWords('questions.must.drive', 'questions.must.driveMax')) }),
+  R('p_paris', TRIPS, 'c_paris', c => t('questions.row.p_paris', { place: cap1(placeOf(c, 'paris')) }), (c, th) => t('questions.row.p_paris.desc', { span: unit('paris', th.paris) }), { old: ['paris_30_45'], must: cutAtLimit('paris', 'max', 'paris', cutWords('questions.must.transit', 'questions.must.transitMax')) }),
+  R('c_surface', HOME, 'c_surface', 'questions.item.c_surface', (c, th) => `${unit('surface', th.surface)}`, { old: ['surface_10'], must: cutAtLimit('surface', 'min', 'surface', cutWords('questions.must.surface', 'questions.must.surfaceMin')) }),
+  R('p_parking', HOME, 'parking', 'questions.row.p_parking', 'questions.row.p_parking.desc', { old: ['parking'], must: mustOf('questions.must.parking', setCut('parking', {})) }),
+  R('p_outdoor', HOME, 'outdoor', 'questions.row.p_outdoor', 'questions.row.p_outdoor.desc', { old: ['outdoor'], must: mustOf('questions.must.outdoor', setCut('outdoor', {})) }),
+  R('capped', HOME, 'capped', 'questions.item.capped', 'questions.row.capped.desc', { old: ['capped'] }),
+  R('p_supermarket', AREA, 'c_supermarket', 'questions.item.c_supermarket', (c, th) => t('questions.row.p_supermarket.desc', { span: unit('supermarket', th.supermarket) }), { old: ['supermarket_5_15'], must: cutAtLimit('supermarket', 'max', 'supermarket', cutWords('questions.must.supermarket', 'questions.must.supermarketMax')) }),
+  R('c_pharmacy', AREA, 'c_pharmacy', 'questions.item.c_pharmacy', (c, th) => t('questions.row.c_pharmacy.desc', { span: unit('pharmacy', th.pharmacy) }), { old: ['pharmacy_5_15'] }),
+  R('p_safety', AREA, 'safety_violence', 'questions.row.p_safety', 'questions.row.p_safety.desc', { old: ['safety'] }),
 ];
-export const GROUP_NAMES = ['Trajets', 'Logement', 'Quartier'];
+export const GROUP_NAMES = [TRIPS, HOME, AREA];
+// A group or a family (GROUP_NAMES, FAMILIES) in the active language.
+const GROUP_KEY = { [TRIPS]: 'questions.group.trips', [HOME]: 'questions.group.home', [AREA]: 'questions.group.area', [COST]: 'questions.group.cost' };
+export const groupName = g => (GROUP_KEY[g] ? t(GROUP_KEY[g]) : String(g));
 export const ITEM_IDS = ITEMS.map(i => i.id);
 const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i])), ROW = Object.fromEntries(ROWS.map(r => [r.id, r]));
 export const itemOf = id => ITEM[id] || null;
@@ -218,16 +233,16 @@ export function setDestinations(dests) {
     if (!d || typeof d.id !== 'string' || d.role !== 'score' || SEED_DESTS.includes(d.id) || CURVES[d.id]) continue;
     const id = d.id, mode = d.mode || 'drive', transit = mode === 'transit', dd = destDefaults(mode);
     const par = s => s[id] || dd;
-    const how = transit ? 'en transports' : mode === 'bike' ? 'à vélo' : 'en voiture';
-    CURVES[id] = { unit: 'min', dynamic: true, comfortQ: mode === 'drive' ? driveQ(id) : c => `Jusqu'à combien de minutes ${how} pour rejoindre ${placeOf(c, id)} c'est parfait ?`,
-      botherQ: () => "À partir de combien de minutes c'est franchement trop loin ?",
+    const how = t(transit ? 'questions.how.transit' : mode === 'bike' ? 'questions.how.bike' : 'questions.how.drive');
+    CURVES[id] = { unit: 'min', dynamic: true, comfortQ: mode === 'drive' ? driveQ(id) : c => t('questions.curve.dest.comfort', { how, place: placeOf(c, id) }),
+      botherQ: () => t('questions.curve.paris.bother'),
       comfort: transit ? [15, 20, 25, 30, 35] : [5, 10, 15, 20, 25], bother: transit ? [40, 45, 50, 60, 75] : [25, 30, 35, 40, 45],
-      def: s => (mode === 'drive' ? [par(s).plateau, 40] : [par(s).full, par(s).zero]), note: transit ? 'De la porte au quai : marche, attente et train compris.' : null };
+      def: s => (mode === 'drive' ? [par(s).plateau, 40] : [par(s).full, par(s).zero]), note: transit ? t('questions.curve.transit.note') : null };
     AT[id] = x => () => ({ dest: { [id]: transit ? { mode, door: { offpeak: { min: x }, peak: { min: x } }, complete: true } : { mode, mid: x, lo: x, hi: x, estimate: false } } });
-    MODERATE[id] = [transit ? 30 : 15, transit ? 45 : 30, (v, c) => `${cap1(placeOf(c, id))} en ${v} min ${how}${forWho(c, id)}`];
-    const it = I('c_' + id, 'c_' + id, id, 1, c => `Rejoindre vite ${placeOf(c, id)} ${how}${forWho(c, id)}`, (c, t) => unit(id, t || thresholds(id)), span(id).a, span(id).b, { curve: true, dynamic: true, how });
-    const row = R('c_' + id, 'Trajets', 'c_' + id, mode === 'drive' ? driveRow(id) : c => `${cap1(placeOf(c, id))} ${how}`, (c, t) => unit(id, t[id] || thresholds(id)),
-      { dynamic: true, must: cutAtLimit(id, 'max', id, v => (v == null ? `Exclure les annonces trop loin ${how}` : `Exclure les annonces à plus de ${v} min ${how}`)) });
+    MODERATE[id] = [transit ? 30 : 15, transit ? 45 : 30, (v, c) => t('questions.moderate.dest', { place: cap1(placeOf(c, id)), v: String(v), how, who: forWho(c, id) })];
+    const it = I('c_' + id, 'c_' + id, id, 1, c => t('questions.item.dest', { place: placeOf(c, id), how, who: forWho(c, id) }), (c, th) => unit(id, th || thresholds(id)), span(id).a, span(id).b, { curve: true, dynamic: true, how });
+    const row = R('c_' + id, TRIPS, 'c_' + id, mode === 'drive' ? driveRow(id) : c => t('questions.row.dest', { place: cap1(placeOf(c, id)), how }), (c, th) => unit(id, th[id] || thresholds(id)),
+      { dynamic: true, must: cutAtLimit(id, 'max', id, v => (v == null ? t('questions.must.dest', { how }) : t('questions.must.destMax', { v: String(v), how }))) });
     ITEMS.splice(at++, 0, it); ROWS.splice(rowAt++, 0, row); ITEM[it.id] = it; ROW[row.id] = row;
     KEYS.push(id); FAMILIES[0][1].push(id);
   }
@@ -260,10 +275,12 @@ export function setCustomCriteria(list) {
     // a criterion of mode "like" is a line of the likes track, not a weighted row (docs/ARCHITECTURE.md §9.2)
     if (q.mode === 'like') { if (!FEATURE[q.id]) { const f = { id: q.id, label: String(q.label || q.id), must: null, dynamic: true, custom: true }; FEATURES.push(f); FEATURE[q.id] = f; } continue; }
     const id = q.id, good = q.polarity !== 'bad', label = String(q.label || id);
-    const group = GROUP_NAMES.includes(q.group) ? q.group : 'Logement';
+    const group = GROUP_NAMES.includes(q.group) ? q.group : HOME;
     const yes = { custom: { [id]: 1 } }, no = { custom: { [id]: 0 } };
-    const it = I(id, id, id, 1, q.itemLabel || label, q.vs || 'pas le cas', good ? no : yes, good ? yes : no, { dynamic: true, custom: true });
-    const row = R(id, group, id, label, String(q.phrase || ''), { dynamic: true, custom: true, must: { text: String(q.mustText || "Écarter les annonces où ce n'est pas le cas"), ...setCut(id, {}) } });
+    // the household's own words (label, phrase) are never translated
+    const itemLabel = q.itemLabel || label, phrase = String(q.phrase || ''), vs = q.vs ? () => q.vs : () => t('questions.custom.vs');
+    const it = I(id, id, id, 1, () => itemLabel, vs, good ? no : yes, good ? yes : no, { dynamic: true, custom: true });
+    const row = R(id, group, id, () => label, () => phrase, { dynamic: true, custom: true, must: q.mustText ? { text: String(q.mustText), ...setCut(id, {}) } : mustOf('questions.custom.must', setCut(id, {})) });
     ITEMS.push(it); ROWS.push(row); ITEM[id] = it; ROW[id] = row;
     KEYS.push(id); (FAMILIES.find(f => f[0] === group) || FAMILIES[1])[1].push(id);
   }
@@ -293,14 +310,11 @@ export const pairKey = (a, b) => { const [x, y] = ITEM_IDS.indexOf(a) <= ITEM_ID
 // ---- likes and dislikes -----------------------------------------------------------
 // Features that are no criterion of the score, on a track from -4 to +4. feature: the key of scoring.js (featuresOf).
 // must: the hard filter proposed at "rédhibitoire".
-export const BIPOLAR = ['Rédhibitoire', 'Ça me gêne beaucoup', 'Ça me gêne', 'Ça me gêne un peu', "Ça m'est égal", 'Un petit plus', "J'aime", "J'aime beaucoup", "J'adore"];
-export const FEATURES = [
-  { id: 'ground_floor', label: 'Un rez-de-chaussée sans jardin', must: { text: 'Exclure les rez-de-chaussée sans jardin', ...setCut('ground_floor', {}) } },
-  { id: 'top_floor', label: 'Le dernier étage', must: { text: 'Exclure les derniers étages', ...setCut('top_floor', {}) } },
-  { id: 'high_floor', label: 'Un étage élevé (4e ou plus)', must: { text: 'Exclure les étages élevés (4e ou plus)', ...setCut('high_floor', {}) } },
-  { id: 'cellar', label: 'Une cave', must: null },
-];
-export const likeText = x => (isNum(x) ? BIPOLAR[clampN(Math.round(x), -4, 4) + 4] : 'pas encore répondu');
+const like = i => t(`questions.like.${i}`);           // i: 0 ("rédhibitoire") .. 8 ("j'adore")
+export const BIPOLAR = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(like);
+const feature = (id, must) => ({ id, get label() { return t(`questions.feature.${id}`); }, must: must ? mustOf(`questions.must.${id}`, setCut(id, {})) : null });
+export const FEATURES = [feature('ground_floor', true), feature('top_floor', true), feature('high_floor', true), feature('cellar', false)];
+export const likeText = x => (isNum(x) ? like(clampN(Math.round(x), -4, 4) + 4) : t('questions.like.none'));
 // -4..+4 as a signed value on the importance scale: 1 = "un petit plus" (position 200) ... 4 = "très important" (500);
 // under half a mark either way it is "égal".
 export const likeValue = x => (isNum(x) && Math.abs(x) >= 0.5 ? Math.sign(x) * valueOf(100 + Math.abs(x) * 100) : 0);
@@ -521,7 +535,7 @@ export function setWeight(weights, key, value) {
   return { ...rest, [key]: v };
 }
 // The four families the weights add up into; "Coût" alone is the price against everything else.
-export const FAMILIES = [['Trajets', ['drive', 'paris']], ['Logement', ['surface', 'parking', 'outdoor', 'capped']], ['Coût', ['cost']], ['Quartier', ['safety', 'supermarket', 'pharmacy']]];
+export const FAMILIES = [[TRIPS, ['drive', 'paris']], [HOME, ['surface', 'parking', 'outdoor', 'capped']], [COST, ['cost']], [AREA, ['safety', 'supermarket', 'pharmacy']]];
 export function familyShares(weights) { const w = norm100(weights); return Object.fromEntries(FAMILIES.map(([f, ks]) => [f, ks.reduce((a, k) => a + w[k], 0)])); }
 // One family set to `value` points out of 100: its criteria keep their proportions inside it, the other families
 // keep theirs and share the rest. The four always add up to 100.
@@ -625,8 +639,8 @@ export function decodeChoices(v) {
 }
 // The two situations of a scenario: moderate and concrete (15 against 30 minutes, not the two ends of the curve).
 // {better, worse, delta}: the two texts and the difference of note between them with the given settings.
-const MODERATE = { drive: [15, 30, (v, c) => `${v} min de voiture${toDest(c, 'drive')}${forWho(c, 'drive')}`], paris: [30, 45, (v, c) => `${cap1(placeOf(c, 'paris'))} en ${v} min`], surface: [80, 70, v => `${v} m² de surface`],
-  supermarket: [5, 15, v => `Supermarché à ${v} min à pied`], pharmacy: [5, 15, v => `Pharmacie à ${v} min à pied`] };
+const MODERATE = { drive: [15, 30, (v, c) => t('questions.moderate.drive', { v: String(v), to: toDest(c, 'drive'), who: forWho(c, 'drive') })], paris: [30, 45, (v, c) => t('questions.moderate.paris', { place: cap1(placeOf(c, 'paris')), v: String(v) })], surface: [80, 70, v => t('questions.moderate.surface', { v: String(v) })],
+  supermarket: [5, 15, v => t('questions.moderate.supermarket', { v: String(v) })], pharmacy: [5, 15, v => t('questions.moderate.pharmacy', { v: String(v) })] };
 export function scenarioOf(itemId, settings = DEFAULTS, c = null) {
   const it = ITEM[itemId], m = it.curve ? MODERATE[it.crit] : null;
   if (!m) { const vs = it.vs(c, null); return { better: it.label(c), worse: vs.charAt(0).toUpperCase() + vs.slice(1), delta: Math.max(0, situation(it, settings).delta) }; }
@@ -687,9 +701,10 @@ export function costSuggestion(ans, settings = DEFAULTS) {
 // ---- in your own words, and reactions to real listings ---------------------------------
 // Open prompts; the text is stored by the dashboard and read later by a job (app: `python -m appart answer-notes`)
 // that only SUGGESTS: adjustments [{item, direction: more | less | like | dislike, strength 1..3, quote}], filters.
-export const PROMPTS = ["Décris l'appartement idéal en deux phrases", "Qu'est-ce qui t'a fait fuir dans un appart visité ?", "Qu'est-ce qu'on a oublié de te demander ?", 'Autre chose à dire ?'];
+// The prompt is stored with the text, in the language it was asked in.
+export const PROMPTS = [0, 1, 2, 3].map(i => t(`questions.prompt.${i}`));
 // What the job may refer to: ids and labels of the items and of the features, nothing else.
-export const catalog = c => [...ITEMS.map(i => ({ id: i.id, label: i.curve ? `${i.label(c)} (${i.vs(c, thresholds(i.crit))})` : `${i.label(c)} (plutôt que ${i.vs(c, null)})` })), ...FEATURES.map(f => ({ id: f.id, label: f.label }))];
+export const catalog = c => [...ITEMS.map(i => ({ id: i.id, label: i.curve ? `${i.label(c)} (${i.vs(c, thresholds(i.crit))})` : t('questions.catalog.rather', { label: i.label(c), vs: i.vs(c, null) }) })), ...FEATURES.map(f => ({ id: f.id, label: f.label }))];
 const FEATURE = Object.fromEntries(FEATURES.map(f => [f.id, f]));      // setCustomCriteria keeps it in step
 // The answer to store for a step on a target: {item} or {row} (importance, `steps` quarters of a mark up or down) or
 // {feature} (`steps` marks toward "j'adore" or "rédhibitoire"). From what the profile said so far (res = resolve()).
@@ -710,43 +725,52 @@ export function suggestionWrite(res, s, filter = false) {
   if (filter) { const w = nudgeWrite(res, { item: s.item }, 0); return { key: w.key, value: POS_MAX }; }
   return nudgeWrite(res, { item: s.item }, up ? n : -n);
 }
+// What a suggestion of the job bears on: the label of its item or feature (its id when it is unknown).
+export const suggestionLabel = (s, c) => (FEATURE[s.item] ? FEATURE[s.item].label : ITEM[s.item] ? ITEM[s.item].label(c) : s.item);
+const DIRECTIONS = ['more', 'less', 'like', 'dislike'];
 export function suggestionText(s, c) {
-  const label = FEATURE[s.item] ? FEATURE[s.item].label : ITEM[s.item] ? ITEM[s.item].label(c) : s.item, much = ['', 'un peu', 'nettement', 'beaucoup'][clampN(s.strength || 1, 1, 3)];
-  return `${label} : ${{ more: `compte ${much} plus`, less: `compte ${much} moins`, like: `te plaît ${much}`, dislike: `te gêne ${much}` }[s.direction] || ''}`;
+  const label = suggestionLabel(s, c), n = clampN(s.strength || 1, 1, 3);
+  return DIRECTIONS.includes(s.direction) ? t(`questions.suggest.${s.direction}.${n}`, { label }) : t('questions.suggest.none', { label });
 }
 // Chips of a real listing: what it has, in a few words, each pointing at an item, a row or a feature. good: whether
 // it is the pleasant side of the thing (a parking space) or the other (no parking). l: a listing of the dashboard,
 // r: its score() result.
 // c: the context of the texts (destinations' labels).
+// i18n-ok-start: the kinds of outdoor space are values read in French listings
+const OUTDOOR_CHIP = { balcon: ['outdoor_balcony', 'questions.chip.balcony'], terrasse: ['outdoor', 'questions.chip.terrace'], jardin: ['outdoor_garden', 'questions.chip.garden'] };
+// i18n-ok-end
 export function chipsOf(l, r, c = null) {
   const out = [], add = (id, text, target, good) => out.push({ id, text, target, good });
   const sub = k => (r.subs[k] ? r.subs[k].sub : 0);
-  if (r.subs.drive && l.drive && isNum(l.drive.mid)) add('drive', `${Math.round(l.drive.mid)} min de voiture${toDest(c, 'drive')}`, { row: 'c_drive' }, sub('drive') >= 0.5);
-  if (r.subs.paris && r.subs.paris.best && isNum(r.subs.paris.best.minutes)) add('paris', `${cap1(placeOf(c, 'paris'))} en ${Math.round(r.subs.paris.best.minutes)} min`, { row: 'p_paris' }, sub('paris') >= 0.5);
+  const min = x => String(Math.round(x));
+  if (r.subs.drive && l.drive && isNum(l.drive.mid)) add('drive', t('questions.chip.drive', { v: min(l.drive.mid), to: toDest(c, 'drive') }), { row: 'c_drive' }, sub('drive') >= 0.5);
+  if (r.subs.paris && r.subs.paris.best && isNum(r.subs.paris.best.minutes)) add('paris', t('questions.moderate.paris', { place: cap1(placeOf(c, 'paris')), v: min(r.subs.paris.best.minutes) }), { row: 'p_paris' }, sub('paris') >= 0.5);
   for (const it of ITEMS.filter(i => i.dynamic)) {
     const x = r.subs[it.crit], v = l.dest && l.dest[it.crit];
-    const min = x && !x.unknown ? (x.best && isNum(x.best.minutes) ? x.best.minutes : v && isNum(v.mid) ? v.mid : null) : null;
-    if (min != null) add(it.crit, `${cap1(placeOf(c, it.crit))} en ${Math.round(min)} min ${it.how}`, { row: it.row }, x.sub >= 0.5);
+    const m = x && !x.unknown ? (x.best && isNum(x.best.minutes) ? x.best.minutes : v && isNum(v.mid) ? v.mid : null) : null;
+    if (m != null) add(it.crit, t('questions.chip.dest', { place: cap1(placeOf(c, it.crit)), v: min(m), how: it.how }), { row: it.row }, x.sub >= 0.5);
   }
   const sf = surfaceOf(l); if (sf.used != null) add('surface', `${Math.round(sf.used)} m²`, { row: 'c_surface' }, sub('surface') >= 0.5);
-  if (l.parking === 'yes') add('parking', 'parking inclus', { row: 'p_parking' }, true); else if (l.parking === 'no') add('parking', 'pas de parking', { row: 'p_parking' }, false);
+  if (l.parking === 'yes') add('parking', t('questions.chip.parking'), { row: 'p_parking' }, true); else if (l.parking === 'no') add('parking', t('questions.chip.noParking'), { row: 'p_parking' }, false);
   const od = outdoorOf(l);
-  if (od.known && od.kind) add('outdoor', od.kind, { item: { balcon: 'outdoor_balcony', terrasse: 'outdoor', jardin: 'outdoor_garden' }[od.kind] }, true);
-  else if (od.known) add('outdoor', 'aucun extérieur', { row: 'p_outdoor' }, false);
+  // the kind is a value of the listing (balcon, terrasse, jardin), shown in the active language
+  if (od.known && od.kind) add('outdoor', OUTDOOR_CHIP[od.kind] ? t(OUTDOOR_CHIP[od.kind][1]) : od.kind, { item: OUTDOOR_CHIP[od.kind] ? OUTDOOR_CHIP[od.kind][0] : undefined }, true);
+  else if (od.known) add('outdoor', t('questions.chip.noOutdoor'), { row: 'p_outdoor' }, false);
   const ft = featuresOf(l);
-  if (ft.ground_floor) add('ground_floor', 'rez-de-chaussée', { feature: 'ground_floor' }, false);
-  if (ft.top_floor) add('top_floor', 'dernier étage', { feature: 'top_floor' }, false);
-  if (ft.high_floor) add('high_floor', `${l.floor}e étage`, { feature: 'high_floor' }, false);
-  if (ft.cellar) add('cellar', 'cave', { feature: 'cellar' }, true);
-  const sm = l.area && l.area.supermarket; if (sm && isNum(sm.walk_min)) add('supermarket', `supermarché à ${Math.round(sm.walk_min)} min à pied`, { row: 'p_supermarket' }, sub('supermarket') >= 0.5);
-  if (l.capped && l.capped.kind === 'intermediate') add('capped', 'loyer plafonné', { row: 'capped' }, true);
+  if (ft.ground_floor) add('ground_floor', t('questions.chip.groundFloor'), { feature: 'ground_floor' }, false);
+  if (ft.top_floor) add('top_floor', t('questions.chip.topFloor'), { feature: 'top_floor' }, false);
+  if (ft.high_floor) add('high_floor', t('questions.chip.floor', { n: String(l.floor) }), { feature: 'high_floor' }, false);
+  if (ft.cellar) add('cellar', t('questions.chip.cellar'), { feature: 'cellar' }, true);
+  const sm = l.area && l.area.supermarket; if (sm && isNum(sm.walk_min)) add('supermarket', t('questions.chip.supermarket', { v: min(sm.walk_min) }), { row: 'p_supermarket' }, sub('supermarket') >= 0.5);
+  if (l.capped && l.capped.kind === 'intermediate') add('capped', t('questions.chip.capped'), { row: 'capped' }, true);
   return out;
 }
 // ---- how tempting a real listing is, and what that says about the formula -------------
 // The person first says how much the listing tempts them, on one continuous track (APPEAL: 5 marks, 0..1), without
 // seeing its score. Then, optionally, taps only the chips that counted: neutral -> 'pro' -> 'con' -> neutral.
-export const APPEAL = ['Pas du tout', 'Bof', 'Pourquoi pas', 'Ça me plaît', 'Je veux la visiter'];
-export const appealText = v => (isNum(v) ? APPEAL[clampN(Math.round(v * 4), 0, 4)] : 'pas encore répondu');
+const appeal = i => t(`questions.appeal.${i}`);
+export const APPEAL = [0, 1, 2, 3, 4].map(appeal);
+export const appealText = v => (isNum(v) ? appeal(clampN(Math.round(v * 4), 0, 4)) : t('questions.like.none'));
 export const chipCycle = state => (state === 'pro' ? 'con' : state === 'con' ? null : 'pro');
 // A stored note as a reaction: {key, profile, appeal, pros, cons, score, at}; null when it is not one (a listing only
 // passed, a free text).
@@ -862,15 +886,16 @@ export function sayings(res, c) {
   const lines = [];
   for (let l = LEVEL_MUST; l >= 0; l--) {
     const rows = ROWS.filter(r => res.rows[r.id] && levelOf(res.rows[r.id].pos) === l);
-    if (rows.length) lines.push({ level: l, rows: rows.map(r => r.id), text: `${LEVELS[l]}${l ? ' pour toi' : ''} : ${rows.map(r => low(r.label(c))).join(', ')}.` });
+    if (rows.length) lines.push({ level: l, rows: rows.map(r => r.id), text: t(l ? 'questions.saying.level' : 'questions.saying.level0', { level: level(l), rows: rows.map(r => low(r.label(c))).join(', ') }) });
   }
-  for (const ft of FEATURES) if (ft.id in (res.likes || {})) lines.push({ feature: ft.id, text: `${ft.label} : ${low(likeText(res.likes[ft.id]))}.` });
+  for (const ft of FEATURES) if (ft.id in (res.likes || {})) lines.push({ feature: ft.id, text: t('questions.saying.like', { label: ft.label, like: low(likeText(res.likes[ft.id])) }) });
   const f = fit(res).values;
   for (const r of ROWS.filter(x => x.multi)) {
     const its = itemsOf(r.id).filter(i => f[i.id] > 0 && !i.curve); if (its.length < 2) continue;
     const hi = its.reduce((a, b) => (f[b.id] > f[a.id] ? b : a)), lo = its.reduce((a, b) => (f[b.id] < f[a.id] ? b : a)), ratio = f[hi.id] / f[lo.id];
     const told = its.some(i => res.items[i.id].src === 'own' || res.items[i.id].own) || res.pairs.some(p => ITEM[p.a].row === r.id && ITEM[p.b].row === r.id);
-    if (told && ratio >= 1.3) lines.push({ rows: [r.id], detail: true, text: `${hi.label(c)} compte environ ${ratio >= 1.75 ? `${Math.round(ratio)} fois` : 'une fois et demie'} plus ${/^[aeiouyhéèà]/i.test(lo.label(c)) ? "qu'" : 'que '}${low(lo.label(c))}.` });
+    const vowel = /^[aeiouyhéèà]/i.test(lo.label(c)), key = `questions.saying.${ratio >= 1.75 ? 'times' : 'half'}${vowel ? 'Vowel' : ''}`;
+    if (told && ratio >= 1.3) lines.push({ rows: [r.id], detail: true, text: t(key, { a: hi.label(c), n: String(Math.round(ratio)), b: low(lo.label(c)) }) });
   }
   return lines;
 }
