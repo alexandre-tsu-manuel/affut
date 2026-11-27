@@ -50,8 +50,6 @@ const PENDING = new Set([
   'web/static/js/mapview.js',
   'web/static/js/market.js',
   'web/static/js/panel.js',
-  'web/static/js/questions.js',
-  'web/static/js/questionsview.js',
   'web/static/js/raillines.js',
   'web/static/js/ratingview.js',
   'web/static/js/scoring.js',
