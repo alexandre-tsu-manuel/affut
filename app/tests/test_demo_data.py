@@ -11,6 +11,7 @@ charges, property tax unknown for some, kinds of sale) for a household that buys
 """
 import hashlib
 import json
+import math
 import re
 import sqlite3
 import subprocess
@@ -468,3 +469,72 @@ def test_the_adapter_serves_the_sales(buy):
                        and l["rent"] is None and l["sale_kind"] in adapter.SALE_KINDS for l in out)
     assert any(l["sale_kind_reason"] for l in out if l["sale_kind"] != "standard")
     assert any(l["condo_fees_year"] for l in out) and any(l["property_tax_year"] is None for l in out)
+
+
+# ------------------------------------------------------------------------------------ synthetic driving isochrones
+def _script():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("make_demo_data_iso", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _km_ring(mod, ring):
+    kx = mod._kx(mod.WORKPLACE["lat"])
+    return [((lo - mod.WORKPLACE["lon"]) * kx, (la - mod.WORKPLACE["lat"]) * mod.KY) for lo, la in ring]
+
+
+def _crosses(p1, p2, p3, p4) -> bool:
+    d = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    return d(p1, p2, p3) * d(p1, p2, p4) < 0 and d(p3, p4, p1) * d(p3, p4, p2) < 0
+
+
+def _simple(pts) -> bool:
+    n = len(pts) - 1
+    segs = [(pts[i], pts[i + 1]) for i in range(n)]
+    return not any(_crosses(*segs[i], *segs[j]) for i in range(n) for j in range(i + 2, n) if not (i == 0 and j == n - 1))
+
+
+def test_isochrones_are_two_nested_simple_irregular_polygons(runs):
+    mod = _script()
+    doc = json.loads((runs["a"] / "data" / "iso_drive.geojson").read_text(encoding="utf-8"))
+    feats = {f["properties"]["rush_min"]: f for f in doc["features"]}
+    assert sorted(feats) == [30, 45] and all(f["geometry"]["type"] == "Polygon" for f in feats.values())
+    rings = {m: feats[m]["geometry"]["coordinates"][0] for m in feats}
+    assert all(r[0] == r[-1] and len(r) > 100 for r in rings.values())
+    km = {m: _km_ring(mod, r) for m, r in rings.items()}
+    assert all(_simple(p) for p in km.values())
+    # nesting: every vertex of the 30 minute outline is inside the 45 minute one (both are star-shaped around the workplace)
+    inside = lambda pt, poly: sum((a[1] > pt[1]) != (b[1] > pt[1]) and pt[0] < a[0] + (pt[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
+                                  for a, b in zip(poly, poly[1:])) % 2 == 1
+    assert all(inside(p, km[45]) for p in km[30])
+    for minutes, expect in ((30, mod.COVERAGE_RADIUS_KM * 0.6), (45, mod.COVERAGE_RADIUS_KM)):
+        radii = [math.hypot(*p) for p in km[minutes][:-1]]
+        mean = sum(radii) / len(radii)
+        assert abs(mean - expect) < 0.05 * expect                       # same reach as the former discs
+        sd = (sum((r - mean) ** 2 for r in radii) / len(radii)) ** 0.5
+        assert sd / mean > 0.06, "the outline is a circle"
+        assert max(radii) > 1.2 * min(radii)
+
+
+def test_isochrones_are_deterministic_for_a_seed():
+    mod = _script()
+    assert mod.iso_rings() == mod.iso_rings() and mod.iso_radii("a") == mod.iso_radii("a")
+    assert mod.iso_radii("a") != mod.iso_radii("b")
+    r30, r45 = mod.iso_radii("b")
+    assert all(a < 0.91 * b for a, b in zip(r30, r45))
+
+
+def test_listing_drive_times_agree_with_the_outlines(runs):
+    mod = _script()
+    rows = _rows(runs["a"] / "var" / "appart.db", "SELECT lat, lon, data FROM listings l JOIN features_dest f "
+                 "ON f.listing_id = l.id AND f.destination_id = 'drive' WHERE lat IS NOT NULL")
+    assert rows
+    for lat, lon, data in rows:
+        minutes = json.loads(data)["minutes"]
+        assert (minutes <= 30) == mod.in_zone(lat, lon, 30) and (minutes <= 45) == mod.in_zone(lat, lon, 45)
+    scope = json.loads((runs["a"] / "data" / "communes_scope.json").read_text(encoding="utf-8"))["communes"]
+    shares = [c["share_inside_zone"] for c in scope]
+    assert scope and all(0.0 <= x <= 1.0 for x in shares) and max(shares) == 1.0 and min(shares) < 0.5   # real shares
