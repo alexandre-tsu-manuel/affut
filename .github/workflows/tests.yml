@@ -1,6 +1,6 @@
-# The four test suites of the repository. No step reaches a listing site: the tests read anonymised pages from
-# app/tests/fixtures/ and build a synthetic reference with scripts/make_demo_data.py. Network access is only used to
-# install the tools and the locked dependencies (uv.lock) from their registries.
+# The four test suites of the repository, and a smoke test of the demo. No step reaches a listing site: the tests read
+# anonymised pages from app/tests/fixtures/ and build a synthetic reference with scripts/make_demo_data.py. Network
+# access is only used to install the tools and the locked dependencies (uv.lock) from their registries.
 name: tests
 
 on:
@@ -14,46 +14,116 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  UV_VERSION: "0.13.7"      # the same minor version as deploy/Dockerfile
+
 jobs:
   python:
-    name: ${{ matrix.project }} (pytest)
+    name: ${{ matrix.project }} (pytest, Python ${{ matrix.python }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         project: [app, web]
+        # the lowest supported version, the one of the Docker image (deploy/Dockerfile), the highest tested
+        python: ["3.12", "3.14", "3.15"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.3.3      # no moving major tag for this action
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
       - name: Install Python
-        run: uv python install 3.12
-      - name: Install locked dependencies
-        working-directory: ${{ matrix.project }}
-        run: uv sync --frozen --python 3.12
+        run: uv python install ${{ matrix.python }}
+      # also for web/: its tests build the demo data in the environment of app/, offline (tests/test_integration.py)
+      - name: Install the locked dependencies of app/
+        working-directory: app
+        run: uv sync --frozen
+      - name: Install the locked dependencies of web/
+        if: matrix.project == 'web'
+        working-directory: web
+        run: uv sync --frozen
+      # each failing test also becomes an annotation (public, unlike the log)
       - name: pytest
         working-directory: ${{ matrix.project }}
-        run: uv run --frozen pytest -q
+        run: |
+          uv run --frozen pytest -q -ra | tee "$RUNNER_TEMP/pytest.txt"
+          status=${PIPESTATUS[0]}
+          grep -E '^(FAILED|ERROR) ' "$RUNNER_TEMP/pytest.txt" | head -20 | sed 's/^/::error title=pytest::/'
+          exit "$status"
 
   node:
-    name: ${{ matrix.project }} (node --test)
+    name: ${{ matrix.project }} (node --test, Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         project: [web, extension]
+        # the lowest version docs/INSTALL.md names (Node.js 20, past its end of life, misses the clustering budget of
+        # tests/cluster.test.js on a hosted runner), the current LTS
+        node: [22, 24]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
+      # each failing test also becomes an annotation (public, unlike the log)
       - name: node --test
         working-directory: ${{ matrix.project }}
-        run: node --test
+        run: |
+          status=0
+          node --test --test-reporter=spec --test-reporter-destination=stdout \
+                      --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/node.tap" || status=$?
+          grep -E '^ *not ok ' "$RUNNER_TEMP/node.tap" | head -20 | sed -E 's/^ *not ok [0-9]+ - /::error title=node --test::/'
+          exit "$status"
+
+  demo:
+    name: demo (scripts/run_demo.sh, then GET /healthz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3      # no moving major tag for this action
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - name: Install Python
+        run: uv python install 3.12
+      - name: Build the demo data and serve it, as the README says
+        run: |
+          set -euo pipefail
+          port=8800
+          log="$(mktemp)"
+          DEMO_LISTINGS=120 setsid scripts/run_demo.sh "$port" > "$log" 2>&1 &
+          pid=$!
+          stop() {
+            kill -- -"$pid" 2>/dev/null || true
+            for _ in $(seq 1 50); do kill -0 -- -"$pid" 2>/dev/null || break; sleep 0.2; done
+          }
+          trap stop EXIT
+          for _ in $(seq 1 300); do
+            curl -fsS "http://127.0.0.1:$port/healthz" > /dev/null 2>&1 && break
+            if ! kill -0 "$pid" 2>/dev/null; then cat "$log"; echo "::error::the demo stopped before serving"; exit 1; fi
+            sleep 1
+          done
+          cat "$log"
+          test "$(curl -fsS "http://127.0.0.1:$port/healthz")" = '{"ok":true}'
+          curl -fsS -o /dev/null -w "GET / %{http_code}\n" "http://localhost:$port/"
+          n="$(curl -fsS "http://localhost:$port/api/listings" \
+               | python3 -c "import json, sys; d = json.load(sys.stdin); print(len(d['listings'] if isinstance(d, dict) else d))")"
+          echo "listings served: $n"
+          test "$n" -gt 0

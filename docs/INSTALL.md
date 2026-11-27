@@ -23,8 +23,9 @@ proxy · first sign-in · scheduled tasks · update and backup · troubleshootin
 - An account with at least one identity provider (Google, Microsoft, GitHub, GitLab, or an OIDC server of your own),
   to create the sign-in application there: [SSO.md](SSO.md). Affût has no local password.
 - With Docker: Docker Engine and the Compose plugin 2.24 or newer.
-- Without Docker: Python 3.12 or newer, [uv](https://docs.astral.sh/uv/), systemd, nginx or Caddy.
-- Optional: Node.js 20 or newer to run the JavaScript tests.
+- Without Docker: Python 3.12 or newer (tested on 3.12, 3.14 and 3.15), [uv](https://docs.astral.sh/uv/), systemd,
+  nginx or Caddy.
+- Optional: Node.js 22 or newer to run the JavaScript tests.
 - Optional: a language model. **Affût works fully without any model**; with one, it also completes the listing
   sheets and evaluates the criteria that read text or photos (section 2.4).
 

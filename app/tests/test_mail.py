@@ -631,7 +631,8 @@ def test_mask_user():
 # ---- mail check: a fake IMAP server on the loopback, real imaplib --------------------------------
 class FakeImapServer:
     """A minimal IMAP4rev1 server: every command line is recorded; only the read-only commands are answered
-    (CAPABILITY, which imaplib itself sends on connect, then the five of the poller), anything else gets BAD.
+    (CAPABILITY, which imaplib sends by itself, on connect or after LOGIN, and the five of the poller), anything else
+    gets BAD.
     Folders: {name: {uid: raw message}}."""
 
     def __init__(self, folders, refuse_login=False):
@@ -710,9 +711,10 @@ def test_mail_check_is_read_only_and_reports_what_it_sees(cfg, tmp_path, monkeyp
     out = "\n".join(lines)
     assert code == 0, out
     names = [cmd for cmd, _ in srv.commands]
-    # CAPABILITY: the handshake imaplib sends by itself on connect, before LOGIN
-    assert names[0] == "CAPABILITY" and names.count("CAPABILITY") == 1
-    assert set(names) == {"CAPABILITY", "LOGIN", "EXAMINE", "UID SEARCH", "UID FETCH", "LOGOUT"}
+    # CAPABILITY, once, sent by imaplib itself: on connect, before LOGIN, up to Python 3.14; from 3.15 it reads the
+    # greeting's "[CAPABILITY ...]" instead and asks again right after LOGIN (the server's OK carries no list)
+    assert names.count("CAPABILITY") == 1 and names.index("CAPABILITY") in (0, names.index("LOGIN") + 1)
+    assert set(names) - {"CAPABILITY"} == {"LOGIN", "EXAMINE", "UID SEARCH", "UID FETCH", "LOGOUT"}
     assert all(rest.endswith("(BODY.PEEK[])") for cmd, rest in srv.commands if cmd == "UID FETCH")
     assert names.count("UID FETCH") == 4 and names[-1] == "LOGOUT"
     # nothing written: no mail folder, no database

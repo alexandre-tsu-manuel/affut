@@ -30,15 +30,19 @@ def capture(url: str) -> dict:
 @pytest.fixture(scope="module")
 def demo_dir(tmp_path_factory) -> Path:
     """The demo data, written by scripts/make_demo_data.py in the environment of app/ (its database needs numpy,
-    which the web environment does not have): uv, offline, from the lock file."""
+    which the web environment does not have): uv, offline, from the lock file. The environment of app/ must be
+    installed first (uv sync --frozen in app/), or its packages be in uv's cache."""
     uv = shutil.which("uv")
     if not uv:
         pytest.skip("uv absent: the demo data are written in the environment of app/")
     out = tmp_path_factory.mktemp("demo")
     root = adapter.ROOT
-    subprocess.run([uv, "run", "--frozen", "--offline", "--quiet", "--project", str(root / "app"), "python",
-                    str(root / "scripts" / "make_demo_data.py"), "--out", str(out), "--listings", "80"],
-                   check=True, cwd=root, capture_output=True, timeout=300)
+    r = subprocess.run([uv, "run", "--frozen", "--offline", "--quiet", "--project", str(root / "app"), "python",
+                        str(root / "scripts" / "make_demo_data.py"), "--out", str(out), "--listings", "80"],
+                       cwd=root, capture_output=True, text=True, timeout=300)
+    if r.returncode:
+        pytest.fail(f"make_demo_data.py failed in the environment of app/ (installed? uv sync --frozen in app/):\n"
+                    f"{r.stderr[-3000:]}", pytrace=False)
     assert (out / "var" / "appart.db").is_file()
     return out
 
