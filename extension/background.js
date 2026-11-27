@@ -5,7 +5,7 @@
 // pages one at a time in its own tab (see "autopilot" below).
 importScripts('lib/config.builtin.js', 'lib/core.js', 'lib/net.js');
 
-const C = self.AffutCore, Net = self.AffutNet;
+const C = self.AffutCore, Net = self.AffutNet, tr = C.tr;
 const LOG_MAX = 20;
 let queue = Promise.resolve();            // one capture at a time: the dedup log is read then written
 let photoQueue = Promise.resolve();       // one page's photos at a time
@@ -141,7 +141,7 @@ async function handleCapture(msg, tab) {
   const cfg = await Net.getConfig();
   if (!cfg.ready) {
     badge(tabId, '!', '#FFB000');
-    return { result: { ok: false, error: 'Extension à configurer (clic droit sur l\'icône, Options)', config: true } };
+    return { result: { ok: false, error: tr('msg_needsConfig'), config: true } };
   }
   const now = Date.now();
   const photos = id => () => sendPhotos(payload, msg.rendered, kind.type, id, tabId, cfg);
@@ -165,7 +165,7 @@ async function handleCapture(msg, tab) {
     badge(tabId, '✓', '#4B3FD6');
     return { result: { ok: true, id: r.data.id, known: !!r.data.known }, photos: photos(r.data.id), type: kind.type };
   }
-  const error = r.error || (r.data && r.data.detail) || 'Capture refusée';
+  const error = r.error || (r.data && r.data.detail) || tr('bg_captureRefused');
   await remember(Object.assign(entry, { ok: false, error }), payload.seq > 0);
   badge(tabId, '!', '#FFB000');
   return { result: { ok: false, error }, type: kind.type };
@@ -183,21 +183,21 @@ async function fetchImage(url) {
     if (!r.ok) return { skip: 'http ' + r.status, transient: r.status >= 500 };
     const type = (r.headers.get('content-type') || '').toLowerCase();
     if (/svg|gif|html|json|text\//.test(type)) return { skip: 'type' };
-    if (Number(r.headers.get('content-length')) > 25e6) return { skip: 'trop grande' };
+    if (Number(r.headers.get('content-length')) > 25e6) return { skip: 'too-large' };
     const blob = await r.blob();
-    try { bitmap = await createImageBitmap(blob); } catch (e) { return { skip: 'illisible' }; }
+    try { bitmap = await createImageBitmap(blob); } catch (e) { return { skip: 'unreadable' }; }
     const size = C.fitSize(bitmap.width, bitmap.height);
-    if (!size) return { skip: 'petite' };                          // icon, logo, avatar
+    if (!size) return { skip: 'small' };                          // icon, logo, avatar
     const canvas = new OffscreenCanvas(size.w, size.h), ctx = canvas.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, size.w, size.h);
     ctx.drawImage(bitmap, 0, 0, size.w, size.h);
     let out = await canvas.convertToBlob({ type: 'image/jpeg', quality: C.PHOTO.quality });
     if (out.size > C.PHOTO.maxBytes) out = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.6 });
-    if (out.size > C.PHOTO.maxBytes) return { skip: 'trop lourde' };
+    if (out.size > C.PHOTO.maxBytes) return { skip: 'too-heavy' };
     return { blob: out, width: size.w, height: size.h };
   } catch (e) {
-    return { skip: 'réseau', transient: true };
+    return { skip: 'network', transient: true };
   } finally {
     clearTimeout(timer);
     if (bitmap) bitmap.close();
@@ -216,7 +216,7 @@ async function sendPhotos(payload, rendered, pageType, captureId, tabId, cfg) {
     if (!jobs.length) return 0;
     const site = jobs[0].site;
     const k = await Net.call('api/capture/photos/known', { body: { site, items: jobs.map(j => ({ external_id: j.external_id, url: j.url })) } }, cfg);
-    if (!k.ok || !Array.isArray(k.data.known)) { await annotate(payload.url, { photo_error: 'Photos : ' + (k.error || 'réponse inattendue') }); return 0; }
+    if (!k.ok || !Array.isArray(k.data.known)) { await annotate(payload.url, { photo_error: tr('bg_photosError', k.error || tr('msg_unexpected')) }); return 0; }
     const split = C.photoAfterKnown(jobs, k.data);
     const res = await C.runPhotoJobs(split.todo, {
       fetchImage, now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)),
@@ -360,24 +360,24 @@ async function apWalkEnd(site, st, end, keep) {
 // -> {ok, error}
 async function goneReport(url, raw, by) {
   const ev = C.goneEvent(url, raw, Date.now());
-  if (!ev) return { ok: false, error: 'Adresse d\'annonce non reconnue' };
+  if (!ev) return { ok: false, error: tr('bg_adNotRecognised') };
   const cfg = await Net.getConfig();
-  if (!cfg.ready) return { ok: false, error: 'Extension à configurer (clic droit sur l\'icône, Options)', config: true };
+  if (!cfg.ready) return { ok: false, error: tr('msg_needsConfig'), config: true };
   const body = Object.assign(ev, { by, extension_version: chrome.runtime.getManifest().version });
   let r = await Net.call('api/capture/gone', { body, timeout: 10000 }, cfg);
   if (!r.ok && [413, 422].includes(r.status) && body.page) {      // an older server (4 kB events): the verdict alone
     delete body.page;
     r = await Net.call('api/capture/gone', { body, timeout: 10000 }, cfg);
   }
-  return r.ok ? { ok: true } : { ok: false, error: r.error || 'Signalement refusé' };
+  return r.ok ? { ok: true } : { ok: false, error: r.error || tr('bg_reportRefused') };
 }
 
 // What the owner sees when an ad page is gone (HTTP 404 / 410, the site's "no longer online" page, or its address
 // redirected elsewhere): the same kind of confirmation as for a capture — badge, tooltip, a line in the popup's log.
 async function goneFeedback(tabId, url, title, sent, redirected) {
-  const what = redirected ? 'Annonce supprimée (adresse redirigée)' : 'Annonce supprimée';
+  const what = tr(redirected ? 'bg_goneRedirected' : 'bg_gone');
   badge(tabId, sent.ok ? '✓' : '!', sent.ok ? '#6B6B8D' : '#FFB000');
-  if (tabId != null) chrome.action.setTitle({ tabId, title: sent.ok ? what + ' : signalée à Affût' : 'Affût — ' + what.toLowerCase() + ', signalement impossible : ' + sent.error }).catch(() => {});
+  if (tabId != null) chrome.action.setTitle({ tabId, title: sent.ok ? tr('bg_goneReported', what) : tr('bg_goneFailed', [what.toLowerCase(), sent.error]) }).catch(() => {});
   await remember({ at: new Date().toISOString(), url, title: String(title || '').slice(0, 200) || what, page_type: 'ad', gone: true, redirected: !!redirected,
     ok: sent.ok, error: sent.ok ? undefined : sent.error }, true);
   return { ok: sent.ok, gone: true, redirected: !!redirected, error: sent.ok ? null : sent.error };
@@ -472,7 +472,7 @@ async function apStop(site, st, reason, diag) {
   await apPut(site, next);
   await apBadge();
   if (reason !== 'tab-closed' && st.tabId != null) {
-    chrome.tabs.sendMessage(st.tabId, { type: 'ap-toast', text: 'Affût — autopilote arrêté. ' + text, error: reason !== 'done' && reason !== 'user' }).catch(() => {});
+    chrome.tabs.sendMessage(st.tabId, { type: 'ap-toast', text: tr('bg_apStopped', text), error: reason !== 'done' && reason !== 'user' }).catch(() => {});
   }
   return next;
 }
@@ -548,7 +548,7 @@ async function apWait(site, st) {
   let told = false;
   if (st.tabId != null) {
     told = await chrome.tabs.sendMessage(st.tabId, { type: 'ap-wait', ms,
-      text: 'Affût — autopilote : page ' + st.run + (ms >= 1000 ? ', prochaine dans ' + Math.round(ms / 1000) + ' s' : '') }).then(() => true, () => false);
+      text: tr('bg_apWait', [st.run, ms >= 1000 ? tr('bg_apNext', Math.round(ms / 1000)) : '']) }).then(() => true, () => false);
   }
   if (!told) setTimeout(() => apTick(site), ms);              // no content script on that page (error page): this worker counts, the alarm backs it up
   return st;

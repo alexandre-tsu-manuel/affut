@@ -47,6 +47,7 @@ import customview from './fr/customview.js';
 import household from './fr/household.js';
 import logo from './fr/logo.js';
 import server from './fr/server.js';
+import ext from './fr/ext.js';
 
 export default Object.freeze({
   common,
@@ -96,4 +97,5 @@ export default Object.freeze({
   household,
   logo,
   server,
+  ext,
 });

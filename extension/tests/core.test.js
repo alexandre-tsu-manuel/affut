@@ -541,7 +541,7 @@ test('photo run: 403 or 429 from the image host stops the page, without retry', 
 });
 
 test('photo run: skipped pictures, full ads and server failures', async () => {
-  const fetchImage = async url => (url === 'u0' ? { skip: 'petite' } : url === 'u1' ? { skip: 'réseau', transient: true } : { blob: {} });
+  const fetchImage = async url => (url === 'u0' ? { skip: 'small' } : url === 'u1' ? { skip: 'network', transient: true } : { blob: {} });
   const a = await photoRun([J(0), J(1), J(2)], { fetchImage });
   assert.equal(a.res.sent, 1);
   assert.equal(a.res.skipped, 2);

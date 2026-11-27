@@ -13,16 +13,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // Files whose translation is still to do: allowed to hold French until they leave this list (empty when the page is
 // fully translated). A listed file that holds no French any more fails the test: take it off the list.
 const PENDING = new Set([
-  'extension/background.js',
-  'extension/content.js',
-  'extension/lib/config.builtin.js',
-  'extension/lib/core.js',
-  'extension/lib/net.js',
-  'extension/options.html',
-  'extension/options.js',
-  'extension/popup.html',
-  'extension/popup.js',
-  'web/static/ext/index.html',
 ]);
 // The modules that own the language: the names of the languages in their own words, the locales.
 const OWNERS = new Set(['web/static/js/i18n.js']);
