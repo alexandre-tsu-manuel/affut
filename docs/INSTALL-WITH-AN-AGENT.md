@@ -5,6 +5,10 @@ your own server, and to which you say: "Install Affût by following docs/INSTALL
 can read files, run shell commands and ask you questions can follow it; it is tested with Claude Code. Below, "you"
 is the agent and "the user" is the person installing Affût.
 
+The user's **first step once they are signed in** is to talk to their assistant in the page: you, in this same
+session (see the last section, "After the installation: hand over to the conversation in the page"). Plan to offer it
+as soon as step 7b is verified.
+
 Follow the steps in order. **Configuration comes first** (steps 1 to 5): for each question, write the answer at once
 where it belongs and verify it before asking the next one. The services come after (steps 6 and 7). At any time,
 
@@ -310,8 +314,9 @@ your answer; tell the user the command that shows it and let them open it. If it
 runs it and reads it (rule 4 for the root command). On a migrated installation, the bootstrap page offers to take
 over an existing member (`p1`, `p2`): the user chooses.
 
-**Verify**: the user confirms they are signed in and see the page; the Réglages page opens; `setup status` line 2
-has no `missing` row.
+**Verify**: the user confirms they are signed in and see the page; the Settings page (« Réglages » in French) opens;
+`setup status` line 2 has no `missing` row. On a household that is not set up yet, the page opens by itself on the
+conversation (see the last section): that is the cue to hand over.
 
 ### 7c. Scheduled tasks
 
@@ -358,15 +363,22 @@ End with a summary: what is installed, where the files are (`affut.toml`, secret
 ## After the installation: hand over to the conversation in the page
 
 Once the owner is signed in (step 7b), the rest of the household's search (step 4's details, step 5b's wishes, and
-every later change) is best done **by talking in the page**: the panel « Parlez à votre assistant », which the
-first-run screen opens. Tell the user so, then offer to switch:
+every later change) is best done **by talking in the page**: the panel "Talk to your assistant" (« Parlez à votre
+assistant » in the French page), which the first-run screen opens by itself for the owner. This is the user's first
+step after the installation: tell them so, then offer to switch:
 
-1. Ask the owner to turn the conversation on (Réglages, block « Assistant », or the button of the panel), or, with
-   their agreement, write `[assistant] enabled = true` in `affut.toml`.
+1. Ask the owner to turn the conversation on (the button "Turn the conversation on" of the panel, or the
+   Assistant block of the Settings page), or, with their agreement, write `[assistant] enabled = true` in
+   `affut.toml`. The page shows « Assistant connected » once your session is looping.
 2. Follow [prompts/assistant.md](../prompts/assistant.md) from then on, in this same session: you loop on `appart
    assistant wait` and answer in the page. Use the `appart` form of the installation (step 7a); under Docker add
    `-T` to `exec` so that `reply` reads its standard input.
 3. `setup status` step 5 shows « assistant: on · attached session connected ».
+
+Tell the user honestly what this session is: it lives as long as this terminal stays open (it also stops by itself
+after an hour without a message), and their messages wait in a queue until an agent is started again. If they would
+rather not keep a terminal open, the optional spawned mode (`[assistant] command` and `appart assistant serve`,
+off by default) is described in [CUSTOMIZE.md](CUSTOMIZE.md#talk-to-your-assistant).
 
 The same rules hold in the conversation (the brief repeats them). A user who prefers a terminal can stay here; the
 page's form steps also work without any agent.

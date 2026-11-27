@@ -66,6 +66,7 @@ A folder `regions/<id>/region.toml` (keys described in [REGION.md](REGION.md)), 
 
 ## Pull requests
 
-Small and focused, with the tests green. The text of the interface (web page and extension) is in French; the
-documentation, code comments, log lines and commit messages are in English. By submitting a contribution, you agree
-that it is published under the project's MIT licence.
+Small and focused, with the tests green. The text of the interface (web page and extension) is in French and
+English, through the catalogues (see [ARCHITECTURE.md](ARCHITECTURE.md) §1.4); the documentation, code comments, log
+lines and commit messages are in English. By submitting a contribution, you agree that it is published under the
+project's MIT licence.

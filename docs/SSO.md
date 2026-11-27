@@ -150,7 +150,7 @@ Any server that complies with OpenID Connect Discovery will do.
 preset = "oidc"
 client_id = "affut"
 issuer = "https://sso.affut.example.org/realms/household"
-label = "SSO du foyer"        # button text, shown in the (French) page
+label = "SSO du foyer"        # button text, shown as written in the page, whatever its language
 # trust_email = true          # if the server does not send email_verified and you trust its addresses
 ```
 

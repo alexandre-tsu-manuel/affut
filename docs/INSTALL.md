@@ -68,7 +68,10 @@ same setting in `affut.toml`.
    `172.30.57.1` with the provided `compose.yaml` and a proxy installed on the host).
 3. `[auth.providers.<key>]`: at least one provider, with its `client_id` ([SSO.md](SSO.md)). Its secret goes in the
    environment file: `AFFUT_AUTH_<KEY>_CLIENT_SECRET`.
-4. `[server] remote_fonts` (optional, default `true`): by default the page loads its two typefaces from Google
+4. `[server] default_language` (optional, default `"fr"`): the language of the page for a visitor whose browser asks
+   for neither French nor English and who has not chosen one. The page is bilingual (French and English): each member
+   picks theirs in the account menu, and the first visit follows the browser (`Accept-Language`).
+5. `[server] remote_fonts` (optional, default `true`): by default the page loads its two typefaces from Google
    Fonts, so each member's browser contacts Google on every visit. `remote_fonts = false` serves the pages without
    them (system fonts, a stricter `Content-Security-Policy`); see [SECURITY.md](SECURITY.md), "What the browser asks
    of third parties".
@@ -298,7 +301,17 @@ Open this link, choose your provider and sign in: you become the owner of the ho
 installation, the page also offers to take over an existing member that has no account yet (`p1`, `p2`) instead of
 creating a new one. Then:
 
-1. Réglages page: household name, destinations, search zone, budget, criteria (if you put no `[household]` seed).
+1. **Talk to your assistant** (recommended first step). On the server, in the repository folder, start your coding
+   agent and tell it `Follow prompts/assistant.md` (with Claude Code: `claude "Follow prompts/assistant.md"`; tested
+   with Claude Code, any agent that can run shell commands should work). On a new installation the page opens by
+   itself on the conversation ("Talk to your assistant" in English, « Parlez à votre assistant » in French; also in
+   the account menu); the owner presses "Turn the conversation on" (or sets `[assistant] enabled = true`) and
+   describes the search in their own words: the assistant writes the household settings and the criteria that do not
+   fit in boxes. The attached session lives as long as the agent's terminal stays open and stops by itself after an
+   hour without a message; to have a service start the agent for each message instead, see
+   [CUSTOMIZE.md](CUSTOMIZE.md#talk-to-your-assistant). Without an agent, fill in the Settings page (Réglages in
+   French) yourself, the same settings: household name, destinations, search zone, budget, criteria (if you put no
+   `[household]` seed).
 2. Invite the other members (Réglages, Membres: one invitation link per person, single-use, valid 72 h by default,
    `[auth] invitation_ttl_hours`). Roles: `member` (writes), `viewer` (read-only). An invitation can be reserved to
    an e-mail address: it then works only if the provider declares that address verified.
