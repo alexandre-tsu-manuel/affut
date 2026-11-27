@@ -4,6 +4,7 @@
 // The fix: ONE pass over the PLAIN text with one alternation of every term (longest first); everything inserted is
 // escaped and never scanned again. Usage: gloss(plainText, {term: definition}) -> safe HTML string.
 import { region, kind } from './household.js';
+import { t, getLang } from './i18n.js';
 
 export function escHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,60 +31,46 @@ export function checkGloss(html) {
 }
 
 // The dashboard's glossary: generic terms, plus those of the active packs, plus the lines the region puts forward on
-// the map. Definitions deliberately mention other terms (DPE, LLI, Pinel, CC, HC...): the single-pass wrapper never
-// rescans what it inserted, so they stay plain text inside the hover.
-export const BASE_GLOSSARY = Object.freeze({
-  'CC': "Charges comprises : loyer plus provision pour charges.",
-  'HC': "Hors charges : le loyer seul. Les plafonds de loyer portent sur ce montant, pas sur le loyer CC.",
-  'traversant': "Appartement ouvert sur deux façades opposées : il se ventile la nuit, ce qui aide en été à défaut de climatisation.",
-  'censurées': "Annonces encore en ligne à la fin de l'observation : on sait seulement qu'elles ont tenu au moins ce temps. Elles ne comptent pas comme retirées.",
-  'Kaplan-Meier': "Estimation de la part d'annonces encore en ligne après N jours, qui tient compte des annonces censurées.",
-  'médiane': "Durée au bout de laquelle la moitié des annonces ont été retirées.",
-  'seuils': "Coupes franches : une annonce qui en franchit une est exclue du classement, quel que soit son score.",
-});
-export const PACK_GLOSSARY = Object.freeze({
-  fr: Object.freeze({
-    'DPE': "Diagnostic de performance énergétique, lettre de A (sobre) à G.",
-    'LLI': "Logement locatif intermédiaire : loyer hors charges plafonné au barème Pinel, réservé aux ménages sous un plafond de ressources.",
-    'Pinel': "Dispositif fiscal : le loyer hors charges est plafonné selon la zone et la surface. Le LLI applique les mêmes plafonds.",
-  }),
-});
+// the map. The terms and their definitions come from the catalogue of the active language (gloss.<set>.<id>.term and
+// .def): in English the terms are the words the English texts use ("incl. charges", "median"...). Definitions
+// deliberately mention other terms (DPE, LLI, Pinel, CC, HC...): the single-pass wrapper never rescans what it
+// inserted, so they stay plain text inside the hover.
+const BASE_IDS = ['cc', 'hc', 'dualAspect', 'censored', 'kaplanMeier', 'median', 'hardLimits'];
+const PACK_IDS = { fr: ['dpe', 'lli', 'pinel'] };
 // Buy: the terms of a purchase, used only while the household buys; the rent terms (CC, HC, LLI, Pinel) are then
-// left out. Definitions mention other terms on purpose (VEFA, apport, viager...), like those above.
-export const BUY_GLOSSARY = Object.freeze({
-  'frais de notaire': "Droits et taxes payés à l'achat : environ 7,5 % du prix dans l'ancien, 2,5 % dans le neuf (VEFA). Ils s'ajoutent au prix ; l'apport les couvre souvent.",
-  'VEFA': "Vente en l'état futur d'achèvement : achat sur plan d'un logement neuf. Les frais de notaire y sont réduits.",
-  'apport': "Somme payée sans emprunter : elle réduit le capital du prêt, donc la mensualité. Elle couvre souvent les frais de notaire.",
-  'mensualité': "Remboursement de chaque mois d'un prêt à taux fixe, hors assurance emprunteur. Elle dépend du capital emprunté (prix plus frais de notaire, moins l'apport), du taux et de la durée.",
-  'assurance emprunteur': "Assurance exigée par la banque, comptée ici en pourcentage annuel du capital emprunté et ajoutée à la mensualité.",
-  'taxe foncière': "Impôt annuel du propriétaire, compté par mois dans le coût estimé. Souvent absente des annonces : elle reste alors inconnue.",
-  'copropriété': "Bâtiment partagé entre plusieurs propriétaires : ses charges (entretien, syndic) entrent dans le coût par mois estimé, à côté de la taxe foncière.",
-  'viager': "Vente où l'acheteur verse un bouquet puis une rente au vendeur, qui garde souvent l'usage du logement. Exclu par défaut, comme la nue-propriété.",
-  'nue-propriété': "Achat des murs sans l'usage du logement, qui reste à l'usufruitier pendant une durée fixée. Exclue par défaut, comme le viager.",
-});
-const RENT_TERMS = ['CC', 'HC', 'LLI', 'Pinel'];
-const LINE_TIP = "Ligne de transport mise en avant sur la carte : elle dessert les destinations du foyer.";
+// left out. Definitions mention other terms on purpose (VEFA, down payment, viager...), like those above.
+const BUY_IDS = ['notaryFees', 'vefa', 'downPayment', 'monthlyRepayment', 'borrowerInsurance', 'propertyTax', 'coOwnership', 'viager', 'bareOwnership'];
+const RENT_IDS = [['base', 'cc'], ['base', 'hc'], ['pack.fr', 'lli'], ['pack.fr', 'pinel']];
+const build = (set, ids) => Object.freeze(Object.fromEntries(ids.map(id => [t(`gloss.${set}.${id}.term`), t(`gloss.${set}.${id}.def`)])));
+export const baseGlossary = () => build('base', BASE_IDS);
+export const packGlossary = pack => build(`pack.${pack}`, PACK_IDS[pack] || []);
+export const buyGlossary = () => build('buy', BUY_IDS);
+// The glossaries in the language of the page (they do not change while the page is shown).
+export const BASE_GLOSSARY = baseGlossary();
+export const PACK_GLOSSARY = Object.freeze({ fr: packGlossary('fr') });
+export const BUY_GLOSSARY = buyGlossary();
+const lineTip = () => t('gloss.lineTip');
 // The glossary in use (rebuilt in place by setGlossary). Until the household is read: the generic terms and the `fr`
 // pack (the default region's).
 export const GLOSSARY = {};
 // region: the household's region (api/household `region`: {packs, map: {emphasis_lines}}). A line's name never
 // replaces a term already defined.
-// dealKind: 'buy' swaps the rent terms for BUY_GLOSSARY; anything else (the default) builds the glossary as before.
+// dealKind: 'buy' swaps the rent terms for the buy glossary; anything else (the default) builds the glossary as before.
 export function setGlossary(region, dealKind = 'rent') {
   for (const k of Object.keys(GLOSSARY)) delete GLOSSARY[k];
-  Object.assign(GLOSSARY, BASE_GLOSSARY);
+  Object.assign(GLOSSARY, baseGlossary());
   const packs = region && Array.isArray(region.packs) ? region.packs : ['fr'];
-  for (const p of packs) Object.assign(GLOSSARY, PACK_GLOSSARY[p] || {});
-  if (dealKind === 'buy') { for (const k of RENT_TERMS) delete GLOSSARY[k]; Object.assign(GLOSSARY, BUY_GLOSSARY); }
+  for (const p of packs) Object.assign(GLOSSARY, packGlossary(p));
+  if (dealKind === 'buy') { for (const [set, id] of RENT_IDS) delete GLOSSARY[t(`gloss.${set}.${id}.term`)]; Object.assign(GLOSSARY, buyGlossary()); }
   const lines = region && region.map && Array.isArray(region.map.emphasis_lines) ? region.map.emphasis_lines : [];
-  for (const name of lines) if (typeof name === 'string' && name.trim() && !(name.trim() in GLOSSARY)) GLOSSARY[name.trim()] = LINE_TIP;
+  for (const name of lines) if (typeof name === 'string' && name.trim() && !(name.trim() in GLOSSARY)) GLOSSARY[name.trim()] = lineTip();
   return GLOSSARY;
 }
 setGlossary(null);
 
 // The glossary of the household read last (household.js region()), rebuilt when the region changes.
-let synced, syncedKind = 'rent';
-function current() { const r = region(), k = kind(); if (r !== synced || k !== syncedKind) { synced = r; syncedKind = k; setGlossary(r, k); } return GLOSSARY; }
+let synced, syncedKind = 'rent', syncedLang = getLang();
+function current() { const r = region(), k = kind(), l = getLang(); if (r !== synced || k !== syncedKind || l !== syncedLang) { synced = r; syncedKind = k; syncedLang = l; setGlossary(r, k); } return GLOSSARY; }
 
 // Wrap the glossary terms of an element holding PLAIN text. Runs once per element, never on wrapped nodes.
 export function glossElement(el) {
@@ -99,10 +86,10 @@ export function installTips(tip) {
   const show = a => {
     tip.textContent = a.dataset.tip || '';
     tip.hidden = false;
-    const r = a.getBoundingClientRect(), t = tip.getBoundingClientRect();
-    let x = Math.max(8, Math.min(r.left, window.innerWidth - t.width - 8));
+    const r = a.getBoundingClientRect(), tb = tip.getBoundingClientRect();
+    let x = Math.max(8, Math.min(r.left, window.innerWidth - tb.width - 8));
     let y = r.bottom + 6;
-    if (y + t.height > window.innerHeight - 8) y = Math.max(8, r.top - t.height - 6);
+    if (y + tb.height > window.innerHeight - 8) y = Math.max(8, r.top - tb.height - 6);
     tip.style.left = x + 'px'; tip.style.top = y + 'px';
   };
   const hide = () => { tip.hidden = true; };
