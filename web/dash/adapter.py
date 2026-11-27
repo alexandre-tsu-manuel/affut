@@ -264,7 +264,7 @@ def _place(v) -> dict | None:
 
 # the neighbourhood counts of the detail: key, label (French with its English version). The page tells the two
 # "yes / no" ones (market, riverside_path) by `key`.
-NEARBY = (("bakeries", Bi("boulangeries", "bakeries")), ("restaurants_cafes_bars", Bi("restaurants, cafés, bars", "restaurants, cafés, bars")),
+NEARBY = (("bakeries", Bi("boulangeries", "bakeries")), ("restaurants_cafes_bars", Bi("restaurants, cafés, bars", "restaurants, cafes and bars")),
           ("shops", Bi("commerces", "shops")), ("market", Bi("marché", "market")),
           ("cultural_venues", Bi("lieux culturels", "cultural venues")), ("parks_gardens", Bi("parcs et jardins", "parks and gardens")),
           ("sports_facilities", Bi("équipements sportifs", "sports facilities")), ("riverside_path", Bi("berges aménagées", "landscaped riverbanks")))
@@ -333,6 +333,18 @@ def _layout(v) -> dict | None:
             "bedroom_count": _num(v.get("bedroom_count"))}
 
 
+def _assumptions(fr, en) -> list:
+    """The assumptions of the energy cost: French sentences (`assumptions`) with their English twin (`assumptions_en`,
+    same length, same order, written by features.home). Both there and of the same length: Bi texts; otherwise the
+    French as it is. Rows stored before `assumptions_en` existed (or by a version that lacked a translation) keep
+    French until their features are recomputed. Each text is cut at 400 characters, at most 12 are kept."""
+    fr = fr or []
+    en = en if isinstance(en, list) else []
+    if en and len(en) == len(fr):
+        return [Bi(str(a)[:400], str(b)[:400]) for a, b in zip(fr, en) if a][:12]
+    return [str(a)[:400] for a in fr if a][:12]
+
+
 def _energy_detail(v) -> dict | None:
     if not isinstance(v, dict):
         return None
@@ -340,7 +352,7 @@ def _energy_detail(v) -> dict | None:
             "method": v.get("method") if v.get("method") in ENERGY_METHODS else None,
             "heating_collective": _bool(v.get("heating_collective")), "heating_energy": str(v["heating_energy"])[:80] if v.get("heating_energy") else None,
             "heating_in_charges": _bool(v.get("heating_in_charges")),
-            "assumptions": [str(a)[:400] for a in v.get("assumptions") or [] if a][:12]}
+            "assumptions": _assumptions(v.get("assumptions"), v.get("assumptions_en"))}
 
 
 def _photos(v) -> list[str]:

@@ -192,6 +192,40 @@ def test_detail_of_a_listing_in_both_languages(filled):
     assert en["area"]["safety"]["violence"]["label"] == "among the calmest in the area"
 
 
+def test_energy_assumptions_in_both_languages(filled, tmp_path):
+    """The assumptions of the energy cost: French as stored when asked in French, the English twin in English; a row
+    without `assumptions_en` (stored before it existed), or with a list of another length, stays French."""
+    import sqlite3
+    fr = filled.get("/api/listing", params={"key": "bienici:b1"}, headers=FR).json()["energy_cost_detail"]["assumptions"]
+    en = filled.get("/api/listing", params={"key": "bienici:b1"}, headers=EN).json()["energy_cost_detail"]["assumptions"]
+    assert fr == fixture.NEW_B1["energy_cost_detail"]["assumptions"]
+    assert en == fixture.NEW_B1["energy_cost_detail"]["assumptions_en"] and len(en) == len(fr) == 3
+    old_fr = filled.get("/api/listing", params={"key": "bienici:b2"}, headers=FR).json()["energy_cost_detail"]["assumptions"]
+    old_en = filled.get("/api/listing", params={"key": "bienici:b2"}, headers=EN).json()["energy_cost_detail"]["assumptions"]
+    assert old_fr == old_en == ["Chauffage collectif compris dans les charges"]
+    conn = sqlite3.connect(tmp_path / "appart.db")
+    lid, data = conn.execute("SELECT listing_id, data FROM features WHERE json_extract(data, '$.home.energy.assumptions_en') IS NOT NULL").fetchone()
+    d = json.loads(data)
+    d["home"]["energy"]["assumptions_en"] = d["home"]["energy"]["assumptions_en"][:2]
+    conn.execute("UPDATE features SET data = ? WHERE listing_id = ?", (json.dumps(d), lid))
+    conn.commit()
+    conn.close()
+    from dash.app import create_app as _create
+    again = TestClient(_create())
+    short = again.get("/api/listing", params={"key": "bienici:b1"}, headers=EN).json()["energy_cost_detail"]["assumptions"]
+    assert short == fr
+
+
+def test_adapter_assumptions_cut_and_cap():
+    fr = [f"phrase {i} " + "x" * 500 for i in range(15)]
+    en = [f"sentence {i} " + "y" * 500 for i in range(15)]
+    out = adapter._assumptions(fr, en)
+    assert len(out) == 12 and all(isinstance(a, Bi) and len(a) == 400 and len(a.en) == 400 for a in out)
+    assert out[0] == fr[0][:400] and out[0].en == en[0][:400]
+    plain = adapter._assumptions(fr, None)
+    assert len(plain) == 12 and not any(isinstance(a, Bi) for a in plain) and plain[0] == fr[0][:400]
+
+
 def test_area_texts_come_from_the_band_code():
     f = {"safety": {"commune": "X", "note": "faits enregistrés par la police et la gendarmerie dans la commune, "
                     "moyenne 2023-2025; aucune donnée sous la commune",

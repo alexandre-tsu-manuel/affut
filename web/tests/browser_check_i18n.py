@@ -44,7 +44,7 @@ WEB = bc.WEB
 # The server's own texts (advice, registry labels, the answers of the API) are being translated by other branches: until
 # they are merged, a French text that comes from an answer of the API is only listed as a warning. The coordinator turns
 # this into True once they have merged: the same findings are then failures.
-SERVER_PENDING = True
+SERVER_PENDING = False
 
 ACCENTS = re.compile("[àâçéèêëîïôûùüÿœæÀÂÇÉÈÊËÎÏÔÛÙÜŸŒÆ]")
 FRENCH_WORDS = ["le", "la", "les", "des", "une", "du", "au", "aux", "pour", "avec", "sans", "est", "sont", "pas", "aucun",
@@ -95,7 +95,7 @@ EMPTY = {"css": "text/css", "js": "application/javascript"}
 # The JSON paths of the API that hold content: listing data (town, address, title, description, agency), the names of the
 # places around a flat and of the stations and lines of a journey, what the household wrote (its name, its members',
 # its destinations', its own criteria). The labels of the server's registry are NOT content: they stay in the scan.
-CONTENT_PATH = re.compile(r"(\.(city|address|title|description|summary|agency|agency_name|street|district|quote|text|evidence)$"
+CONTENT_PATH = re.compile(r"(\.(city|address|title|description|summary|agency|agency_name|street|district|quote|text|evidence|heating)$"
                           r"|\.area\.\w+\.name$|\.legs\[\]\.(from|to|line|short|name)$|\.(lines|stops|stations)(\[\])?$|\bstations\[\]\.(name|lines\[\])$"
                           r"|^\.name$|\.(members|destinations)\[\]\.(name|display_name|label)$|\.household$|\.region\.label$|\.emphasis_lines\[\]$)")
 

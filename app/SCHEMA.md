@@ -1133,7 +1133,7 @@ rent_cc_estimated                true when the listing states its rent WITHOUT c
 rent_cc_estimate                 EUR/month: rent_hc + estimated charges; null unless rent_cc_estimated
 charges_estimate                 {charges (EUR/month), per_m2 (median used), basis: commune|source|all, of (INSEE code or source), n}; null unless rent_cc_estimated
 energy_cost_detail {annual_low, annual_high, annual_used, method: annonce|dpe_valeur|dpe_classe|periode|null,
-                    heating_collective, heating_energy, heating_in_charges, assumptions [French strings],
+                    heating_collective, heating_energy, heating_in_charges, assumptions [French strings], assumptions_en [their English twins, same length],
                     hot_water_collective, heating_origin: source|ai|text|null, dpe, dpe_value,
                     stated {low, high, ref_year, ref_years, origin: source|text|ai, ref_years_used, index_factor,
                             index_total} | null,

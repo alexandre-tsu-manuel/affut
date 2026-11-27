@@ -5,8 +5,8 @@ layout and outdoor space"). Pure functions of one listing row, its AI sheet (`ai
 Facts only: what the listing, a floor plan or the sheet states (areas, counts, presences). No judgement of
 them is made here; a household that wants one writes its own criterion.
 
-Nothing here guesses a missing fact silently: a default or an assumption is written in `assumptions` (energy), and
-a missing input means no adjustment.
+Nothing here guesses a missing fact silently: a default or an assumption is written in `assumptions` (energy; French) with
+its English twin in `assumptions_en` (same length, same order), and a missing input means no adjustment.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ LAYOUT_KEYS = ("main_bedroom_m2", "living_m2", "kitchen_open", "wc_separate", "w
                "bedroom_count")
 OUTDOOR_KEYS = ("kind", "m2", "ground_floor", "private")
 ENERGY_DETAIL_KEYS = ("annual_low", "annual_high", "annual_used", "method", "heating_collective", "heating_energy",
-                      "heating_in_charges", "assumptions", "hot_water_inferred", "hot_water_basis",
+                      "heating_in_charges", "assumptions", "assumptions_en", "hot_water_inferred", "hot_water_basis",
                       "hot_water_removed", "charges_m2", "stated_month", "dpe_month", "discrepancy")
 
 
@@ -205,14 +205,23 @@ HEAT_LABEL = {"gaz": "au gaz", "reseau_chaleur": "par réseau de chaleur", "fiou
               "electricite": "électrique", "pompe_a_chaleur": "par pompe à chaleur", "bois": "au bois"}
 
 
+HEAT_LABEL_EN = {"gaz": "communal gas heating", "reseau_chaleur": "communal district heating",
+                 "fioul": "communal oil heating", "electricite": "communal electric heating",
+                 "pompe_a_chaleur": "communal heat-pump heating", "bois": "communal wood heating"}
+
+
 def _fr(x: float, nd: int = 1) -> str:
     return f"{x:.{nd}f}".replace(".", ",")
+
+
+def _en(x: float, nd: int = 1) -> str:
+    return f"{x:.{nd}f}"
 
 
 def infer_hot_water(l: dict, energy: str | None, conf: dict) -> dict:
     """Collective heating, hot water not stated: {"outcome": "collective" | "individual" | "uncertain",
     "removed": share of the hot-water part taken out (1 / 0 / `uncertain_removed`), "why": French reason,
-    "charges_m2"}. Rules and their calibration in config.toml `[energy.hot_water]` and SCHEMA.md."""
+    "why_en": the same in English, "charges_m2"}. Rules and their calibration in config.toml `[energy.hot_water]` and SCHEMA.md."""
     hw = conf.get("hot_water") or {}
     surface, charges = _num(l.get("surface"), 9, 1000), _num(l.get("charges"), 1, 5000)
     cpm = charges / surface if surface and charges else None
@@ -221,42 +230,56 @@ def infer_hot_water(l: dict, energy: str | None, conf: dict) -> dict:
     clue = next((m for m in ECS_IND_RE.finditer(desc)
                  if "compteur" not in desc[max(0, m.start() - 30):m.end()].lower()), None)
     heat = "chauffage collectif " + HEAT_LABEL.get(energy, "(énergie non précisée)")
+    heat_en = HEAT_LABEL_EN.get(energy, "communal heating (energy not stated)")
     threshold = hw.get("collective_charges_m2")
     charge_energies = hw.get("charges_rule_energies") or []
     if clue:
         return {**out, "outcome": "individual", "removed": 0.0,
-                "why": f"l'annonce mentionne « {clue.group(0).strip()} » → supposée individuelle, part comptée"}
+                "why": f"l'annonce mentionne « {clue.group(0).strip()} » → supposée individuelle, part comptée",
+                "why_en": f"the listing mentions “{clue.group(0).strip()}” → assumed individual, share counted"}
     if energy in (hw.get("collective_energies") or []):
         return {**out, "outcome": "collective", "removed": 1.0,
-                "why": f"{heat} (il produit presque toujours l'eau chaude aussi) → supposée collective, part retirée"}
+                "why": f"{heat} (il produit presque toujours l'eau chaude aussi) → supposée collective, part retirée",
+                "why_en": f"{heat_en} (it almost always supplies the hot water too) → assumed communal, share removed"}
     if (cpm is not None and threshold is not None and cpm >= threshold
             and (energy if energy is not None else "inconnue") in charge_energies):
         return {**out, "outcome": "collective", "removed": 1.0,
-                "why": f"charges de {_fr(cpm)} €/m²/mois et {heat} → supposée collective, part retirée"}
+                "why": f"charges de {_fr(cpm)} €/m²/mois et {heat} → supposée collective, part retirée",
+                "why_en": f"charges of {_en(cpm)} €/m²/month and {heat_en} → assumed communal, share removed"}
     half = float(hw.get("uncertain_removed", 0.5))
     if cpm is None:
-        basis = "charges inconnues"
+        basis = ("charges inconnues", "charges unknown")
     elif threshold is not None and cpm < threshold:
-        basis = f"charges de {_fr(cpm)} €/m²/mois (sous {_fr(threshold)} €/m²)"
+        basis = (f"charges de {_fr(cpm)} €/m²/mois (sous {_fr(threshold)} €/m²)",
+                 f"charges of {_en(cpm)} €/m²/month (below {_en(threshold)} €/m²)")
     else:
-        basis = f"charges de {_fr(cpm)} €/m²/mois mais {heat}"
+        basis = (f"charges de {_fr(cpm)} €/m²/mois mais {heat}", f"charges of {_en(cpm)} €/m²/month but {heat_en}")
+    pct = round((1 - half) * 100)
     return {**out, "outcome": "uncertain", "removed": half,
-            "why": f"{basis} → incertain : {round((1 - half) * 100)} % de la part comptée, fourchette élargie"}
+            "why": f"{basis[0]} → incertain : {pct} % de la part comptée, fourchette élargie",
+            "why_en": f"{basis[1]} → uncertain: {pct}% of the share counted, wider range"}
 
 
 def default_ref_years(dpe_date: str | None, index: dict) -> tuple[list[int], str]:
     """Reference years of a stated amount whose years are not given, and the reason (French). DPE dated from
     `dpe_prices_switch` on: mean prices of `years_new_dpe`; before: `years_old_dpe`; undated: `years_no_dpe_date`.
     Older config (only `default_year`): that year."""
+    years, why, _ = _default_ref_years(dpe_date, index)
+    return years, why
+
+
+def _default_ref_years(dpe_date: str | None, index: dict) -> tuple[list[int], str, str]:
+    """`default_ref_years` with the reason in both languages: (years, French reason, English reason)."""
     if dpe_date and index.get("dpe_prices_switch") and index.get("years_new_dpe") and index.get("years_old_dpe"):
         new = dpe_date >= index["dpe_prices_switch"]
         return ([int(y) for y in index["years_new_dpe" if new else "years_old_dpe"]],
-                f"DPE du {dpe_date}" + (" établi après juin 2024" if new else " établi avant juillet 2024"))
+                f"DPE du {dpe_date}" + (" établi après juin 2024" if new else " établi avant juillet 2024"),
+                f"DPE dated {dpe_date}" + (", issued after June 2024" if new else ", issued before July 2024"))
     if not dpe_date and index.get("years_no_dpe_date"):
-        return [int(y) for y in index["years_no_dpe_date"]], "DPE non daté"
+        return [int(y) for y in index["years_no_dpe_date"]], "DPE non daté", "DPE undated"
     if index.get("default_year"):
-        return [int(index["default_year"])], ""
-    return [], ""
+        return [int(index["default_year"])], "", ""
+    return [], "", ""
 
 
 def _years_label(years: list[int]) -> str:
@@ -329,10 +352,18 @@ def energy_cost(l: dict, facts: dict, home: dict, ai: dict | None, conf: dict) -
     DPE letter (class midpoint), the construction period; null when nothing is known."""
     heat = heating_facts(l, facts, home)
     notes: list[str] = []
+    notes_en: list[str] = []      # the same notes in English, one for one (`assumptions_en`)
+
+    def note(fr: str, en: str, first: bool = False) -> None:
+        """Add one assumption in both languages (at the top of the list when `first`)."""
+        notes.insert(0 if first else len(notes), fr)
+        notes_en.insert(0 if first else len(notes_en), en)
+
     out = {"month": None, "annual_low": None, "annual_high": None, "annual_used": None, "method": None,
            "heating_collective": heat["collective"], "heating_energy": heat["energy"],
            "heating_in_charges": heat["in_charges"], "hot_water_collective": heat["hot_water_collective"],
-           "heating_origin": heat["origin"], "assumptions": notes, "hot_water_inferred": None,
+           "heating_origin": heat["origin"], "assumptions": notes, "assumptions_en": notes_en,
+           "hot_water_inferred": None,
            "hot_water_basis": None, "hot_water_removed": None, "charges_m2": None, "stated_month": None,
            "dpe_month": None, "discrepancy": None}
     surface = _num(l.get("surface"), 9, 1000)
@@ -375,21 +406,26 @@ def energy_cost(l: dict, facts: dict, home: dict, ai: dict | None, conf: dict) -
     # when the inference is "uncertain"
     w_ecs = w_lo = w_hi = 1.0 if ecs_collective else 0.0
     if collective:
-        notes.append(f"chauffage collectif : déjà payé dans les charges, part retirée ({round(s_heat * 100)} % "
-                     f"des 5 usages du DPE en classe {share_letter or 'D'})")
+        note(f"chauffage collectif : déjà payé dans les charges, part retirée ({round(s_heat * 100)} % "
+             f"des 5 usages du DPE en classe {share_letter or 'D'})",
+             f"communal heating: already paid in the service charges, share removed ({round(s_heat * 100)}% "
+             f"of the 5 uses of the DPE, class {share_letter or 'D'})")
     elif heat["collective"] is None:
-        notes.append("mode de chauffage non précisé : compté comme individuel (à la charge du locataire)")
+        note("mode de chauffage non précisé : compté comme individuel (à la charge du locataire)",
+             "heating type not stated: counted as individual (paid by the tenant)")
     if ecs_collective:
-        notes.append(f"eau chaude collective ou comprise : part retirée ({round(s_ecs * 100)} %)")
+        note(f"eau chaude collective ou comprise : part retirée ({round(s_ecs * 100)} %)",
+             f"communal or included hot water: share removed ({round(s_ecs * 100)}%)")
     elif collective and heat["hot_water_collective"] is False:
-        notes.append("eau chaude individuelle (annonce)")
+        note("eau chaude individuelle (annonce)", "individual hot water (listing)")
     elif collective:
         inf = infer_hot_water(l, heat["energy"], conf)
         w_ecs = w_lo = w_hi = inf["removed"]
         if inf["outcome"] == "uncertain":
             w_lo, w_hi = 1.0, 0.0
         out.update(hot_water_inferred=inf["outcome"], hot_water_basis=inf["why"], charges_m2=inf["charges_m2"])
-        notes.append(f"eau chaude : non précisée ; {inf['why']} ({round(s_ecs * 100)} % des 5 usages)")
+        note(f"eau chaude : non précisée ; {inf['why']} ({round(s_ecs * 100)} % des 5 usages)",
+             f"hot water: not stated; {inf['why_en']} ({round(s_ecs * 100)}% of the 5 uses)")
     out["hot_water_removed"] = w_ecs if collective or ecs_collective else 0.0
     paid_share = (s_heat if collective else 0.0) + s_ecs * w_ecs           # already in the charges
 
@@ -411,10 +447,11 @@ def energy_cost(l: dict, facts: dict, home: dict, ai: dict | None, conf: dict) -
         if energy is None or energy == "autre":
             energy = "electricite"
             if explain and not collective:
-                notes.append("énergie de chauffage non précisée : électricité supposée")
+                note("énergie de chauffage non précisée : électricité supposée",
+                     "heating energy not stated: electricity assumed")
         ecs_energy = energy if not collective else "electricite"
         if explain and collective and w < 1:
-            notes.append("eau chaude individuelle supposée électrique")
+            note("eau chaude individuelle supposée électrique", "individual hot water assumed to be electric")
         date = facts.get("dpe_date") or home.get("dpe_date")
         recent = (date >= conf["elec_coef_switch"]) if date else (_num(l.get("year_built"), 2026, 2100) is not None)
         coef = conf["elec_coef_new"] if recent else conf["elec_coef_old"]
@@ -428,11 +465,16 @@ def energy_cost(l: dict, facts: dict, home: dict, ai: dict | None, conf: dict) -
             subs += conf["gas_sub"]
         parts["subscriptions"] = subs
         if explain:
-            notes.append(f"coefficient électricité {coef} ("
-                         + (f"DPE du {date}" if date else "logement neuf" if recent else "date du DPE inconnue : ancien coefficient")
-                         + ")")
-            notes.append("abonnement électricité " + ("9 kVA" if electric_heat else "6 kVA")
-                         + (" + abonnement gaz" if not collective and energy == "gaz" else "") + " compris")
+            note(f"coefficient électricité {coef} ("
+                 + (f"DPE du {date}" if date else "logement neuf" if recent else "date du DPE inconnue : ancien coefficient")
+                 + ")",
+                 f"electricity coefficient {coef} ("
+                 + (f"DPE dated {date}" if date else "new-build home" if recent else "DPE date unknown: old coefficient")
+                 + ")")
+            kva = "9 kVA" if electric_heat else "6 kVA"
+            gas_sub = not collective and energy == "gaz"
+            note(f"abonnement électricité {kva}" + (" + abonnement gaz" if gas_sub else "") + " compris",
+                 f"electricity subscription {kva}" + (" + gas subscription" if gas_sub else "") + " included")
         return sum(parts.values()), {k: round(v) for k, v in parts.items()}
 
     dpe_estimate = None
@@ -449,9 +491,9 @@ def energy_cost(l: dict, facts: dict, home: dict, ai: dict | None, conf: dict) -
         # given: deduced from the DPE date (default_ref_years)
         index = conf.get("index") or {}
         years = stated.get("ref_years") or ([stated["ref_year"]] if stated.get("ref_year") else [])
-        year_known, why_years = bool(years), ""
+        year_known, why_years, why_years_en = bool(years), "", ""
         if not years:
-            years, why_years = default_ref_years(facts.get("dpe_date") or home.get("dpe_date"), index)
+            years, why_years, why_years_en = _default_ref_years(facts.get("dpe_date") or home.get("dpe_date"), index)
         gas_ind = not collective and heat["energy"] == "gaz"
         electric_ind = not collective and heat["energy"] in ("electricite", "pompe_a_chaleur")
         mid = (stated["low"] + stated["high"]) / 2
@@ -469,38 +511,58 @@ def energy_cost(l: dict, facts: dict, home: dict, ai: dict | None, conf: dict) -
                  (f"année de prix inconnue, {years[0]} supposée" if len(years) == 1 else
                   f"année de prix inconnue, prix moyens {_years_label(years)} supposés")
                  + (f", {why_years}" if why_years else "") if years else "année de prix inconnue")
-        notes.insert(0, f"montant de l'annonce ({label}, abonnements compris)"
-                     + ((f" réindexé aux prix {conf.get('price_year', 2026)} : consommation ×{factor:.2f}, "
-                         f"abonnements actualisés, soit ×{mid_now / mid:.2f}").replace(".", ",")
-                        if index else ", non réévalué"))
+        label_en = (("prices " + ", ".join(str(y) for y in years)) if year_known else
+                    (f"price year unknown, {years[0]} assumed" if len(years) == 1 else
+                     f"price year unknown, average prices {_years_label(years)} assumed")
+                    + (f", {why_years_en}" if why_years_en else "") if years else "price year unknown")
+        price_year = conf.get("price_year", 2026)
+        note(f"montant de l'annonce ({label}, abonnements compris)"
+             + ((f" réindexé aux prix {price_year} : consommation ×{factor:.2f}, "
+                 f"abonnements actualisés, soit ×{mid_now / mid:.2f}").replace(".", ",")
+                if index else ", non réévalué"),
+             f"listing amount ({label_en}, subscriptions included)"
+             + ((f" re-indexed to {price_year} prices: consumption ×{factor:.2f}, "
+                 f"subscriptions updated, i.e. ×{mid_now / mid:.2f}")
+                if index else ", not re-indexed"), first=True)
     elif dpe_estimate is not None:
         used, breakdown = from_dpe(ep_m2, explain=True)
         low, high = from_dpe(lo_hi[0], w=w_lo)[0], from_dpe(lo_hi[1], w=w_hi)[0]
         out.update(method=basis, annual_low=round(low), annual_high=round(high), annual_used=round(used),
                    breakdown=breakdown)
         if basis == "dpe_valeur":
-            first = f"estimé d'après le DPE : {value:g} kWh/m²/an × {surface:g} m²"
+            first = (f"estimé d'après le DPE : {value:g} kWh/m²/an × {surface:g} m²",
+                     f"estimated from the DPE: {value:g} kWh/m²/year × {surface:g} m²")
         elif basis == "dpe_classe":
             first = (f"estimé d'après la classe DPE {letter} (milieu de classe {conf['class_mid'][letter]:g} "
-                     f"kWh/m²/an) × {surface:g} m²")
+                     f"kWh/m²/an) × {surface:g} m²",
+                     f"estimated from DPE class {letter} (class midpoint {conf['class_mid'][letter]:g} "
+                     f"kWh/m²/year) × {surface:g} m²")
         else:
             first = (f"pas de DPE : estimé d'après la période de construction ({ep_m2:g} kWh/m²/an supposés), "
-                     f"très incertain")
-        notes.insert(0, first)
+                     f"très incertain",
+                     f"no DPE: estimated from the construction period ({ep_m2:g} kWh/m²/year assumed), "
+                     f"very uncertain")
+        note(*first, first=True)
     else:
-        notes.append("ni montant annoncé, ni DPE, ni période de construction : coût d'énergie inconnu"
-                     if surface else "surface inconnue : coût d'énergie non calculable")
+        if surface:
+            note("ni montant annoncé, ni DPE, ni période de construction : coût d'énergie inconnu",
+                 "no stated amount, no DPE, no construction period: energy cost unknown")
+        else:
+            note("surface inconnue : coût d'énergie non calculable", "surface unknown: energy cost cannot be calculated")
     if out["method"] == "annonce" and dpe_estimate is not None and out["annual_used"] and dpe_estimate > 0:
         # consistency guard: both figures after the same removals; the stated amount stays the one used
         out["stated_month"], out["dpe_month"] = round(out["annual_used"] / 12), round(dpe_estimate / 12)
         ratio = max(out["annual_used"], dpe_estimate) / min(out["annual_used"], dpe_estimate)
         out["discrepancy"] = round(ratio, 2)
         if ratio > conf.get("discrepancy_ratio", 1.6):
-            notes.append(f"écart à vérifier : montant de l'annonce {out['stated_month']} €/mois contre "
-                         f"{out['dpe_month']} €/mois d'après le DPE (×{_fr(ratio, 2)}) ; montant de l'annonce retenu")
+            note(f"écart à vérifier : montant de l'annonce {out['stated_month']} €/mois contre "
+                 f"{out['dpe_month']} €/mois d'après le DPE (×{_fr(ratio, 2)}) ; montant de l'annonce retenu",
+                 f"gap to check: listing amount {out['stated_month']} €/month against "
+                 f"{out['dpe_month']} €/month from the DPE (×{_en(ratio, 2)}); listing amount kept")
     if out["annual_used"] is not None:
         out["month"] = round(out["annual_used"] / 12)
-        notes.append("hors électroménager et cuisson (non couverts par le DPE, identiques pour tous les logements)")
+        note("hors électroménager et cuisson (non couverts par le DPE, identiques pour tous les logements)",
+             "excluding appliances and cooking (not covered by the DPE, the same for every home)")
     return out
 
 
