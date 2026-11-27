@@ -7,9 +7,9 @@
   'use strict';
   // i18n-ok-start: data that reads the French pages of the listing sites (phrases of a removed ad, of a verification page)
   const config = {
-    "config_version": 4,
+    "config_version": 6,
     "schema": 1,
-    "updated_at": "2026-11-17T13:30:00Z",
+    "updated_at": "2026-11-26T10:00:00Z",
     "min_ext": "0.5.0",
     "limits": {
       "html": 600000,
