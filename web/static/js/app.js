@@ -39,7 +39,8 @@ const ctx = {
     $('sheet-body').replaceChildren(h('p', { class: 'dim sheet-wait', text: t('app.detail.loading') }));
     $('sheet-body').scrollTop = 0;
     if (push && g.code && parseHash().code !== g.code) setUrl(tab, g.code, true);
-    openSheet($('sheet'), { onClose: () => { if (sheetContent) sheetContent.hide(); sheetContent = null; sheetGroup = null; if (parseHash().code) setUrl(tab, null, false); } });
+    // the mini map is released after the sheet has slid away: dropping its WebGL context can block the page for seconds
+    openSheet($('sheet'), { onClose: () => { const gone = sheetContent; if (gone) setTimeout(() => gone.hide(), 350); sheetContent = null; sheetGroup = null; if (parseHash().code) setUrl(tab, null, false); } });
     $('sheet-close').focus({ preventScroll: true });
     // the list holds slim listings: the full one (description, all photos, history...) is fetched now
     let full = g, failed = false;
