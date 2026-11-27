@@ -24,7 +24,6 @@ const PENDING = new Set([
   'extension/popup.js',
   'web/static/ext/index.html',
   'web/static/js/accountview.js',
-  'web/static/js/app.js',
   'web/static/js/assistantview.js',
   'web/static/js/charts.js',
   'web/static/js/compare.js',
