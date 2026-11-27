@@ -6,13 +6,13 @@
 // and cards.js as before (`legacy`).
 import { destsOf, destValue, destDefaults } from './scoring.js';
 import { doorFrom } from './journey.js';
+import { t } from './i18n.js';
 
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
-const MODE_WORDS = { drive: 'en voiture', transit: 'en transports', bike: 'à vélo' };
-const FALLBACK = { drive: 'Trajet en voiture', transit: 'Transports en commun', bike: 'Trajet à vélo' };
+const MODES = ['drive', 'transit', 'bike'];
 // "Travail", else "Trajet en voiture" when the household gave no label (the seed's destinations).
-export const destTitle = d => (d && typeof d.label === 'string' && d.label.trim() ? d.label.trim() : FALLBACK[d && d.mode] || 'Destination');
-export const modeWords = mode => MODE_WORDS[mode] || '';
+export const destTitle = d => (d && typeof d.label === 'string' && d.label.trim() ? d.label.trim() : (d && MODES.includes(d.mode) ? t(`dests.fallback.${d.mode}`) : t('dests.destination')));
+export const modeWords = mode => (MODES.includes(mode) ? t(`dests.mode.${mode}`) : '');
 const range = v => (isNum(v.lo) && isNum(v.hi) && Math.round(v.lo) !== Math.round(v.hi) ? `${Math.round(v.lo)}-${Math.round(v.hi)} min` : `${Math.round(v.mid)} min`);
 
 // The door-to-door minutes of a transit value for the formula's period and wait (the destination's own settings).
@@ -28,23 +28,25 @@ export function transitMinutes(v, s, id) {
 export function destFact(l, d, s) {
   const base = { id: d.id, mode: d.mode, role: d.role || 'score', title: destTitle(d), minutes: null, estimate: false, note: null, legacy: false };
   const v = destValue(l, d);
-  if (v && v.missing) return { ...base, state: 'missing', text: 'pas encore calculé' };
-  if (v && v.stale) return { ...base, state: 'stale', text: 'recalcul en cours', note: "temps affiché à titre d'information : ni noté ni éliminatoire en attendant" };
-  if (!v) return { ...base, state: 'unknown', text: 'inconnu' };
+  if (v && v.missing) return { ...base, state: 'missing', text: t('dests.missing') };
+  if (v && v.stale) return { ...base, state: 'stale', text: t('dests.stale'), note: t('dests.staleNote') };
+  if (!v) return { ...base, state: 'unknown', text: t('dests.unknown') };
   if (v.legacy) return { ...base, state: 'legacy', legacy: true, text: null };
   if (d.mode === 'transit' || v.door) {
-    const t = transitMinutes(v, s, d.id);
-    if (!t) return { ...base, state: 'unknown', text: v.complete === false ? 'hors de la zone couverte' : 'inconnu' };
-    return { ...base, state: 'ok', minutes: t.min, text: `${Math.round(t.min)} min`, note: t.via || null };
+    const tm = transitMinutes(v, s, d.id);
+    if (!tm) return { ...base, state: 'unknown', text: t(v.complete === false ? 'dests.outside' : 'dests.unknown') };
+    return { ...base, state: 'ok', minutes: tm.min, text: `${Math.round(tm.min)} min`, note: tm.via || null };
   }
-  if (!isNum(v.mid)) return { ...base, state: 'unknown', text: 'inconnu' };
-  return { ...base, state: 'ok', minutes: v.mid, estimate: !!v.estimate, text: range(v), note: d.mode === 'drive' ? `en pointe${v.estimate ? ', estimé' : ''}` : v.estimate ? 'estimé' : null };
+  if (!isNum(v.mid)) return { ...base, state: 'unknown', text: t('dests.unknown') };
+  return { ...base, state: 'ok', minutes: v.mid, estimate: !!v.estimate, text: range(v), note: d.mode === 'drive' ? t(v.estimate ? 'dests.peakEstimated' : 'dests.peak') : v.estimate ? t('dests.estimated') : null };
 }
 // Every destination of the formula (scored, cut-only and informative ones), in the household's order.
 export const destFacts = (l, s) => destsOf(s).map(d => destFact(l, d, s));
 // "Travail en voiture : 31-34 min en pointe, estimé" (one line, for a title or a plain-text list)
 export function factLine(f) {
-  return `${f.title}${modeWords(f.mode) && !/voiture|transports|vélo/i.test(f.title) ? ` ${modeWords(f.mode)}` : ''} : ${f.text}${f.state === 'ok' && f.note ? ` (${f.note})` : ''}`;
+  // a title that already names the mode (French or English words) is not followed by it again
+  const title = `${f.title}${modeWords(f.mode) && !/voiture|transports|vélo|\bcar\b|drive|transit|transport|bike|cycl/i.test(f.title) ? ` ${modeWords(f.mode)}` : ''}`;
+  return t('dests.line', { title, text: `${f.text}${f.state === 'ok' && f.note ? ` (${f.note})` : ''}` });
 }
 // The legs of a computed journey with the destination named at the end (§6.2: the last walk carries to_dest, the
 // label is never in the data): [{kind, mode, line, from, to, min}] with `to` filled in.

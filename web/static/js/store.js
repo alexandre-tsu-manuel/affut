@@ -4,7 +4,8 @@ import { defaultView, sanitizeView, syncOrder, passes, sortGroups, visitStep, se
 import { migrateFormula, migrateAnswers, setDestinations, setCustomCriteria, hiddenQuestions } from './questions.js';
 import { otherResult } from './duo.js';
 import { usesHubModel } from './journey.js';
-import { parseDate, isNum, fmt0, euro, sourceName } from './util.js';
+import { parseDate, isNum, euro, sourceName } from './util.js';
+import { t } from './i18n.js';
 import { parseQuery, matchGroup } from './search.js';
 import { ratingOf as ratingIn } from './contact.js';
 import { enteredOf as enteredIn, changes as changesIn, applyChange } from './statuslog.js';
@@ -12,10 +13,13 @@ import * as deal from './deal.js';
 import * as custom from './custom.js';
 import { setMe, setHousehold, me, can, members, memberName, memberColor, destinations, customCriteria } from './household.js';
 
-export const STATUS_LABELS = {
-  nouveau: 'Nouveau', a_contacter: 'À contacter', contacte: 'Contacté', visite_prevue: 'Visite prévue',
-  visite: 'Visité', ecarte: 'Écarté', candidate: 'Candidaté',
-};
+// The stored status codes (never translated) and their labels in the active language (read at each use). The last
+// step of a purchase is an offer, not an application for a lease: same stored code, the household's word (adopt).
+let buying = false;
+export const STATUS_LABELS = {};
+for (const code of ['nouveau', 'a_contacter', 'contacte', 'visite_prevue', 'visite', 'ecarte', 'candidate']) {
+  Object.defineProperty(STATUS_LABELS, code, { enumerable: true, get: () => t(code === 'candidate' && buying ? 'store.status.offer' : `store.status.${code}`) });
+}
 export const S = {
   loaded: false, db: { present: false, error: null }, loadError: null,
   listings: [], groups: [], byKey: new Map(), byCode: new Map(), sources: [], generatedAt: null, now: new Date(),
@@ -95,7 +99,7 @@ export async function api(path, opts) {
   const r = await fetch(path, opts);            // relative URL: works at / and behind /appart/
   if (r.status === 401) toLogin();
   if (!r.ok) {
-    const e = new Error(`${path} : erreur ${r.status}`); e.status = r.status;
+    const e = new Error(t('store.httpError', { path, status: String(r.status) })); e.status = r.status;
     try { e.body = await r.json(); } catch { /* not JSON */ }
     throw e;
   }
@@ -195,7 +199,7 @@ export async function renameMember(id, name) {
 export function adopt(meR, hh) {
   S.meResp = meR || null; S.household = hh || null; setMe(meR); setHousehold(hh); touchFormula();
   // the last step of a purchase is an offer, not an application for a lease: same stored status, the household's word
-  STATUS_LABELS.candidate = deal.kindOf(hh) === 'buy' ? 'Offre faite' : 'Candidaté';
+  buying = deal.kindOf(hh) === 'buy';
   S.me = me() ? me().id : null;
   // what the household changes in the page: its destinations and custom criteria in the questions, the
   // questions it leaves out, the ranges, chips and sort keys of its kind (rent or buy) in the filters
@@ -221,7 +225,7 @@ const ORDER = { active: 0, missing: 1, removed: 2 };
 // what the list used to carry). The list now holds fewer addresses than that: `photo_count` says the real number.
 const photoRank = m => Math.min(8, isNum(m.photo_count) ? m.photo_count : (m.photos || []).length);
 // ---- a flat published several times: what the card says about the other publications
-export const floorName = n => (n === 0 ? 'rez-de-chaussée' : n === 1 ? '1er étage' : `${n}e étage`);
+export const floorName = n => (n === 0 ? t('store.floor.ground') : n === 1 ? t('store.floor.first') : t('store.floor.nth', { n: String(n) }));
 // Gap between a publication's rent and the one the card shows: "+70 €", "−15 €", "même prix"; null when a rent is unknown.
 // Two publications of a sale: the gap of their prices (deal.pubDiff).
 export function priceGap(m, base) {
@@ -229,7 +233,7 @@ export function priceGap(m, base) {
   if (d.kind === 'buy') return d.text;
   if (!isNum(m.rent) || !isNum(base.rent)) return null;
   const gap = Math.round(m.rent - base.rent);
-  return gap === 0 ? 'même prix' : `${gap > 0 ? '+' : '−'}${fmt0(Math.abs(gap))} €`;
+  return gap === 0 ? t('store.samePrice') : `${gap > 0 ? '+' : '−'}${euro(Math.abs(gap))}`;
 }
 // "Publiée 2 fois : aussi à 1 650 € sur Bien'ici (+70 €)". null for a flat published once.
 export function pubsText(g) {
@@ -237,13 +241,16 @@ export function pubsText(g) {
   const base = g.members[0], lots = g.kind === 'lots';
   const parts = g.members.slice(1).map(m => {
     // duplicates review: in a group of lots, a publication of the SAME flat as the one shown is said so ("même logement")
-    const flat = lots && base.dup && m.dup && base.dup.flat != null && m.dup.flat != null ? (m.dup.flat === base.dup.flat ? 'même logement' : 'autre lot') : null;
-    const extra = [flat, lots && isNum(m.floor) ? floorName(m.floor) : null, priceGap(m, base), m.status === 'removed' ? 'retirée' : null].filter(Boolean).join(', ');
+    const flat = lots && base.dup && m.dup && base.dup.flat != null && m.dup.flat != null ? (m.dup.flat === base.dup.flat ? t('store.sameFlat') : t('store.otherLot')) : null;
+    const extra = [flat, lots && isNum(m.floor) ? floorName(m.floor) : null, priceGap(m, base), m.status === 'removed' ? t('store.withdrawn') : null].filter(Boolean).join(', ');
     const p = deal.isSale(m) ? m.price : m.rent;
-    return `${isNum(p) ? `à ${euro(p)} ` : ''}sur ${sourceName(m.source)}${extra ? ` (${extra})` : ''}`;
+    const where = isNum(p) ? t('store.pub.atOn', { price: euro(p), site: sourceName(m.source) }) : t('store.pub.on', { site: sourceName(m.source) });
+    return extra ? t('store.pub.extra', { where, extra }) : where;
   });
   const nFlats = lots && g.dup && g.dup.n_flats && g.dup.n_flats < g.members.length ? g.dup.n_flats : null;      // several publications of one lot
-  return lots ? `${nFlats || g.members.length} lots jumeaux du même programme${nFlats ? ` (${g.members.length} annonces)` : ''} : aussi ${parts.join(', ')}` : `Publiée ${g.members.length} fois : aussi ${parts.join(', ')}`;
+  const also = parts.join(', ');
+  if (!lots) return t('store.pub.times', { n: g.members.length, also });
+  return nFlats ? t('store.pub.lotsOf', { n: nFlats, pubs: g.members.length, also }) : t('store.pub.lots', { n: g.members.length, also });
 }
 const MERGED_GALLERY = new Set(['photos_merged', 'photos_pubs', 'photos_sources', 'photos_unverified', 'photos_own_at', 'photo_count_merged', 'photo_count_main', 'photo_count_hidden',
   'photos_merged_kinds', 'photos_kinds', 'plan']);      // ... and what the photos are: they go with the photos shown, never another publication's
@@ -255,29 +262,29 @@ export function photoNote(g, i) {
   const src = g.l.photos_sources && g.l.photos_sources[i], own = g.members[0] && g.members[0].key;
   if (!Array.isArray(src) || !src.length) return null;
   const site = k => sourceName(String(k).split(':')[0]);
-  if (Array.isArray(g.l.photos_unverified) && g.l.photos_unverified.includes(i)) return `Photos de l'annonce ${[...new Set(src.map(site))].join(', ')}, non comparées — peuvent répéter les précédentes`;
+  if (Array.isArray(g.l.photos_unverified) && g.l.photos_unverified.includes(i)) return t('store.photo.unverified', { sites: [...new Set(src.map(site))].join(', ') });
   const names = [...new Set(src.filter(k => k !== own).map(site))];
   if (!names.length) return null;
-  return `${src.includes(own) ? 'Aussi dans' : 'Photo de'} l'annonce ${names.join(', ')}`;
+  return t(src.includes(own) ? 'store.photo.alsoIn' : 'store.photo.from', { sites: names.join(', ') });
 }
 // `all`: also the photos shown on request only (photos_all); else those of `photos`.
 // What a photo is when it is not an ordinary photo (server: "Photo kinds"; the dwelling's floor plan comes first).
 // The full listing says it for each photo (`photos_kinds`, parallel to the photos shown); the list only says that
 // the gallery opens on the plan (`plan`), which is enough to name the first photo of a card not fetched yet.
-const KIND_LABEL = { plan: 'Plan', plan_own: 'Plan', plan_unknown: 'Plan', plan_3d: 'Plan 3D', plan_other: 'Autre plan du programme' };
-export const kindLabel = (l, i) => (Array.isArray(l.photos_kinds) ? KIND_LABEL[l.photos_kinds[i]] || null : (i === 0 && l.plan && !l.photos_more ? 'Plan' : null));
+const KIND_LABEL = { plan: 'store.kind.plan', plan_own: 'store.kind.plan', plan_unknown: 'store.kind.plan', plan_3d: 'store.kind.plan3d', plan_other: 'store.kind.planOther' };
+export const kindLabel = (l, i) => (Array.isArray(l.photos_kinds) ? (KIND_LABEL[l.photos_kinds[i]] ? t(KIND_LABEL[l.photos_kinds[i]]) : null) : (i === 0 && l.plan && !l.photos_more ? t('store.kind.plan') : null));
 // Line shown under photo i in the full-screen viewer: what it is ("Plan"), then where it is from. null: nothing to say.
 export function photoNotes(g, all = false) {
   const l = g.l;
   if (!l.photos_sources && !Array.isArray(l.photos_kinds) && !l.plan) return null;
   return ((all ? l.photos_all : l.photos) || []).map((_, i) => [kindLabel(l, i), l.photos_sources ? photoNote(g, i) : null].filter(Boolean).join(' · ') || null);
 }
-export const looseText = n => `${n} photo${n > 1 ? 's' : ''} non comparée${n > 1 ? 's' : ''}`;
+export const looseText = n => t('store.photo.loose', { n });
 // Counter of a merged gallery: the photos that could not be compared are counted apart ("3 / 29 + 29 non comparées",
 // then "non comparée 2 / 29"). `n`: photos that can be browsed now. An ordinary gallery: "3 / 29".
 export function photoCount(l, i, n) {
   if (!l.photo_loose) return `${i + 1} / ${Math.max(n, l.photo_count || 0)}`;
-  return i < l.photo_main ? `${i + 1} / ${l.photo_main} + ${looseText(l.photo_loose)}` : `non comparée ${i - l.photo_main + 1} / ${l.photo_loose}`;
+  return i < l.photo_main ? `${i + 1} / ${l.photo_main} + ${looseText(l.photo_loose)}` : t('store.photo.looseAt', { i: String(i - l.photo_main + 1), n: String(l.photo_loose) });
 }
 // What the full-screen viewer needs to count them apart and to offer the ones shown on request only.
 export const galleryExtra = g => (g.l.photo_loose ? { main: g.l.photo_main, hidden: g.l.photo_hidden || 0, all: () => ({ photos: g.l.photos_all, notes: photoNotes(g, true) }) } : null);
@@ -632,13 +639,13 @@ export function stateOf(g) {
   return { status, favs: [...favs].sort(), favAt, favourite: favs.has(S.profile), thread: [...notes.values()].sort((a, b) => ((a.at || '') < (b.at || '') ? -1 : 1)) };
 }
 const entry = key => (S.states[key] ||= { status: 'nouveau', favs: [], fav_at: {}, thread: [], updated_at: null });
-const FAIL = "L'enregistrement a échoué, la modification est annulée. Vérifiez la connexion puis réessayez.";
-const READ_ONLY = 'Accès en lecture seule : cette modification est réservée aux membres du foyer.';
+const FAIL = () => t('store.saveFailed');
+const READ_ONLY = () => t('store.readOnly');
 // May this session change shared things (status, star, note, rating)? A viewer, or a page opened with a token, may not.
 export const canWrite = () => can('write');
 // ... and its own formula and answers?
 export const canScore = () => can('score') && !!S.me && S.profile === S.me;
-const refuse = () => { emit('error', READ_ONLY); return false; };
+const refuse = () => { emit('error', READ_ONLY()); return false; };
 // Optimistic writes: the page changes at once; on a failed save the change is rolled back and an error is shown.
 async function optimistic(g, apply, save) {
   const before = g.members.map(m => [m.key, S.states[m.key] ? clone(S.states[m.key]) : undefined]);
@@ -647,7 +654,7 @@ async function optimistic(g, apply, save) {
   try { await save(); return true; }
   catch (e) {
     for (const [k, v] of before) { if (v) S.states[k] = v; else delete S.states[k]; }
-    emit('state', g); emit('error', FAIL);
+    emit('state', g); emit('error', FAIL());
     return false;
   }
 }
@@ -716,7 +723,7 @@ export async function setRating(g, rating, restore = null) {
   try { await send('PUT', 'api/contact/rating', { items: refs(g), rating, ...(restore && restore.at && rating ? { at: restore.at } : {}) }); return true; }
   catch {
     for (const [k, v] of before) { if (v) S.contact.ratings[k] = v; else delete S.contact.ratings[k]; }
-    emit('state', g); emit('error', FAIL);
+    emit('state', g); emit('error', FAIL());
     return false;
   }
 }
@@ -726,7 +733,7 @@ export const dirtyProfiles = () => Object.keys(S.formulas).filter(k => k !== 'no
 // Store my formula, and only it (the server takes the member from the session): another member's formula is never
 // written from here. Always the stored shape, never the effective formula (its `_` keys, its criteria turned off).
 async function putFormula(settings) {
-  if (!canScore()) throw new Error('lecture seule');
+  if (!canScore()) throw new Error(t('store.readOnlyShort'));
   // a server without api/formula yet: the former shared formula, written where it always was
   if (S.formulaOff) return readFormula((await send('PUT', 'api/settings', { settings: storable(settings) })).settings);
   const r = await send('PUT', 'api/formula', { settings: storable(settings) });
@@ -752,7 +759,7 @@ export async function setAnswer(question, value) {
     if (old) { delete answerAliases[p][question]; send('PUT', 'api/answers', { question: old, value: null }).catch(() => {}); }
     return true;
   }
-  catch { if (before) mine[question] = before; else delete mine[question]; emit('error', FAIL); return false; }
+  catch { if (before) mine[question] = before; else delete mine[question]; emit('error', FAIL()); return false; }
 }
 // Replace my formula (weights, curves, likes, cuts) and save it. `next`: the stored shape (S.draft and a change);
 // an effective formula given here loses its `_` keys. The other members' formulas are untouched.
@@ -765,7 +772,7 @@ export const isNew = g => S.freshKeys.has(g.key) || !!(S.baseline && g.firstSeen
 // Favourites the other members added since my last visit: [{id, n}] of those who added some.
 export function newFavsBy() {
   if (!S.baseline) return [];
-  return members().filter(m => m.id !== S.profile).map(m => ({ id: m.id, n: S.groups.filter(g => { const t = stateOf(g).favAt[m.id]; return g.status !== 'removed' && t && parseDate(t) > S.baseline; }).length })).filter(x => x.n);
+  return members().filter(m => m.id !== S.profile).map(m => ({ id: m.id, n: S.groups.filter(g => { const at = stateOf(g).favAt[m.id]; return g.status !== 'removed' && at && parseDate(at) > S.baseline; }).length })).filter(x => x.n);
 }
 export const otherNewFavs = () => newFavsBy().reduce((a, x) => a + x.n, 0);
 

@@ -2,7 +2,8 @@
 //   "1450", "1450€", "1 450 €"  rent EXACTLY (rent with charges, without charges, or the price of any publication of
 //                               the flat); a bare number is also a postal code (5 digits) or a reference, exactly
 //   "80m2", "80 m²"             surface (rounded) equal to 80
-//   "3 pièces", "3p"            number of rooms
+//   "3 pièces", "3p", "3 rooms" number of rooms (the French and the English words)
+//   "80 sqm"                    surface, the English way
 //   "https://…/annonce/…"       the ad behind a pasted link (its id taken from the address, or the address itself)
 //   "#a:k3f9zq", "a:k3f9zq"     the dashboard's own short code
 //   any other word              free text (title, city, agency, address, site; the descriptions are searched on the
@@ -11,6 +12,7 @@
 // Case, accents, hyphens and apostrophes do not count ("st germain" finds Saint-Germain-en-Laye).
 import * as deal from './deal.js';
 import { kind as householdKind } from './household.js';
+import { t, num as numFmt, money, getLang } from './i18n.js';
 
 // Text as compared: lower case, no accents, every run of other signs turned into one space (dash/adapter.py `fold`).
 export function foldText(s) {
@@ -21,16 +23,16 @@ export function foldText(s) {
 export const squash = s => foldText(s).replace(/ /g, '');
 const SAINT = { st: '(?:st|saint)', ste: '(?:ste|sainte)' };
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const fr0 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
-const euros = v => `${fr0.format(v).replace(/ | /g, ' ')} €`;
+// euros as the search line says them (French: non-breaking spaces in the number and before the sign)
+const euros = v => (getLang() === 'fr' ? `${numFmt(v, 2).replace(/[\u202f\u00a0]/g, '\u00a0')}\u00a0€` : money(v, 2));
 
 // Glue what people type with spaces inside one value: "1 450 €" -> "1450€", "80 m²" -> "80m2", "3 pièces" -> "3p".
 function glue(raw) {
   let s = ` ${String(raw ?? '').replace(/[  ]/g, ' ')} `;
   for (let i = 0; i < 3; i++) s = s.replace(/([^\d.,])(\d{1,3}) (\d{3})(?=[^\d]|$)/g, '$1$2$3');       // thousands separated by a space
   s = s.replace(/(\d) *(?:€|eur|euros?)(?=\s|$)/gi, '$1€').replace(/(^|\s)€ *(\d+(?:[.,]\d+)?)(?=\s|$)/g, '$1$2€');
-  s = s.replace(/(\d) *(?:m2|m²|m)(?=\s|$)/gi, '$1m2');
-  s = s.replace(/(\d) *(?:p|pi[eè]ces?|pi[eè]ce)(?=\s|$)/gi, '$1p');
+  s = s.replace(/(\d) *(?:m2|m²|m|sqm|sq\.? ?m)(?=\s|$)/gi, '$1m2');
+  s = s.replace(/(\d) *(?:p|pi[eè]ces?|pi[eè]ce|rooms?)(?=\s|$)/gi, '$1p');
   return s.trim();
 }
 const URLISH = /^(?:https?:\/\/|www\.)|^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:fr|com|net|immo)\//i;
@@ -53,13 +55,13 @@ function wordTerm(raw) {
 }
 
 // Terms the text may satisfy, so also sent to the server for the descriptions: words and bare numbers.
-const soft = t => t.kind === 'word' || t.kind === 'number';
+const soft = term => term.kind === 'word' || term.kind === 'number';
 // "1 450 €  sartrou" -> {terms: [...], text: the words sent to the server for the descriptions ("sartrou")}
 export function parseQuery(raw) {
   const terms = [];
   for (const tok of glue(raw).split(/\s+/).filter(Boolean)) {
     let m;
-    if (URLISH.test(tok)) { const t = urlTerm(tok); if (t) { terms.push(t); continue; } }
+    if (URLISH.test(tok)) { const term = urlTerm(tok); if (term) { terms.push(term); continue; } }
     if ((m = tok.match(/^#?a[:/]([a-z0-9]{3,16})$/i))) { terms.push({ kind: 'code', raw: tok, code: m[1].toLowerCase() }); continue; }
     if ((m = tok.match(/^(\d+(?:[.,]\d{1,2})?)(€?)$/))) {
       const value = Number(m[1].replace(',', '.')), digits = /^\d+$/.test(m[1]) ? m[1] : null;
@@ -70,7 +72,7 @@ export function parseQuery(raw) {
     if ((m = tok.match(/^(\d{1,2})p$/i))) { terms.push({ kind: 'rooms', raw: tok, value: Number(m[1]) }); continue; }
     const w = wordTerm(tok); if (w) terms.push(w);
   }
-  return { raw: String(raw ?? ''), terms, text: terms.filter(soft).map(t => t.raw).join(' ') };
+  return { raw: String(raw ?? ''), terms, text: terms.filter(soft).map(term => term.raw).join(' ') };
 }
 
 // What a flat can be found by, built once per group object (a reload of the data makes new groups).
@@ -110,27 +112,27 @@ const priceHit = (ix, v) => ix.prices.some(p => samePrice(p, v)) || (ix.pubs || 
 // "loyer" or "prix": the word of the household's kind (deal.WORDS)
 const priceWord = () => deal.WORDS[householdKind()].searchTerm;
 // The ways one term matches one flat: [] = it does not. Kinds: rent, postal, ref, surface, rooms, url, code, city, text.
-export function termKinds(t, ix) {
+export function termKinds(term, ix) {
   const out = [];
-  switch (t.kind) {
-    case 'rent': if (priceHit(ix, t.value)) out.push('rent'); break;
+  switch (term.kind) {
+    case 'rent': if (priceHit(ix, term.value)) out.push('rent'); break;
     case 'number':
-      if (t.digits.length === 5 && ix.postals.has(t.digits)) out.push('postal');
-      if (priceHit(ix, t.value)) out.push('rent');
-      if (ix.refs.includes(t.digits)) out.push('ref');        // an id made of digits: exact, never a part of it
-      if (t.inText.test(ix.numHay)) out.push('text');          // a whole number of the text: "90 m2", not "1900"
+      if (term.digits.length === 5 && ix.postals.has(term.digits)) out.push('postal');
+      if (priceHit(ix, term.value)) out.push('rent');
+      if (ix.refs.includes(term.digits)) out.push('ref');        // an id made of digits: exact, never a part of it
+      if (term.inText.test(ix.numHay)) out.push('text');          // a whole number of the text: "90 m2", not "1900"
       break;
-    case 'surface': if (ix.surfaces.has(t.value)) out.push('surface'); break;
-    case 'rooms': if (ix.rooms.has(t.value)) out.push('rooms'); break;
-    case 'code': if (ix.codes.has(t.code)) out.push('code'); break;
+    case 'surface': if (ix.surfaces.has(term.value)) out.push('surface'); break;
+    case 'rooms': if (ix.rooms.has(term.value)) out.push('rooms'); break;
+    case 'code': if (ix.codes.has(term.code)) out.push('code'); break;
     case 'url':
-      if ((t.url && ix.urls.has(t.url)) || [...ix.ids].some(id => t.ids.has(id) || (t.last.length > id.length && t.last.endsWith(`-${id}`)))) out.push('url');
+      if ((term.url && ix.urls.has(term.url)) || [...ix.ids].some(id => term.ids.has(id) || (term.last.length > id.length && term.last.endsWith(`-${id}`)))) out.push('url');
       break;
     case 'word': {
-      for (const c of ix.cities.keys()) if (t.start.test(c)) { out.push('city'); break; }
-      if (t.re.test(ix.hay)) out.push('text');
-      const c = t.compact;
-      if (ix.codes.has(c) || (c.length >= 4 && ix.refs.some(r => (t.digit ? r.includes(c) : r === c)))) out.push('ref');
+      for (const c of ix.cities.keys()) if (term.start.test(c)) { out.push('city'); break; }
+      if (term.re.test(ix.hay)) out.push('text');
+      const c = term.compact;
+      if (ix.codes.has(c) || (c.length >= 4 && ix.refs.some(r => (term.digit ? r.includes(c) : r === c)))) out.push('ref');
       break;
     }
   }
@@ -143,10 +145,10 @@ export function matchGroup(g, q, server = null) {
   if (!q || !q.terms.length) return true;
   const ix = indexOf(g), ms = g.members || [];
   let rest = false;
-  for (const t of q.terms) {
-    if (termKinds(t, ix).length) continue;
-    if (!soft(t)) return false;
-    if (server && server.words) { const ks = server.words.get(t.raw); if (ks && ms.some(m => ks.has(m.key))) continue; return false; }
+  for (const term of q.terms) {
+    if (termKinds(term, ix).length) continue;
+    if (!soft(term)) return false;
+    if (server && server.words) { const ks = server.words.get(term.raw); if (ks && ms.some(m => ks.has(m.key))) continue; return false; }
     rest = true;
   }
   return !rest || !!(server && server.keys && q.text && ms.some(m => server.keys.has(m.key)));
@@ -159,45 +161,45 @@ export function describe(q, groups, server = null) {
   for (const g of groups) {
     const ix = indexOf(g);
     for (const [f, name] of ix.cities) { const e = towns.get(f) || [name, 0]; e[1]++; towns.set(f, e); }
-    q.terms.forEach((t, i) => { for (const x of termKinds(t, ix)) kinds[i].add(x); });
+    q.terms.forEach((term, i) => { for (const x of termKinds(term, ix)) kinds[i].add(x); });
   }
-  if (server && server.words) q.terms.forEach((t, i) => { const ks = server.words.get(t.raw); if (soft(t) && ks && ks.size) kinds[i].add('text'); });
-  const townsOf = t => [...towns].filter(([f]) => t.start.test(f)).map(([, e]) => e).sort((a, b) => b[1] - a[1]).map(([n]) => n);
-  const townSay = names => `ville : ${names.slice(0, 2).join(', ')}${names.length > 2 ? '…' : ''}`;
+  if (server && server.words) q.terms.forEach((term, i) => { const ks = server.words.get(term.raw); if (soft(term) && ks && ks.size) kinds[i].add('text'); });
+  const townsOf = term => [...towns].filter(([f]) => term.start.test(f)).map(([, e]) => e).sort((a, b) => b[1] - a[1]).map(([n]) => n);
+  const townSay = names => t('search.town', { names: `${names.slice(0, 2).join(', ')}${names.length > 2 ? '…' : ''}` });
   const out = [], push = s => { if (s && !out.includes(s)) out.push(s); };
   let words = [];
-  const flush = () => { if (words.length) push(`texte « ${words.join(' ')} »`); words = []; };
+  const flush = () => { if (words.length) push(t('search.text', { words: words.join(' ') })); words = []; };
   for (let i = 0; i < q.terms.length; i++) {
-    const t = q.terms[i], k = kinds[i];
-    if (t.kind === 'word') {
+    const term = q.terms[i], k = kinds[i];
+    if (term.kind === 'word') {
       // several words in a row that name a commune together ("st germain", "le vésinet"): said once
       let j = i; while (j + 1 < q.terms.length && q.terms[j + 1].kind === 'word') j++;
       let run = null;
       for (; j > i && !run; j--) { const names = townsOf(wordTerm(q.terms.slice(i, j + 1).map(x => x.raw).join(' '))); if (names.length) run = { names, end: j }; }
       if (run) { flush(); push(townSay(run.names)); i = run.end; continue; }
-      if (!k.has('city') && !k.has('ref')) { words.push(t.raw); continue; }
+      if (!k.has('city') && !k.has('ref')) { words.push(term.raw); continue; }
     }
     flush();
     const say = [];
-    if (t.kind === 'rent') say.push(`${priceWord()} = ${euros(t.value)}`);
-    else if (t.kind === 'number') {
-      if (k.has('postal')) say.push(`code postal ${t.digits}`);
-      if (k.has('rent') || !k.size) say.push(`${priceWord()} = ${euros(t.value)}`);
-      if (k.has('ref')) say.push(`référence ${t.digits}`);
-      if ((k.has('text') && !k.has('postal')) || !k.size) say.push(`« ${t.digits} » dans le texte`);
+    if (term.kind === 'rent') say.push(t('search.price', { word: priceWord(), price: euros(term.value) }));
+    else if (term.kind === 'number') {
+      if (k.has('postal')) say.push(t('search.postal', { code: term.digits }));
+      if (k.has('rent') || !k.size) say.push(t('search.price', { word: priceWord(), price: euros(term.value) }));
+      if (k.has('ref')) say.push(t('search.ref', { ref: term.digits }));
+      if ((k.has('text') && !k.has('postal')) || !k.size) say.push(t('search.inText', { number: term.digits }));
     }
-    else if (t.kind === 'surface') say.push(`surface = ${t.value}\u00a0m²`);
-    else if (t.kind === 'rooms') say.push(`${t.value} pièce${t.value > 1 ? 's' : ''}`);
-    else if (t.kind === 'url') say.push("lien d'annonce");
-    else if (t.kind === 'code') say.push(`annonce #a:${t.code}`);
+    else if (term.kind === 'surface') say.push(t('search.surface', { n: String(term.value) }));
+    else if (term.kind === 'rooms') say.push(t('search.rooms', { n: term.value }));
+    else if (term.kind === 'url') say.push(t('search.link'));
+    else if (term.kind === 'code') say.push(t('search.code', { code: term.code }));
     else {
-      if (k.has('city')) say.push(townSay(townsOf(t)));
-      if (k.has('ref')) say.push(`référence « ${t.raw} »`);
+      if (k.has('city')) say.push(townSay(townsOf(term)));
+      if (k.has('ref')) say.push(t('search.refWord', { ref: term.raw }));
     }
-    push(say.join(' ou '));
+    push(say.join(t('search.or')));
   }
   flush();
   return out;
 }
 // A query that names one ad (a pasted link, a short code): it is shown even when filters or masks would hide it.
-export const namesOneAd = q => !!q && q.terms.length > 0 && q.terms.every(t => t.kind === 'url' || t.kind === 'code');
+export const namesOneAd = q => !!q && q.terms.length > 0 && q.terms.every(term => term.kind === 'url' || term.kind === 'code');

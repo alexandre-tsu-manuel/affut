@@ -2,6 +2,7 @@
 import { h, isNum } from './util.js';
 import { CRITERIA, destsOf } from './scoring.js';
 import { S } from './store.js';
+import { t, num as numFmt } from './i18n.js';
 
 export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const isPhone = () => window.matchMedia('(max-width: 899px)').matches;
@@ -9,7 +10,7 @@ export const isPhone = () => window.matchMedia('(max-width: 899px)').matches;
 // ---- score ring: colour band + the number, always both
 const C = 2 * Math.PI * 21;
 // Brand thresholds: 45, 60, 72, 85. From 85 up the amber point ("la pépite") is added to the ring.
-export const BANDS = [[85, '85 et plus'], [72, '72 à 84'], [60, '60 à 71'], [45, '45 à 59'], [0, 'moins de 45']];
+export const BANDS = [[85, t('ui.band.85')], [72, t('ui.band.72')], [60, t('ui.band.60')], [45, t('ui.band.45')], [0, t('ui.band.0')]];
 export function bandOf(score) { return score >= 85 ? 5 : score >= 72 ? 4 : score >= 60 ? 3 : score >= 45 ? 2 : 1; }
 // Top band (85 and more): the arc and the number in gold (a three-stop gradient, a soft glow), nothing added beside
 // the ring. One shimmer the first time such a ring comes into view.
@@ -38,14 +39,14 @@ export function makeRing(cls = '') {
     const gold = !cut && v >= 85;
     el.classList.toggle('cut', !!cut); el.classList.toggle('gold', gold);
     if (gold && !el.classList.contains('shine')) shineOnce(el);
-    el.setAttribute('aria-label', `Score ${v} sur 100${cut ? ', exclue par les seuils' : ''}`);
+    el.setAttribute('aria-label', t(cut ? 'ui.ring.cut' : 'ui.ring', { n: String(v) }));
     val.style.stroke = cut ? '' : gold ? `url(#${gid})` : `var(--sc${bandOf(v)})`;
     val.style.strokeDashoffset = C * (1 - v / 100);
     cancelAnimationFrame(raf);
     if (reducedMotion() || Math.abs(v - shown) < 2) { shown = v; num.textContent = v; return; }
     const from = shown, t0 = performance.now();
-    const step = t => {
-      const k = Math.min(1, (t - t0) / 260);
+    const step = now => {
+      const k = Math.min(1, (now - t0) / 260);
       shown = Math.round(from + (v - from) * (1 - (1 - k) ** 3));
       num.textContent = shown;
       if (k < 1) raf = requestAnimationFrame(step);
@@ -166,9 +167,9 @@ export function makeContrib({ open = false, onToggle = null, settings = () => S.
   let last = null;
   const fill = () => {
     if (legend.hidden || !last) return;
-    legend.replaceChildren(...last.lines.map(l => { const sw = h('i'); sw.style.background = critColor(l.key, settings()); return h('div', { class: 'cl-row' }, sw, h('span', { class: 'cl-name', text: l.label }), h('span', { class: 'cl-raw', text: l.raw }), h('b', { text: `${fmt(l.contribution)} pt` })); }));
+    legend.replaceChildren(...last.lines.map(l => { const sw = h('i'); sw.style.background = critColor(l.key, settings()); return h('div', { class: 'cl-row' }, sw, h('span', { class: 'cl-name', text: l.label }), h('span', { class: 'cl-raw', text: l.raw }), h('b', { text: t('ui.pt', { n: fmt(l.contribution) }) })); }));
   };
-  const fmt = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
+  const fmt = v => numFmt(Math.round(v * 10) / 10 || 0, 1);
   btn.addEventListener('click', () => { legend.hidden = !legend.hidden; btn.setAttribute('aria-expanded', legend.hidden ? 'false' : 'true'); fill(); if (onToggle) onToggle(!legend.hidden); });
   const set = result => {
     last = result;
@@ -179,13 +180,13 @@ export function makeContrib({ open = false, onToggle = null, settings = () => S.
       if (l.contribution < TINY) { seg.style.transform = `translateX(${start}%) scaleX(0)`; rest += l.contribution; if (l.contribution >= 0.05) small.push(l.label); continue; }
       const w = Math.max(0, l.contribution - 0.35);            // 0.35 % = the gap between segments
       seg.style.transform = `translateX(${start}%) scaleX(${w / 100})`;
-      seg.title = `${l.label} : ${fmt(l.contribution)} points (${l.raw})`;
+      seg.title = t('ui.seg', { label: l.label, n: fmt(l.contribution), raw: l.raw });
       start += l.contribution;
     }
     other.style.transform = `translateX(${start}%) scaleX(${Math.max(0, rest - 0.35) / 100})`;
-    other.title = small.length ? `Autres (${small.join(', ')}) : ${fmt(rest)} points` : '';
+    other.title = small.length ? t('ui.others', { names: small.join(', '), n: fmt(rest) }) : '';
     track.classList.toggle('cut', !!result.cut);
-    btn.setAttribute('aria-label', 'Composition du score, afficher la légende. ' + result.lines.filter(l => l.contribution >= 0.05).map(l => `${l.label} ${fmt(l.contribution)} points`).join(', '));
+    btn.setAttribute('aria-label', t('ui.contrib') + result.lines.filter(l => l.contribution >= 0.05).map(l => t('ui.contribLine', { label: l.label, n: fmt(l.contribution) })).join(', '));
     fill();
   };
   return { btn, legend, set };
@@ -204,17 +205,17 @@ export function openGallery(photos, index = 0, title = '', notes = null, extra =
     const more = h('button', { class: 'gf-btn gf-more', type: 'button', hidden: true, onclick: () => { if (gal.more) gal.more(); } });
     const go = d => strip.scrollBy({ left: d * strip.clientWidth, behavior: reducedMotion() ? 'auto' : 'smooth' });
     const close = () => { gal.el.hidden = true; strip.replaceChildren(); thumbs.replaceChildren(); document.body.classList.remove('gallery-open'); if (gal.from) gal.from.focus({ preventScroll: true }); };
-    const el = h('div', { class: 'gallery-full', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Photos en plein écran', hidden: true }, strip,
-      h('button', { class: 'gf-btn gf-close', 'aria-label': 'Fermer les photos', text: 'Fermer', onclick: close }),
-      h('button', { class: 'gf-btn gf-prev', 'aria-label': 'Photo précédente', text: '‹', onclick: () => go(-1) }),
-      h('button', { class: 'gf-btn gf-next', 'aria-label': 'Photo suivante', text: '›', onclick: () => go(1) }), count, note, more, thumbs);
+    const el = h('div', { class: 'gallery-full', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('ui.gallery'), hidden: true }, strip,
+      h('button', { class: 'gf-btn gf-close', 'aria-label': t('ui.galleryClose'), text: t('common.close'), onclick: close }),
+      h('button', { class: 'gf-btn gf-prev', 'aria-label': t('ui.prev'), text: '‹', onclick: () => go(-1) }),
+      h('button', { class: 'gf-btn gf-next', 'aria-label': t('ui.next'), text: '›', onclick: () => go(1) }), count, note, more, thumbs);
     const mark = () => {
       const i = Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth));
       const len = strip.children.length, main = gal.main;
-      count.textContent = main == null ? `${i + 1} / ${len}` : i < main ? `${i + 1} / ${main}` : `Non comparée ${i - main + 1} / ${len - main}`;
+      count.textContent = main == null ? `${i + 1} / ${len}` : i < main ? `${i + 1} / ${main}` : t('ui.looseAt', { i: String(i - main + 1), n: String(len - main) });
       const text = (gal.notes && gal.notes[i]) || '';
       note.textContent = text; note.hidden = !text;
-      [...thumbs.children].forEach((t, k) => { t.classList.toggle('on', k === i); if (k === i && t.scrollIntoView) t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+      [...thumbs.children].forEach((th, k) => { th.classList.toggle('on', k === i); if (k === i && th.scrollIntoView) th.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
     };
     strip.addEventListener('scroll', mark, { passive: true });
     el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); });
@@ -225,10 +226,10 @@ export function openGallery(photos, index = 0, title = '', notes = null, extra =
   gal.notes = Array.isArray(notes) ? notes : null;
   gal.main = extra && extra.main > 0 && extra.main < photos.length ? extra.main : null;
   const hidden = extra && extra.hidden > 0 && extra.all ? extra.hidden : 0;
-  gal.moreBtn.hidden = !hidden; gal.moreBtn.textContent = hidden ? `Voir aussi les ${hidden} photo${hidden > 1 ? 's' : ''} non comparée${hidden > 1 ? 's' : ''}` : '';
+  gal.moreBtn.hidden = !hidden; gal.moreBtn.textContent = hidden ? t('ui.moreLoose', { n: hidden }) : '';
   gal.more = hidden ? () => { const from = gal.from, a = extra.all(); openGallery(a.photos, photos.length, title, a.notes, { main: extra.main, hidden: 0 }); gal.from = from; } : null;
-  gal.strip.replaceChildren(...photos.map((src, i) => h('div', { class: 'gf-slide' }, h('img', { src, alt: `Photo ${i + 1} sur ${photos.length}${title ? ' : ' + title : ''}`, loading: i === index ? 'eager' : 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }))));
-  gal.thumbs.replaceChildren(...(photos.length > 1 ? photos.map((src, i) => h('button', { class: gal.main != null && i === gal.main ? 'gf-thumb gf-loose-first' : 'gf-thumb', type: 'button', 'aria-label': `Aller à la photo ${i + 1}`, onclick: () => { gal.strip.scrollLeft = i * gal.strip.clientWidth; } },
+  gal.strip.replaceChildren(...photos.map((src, i) => h('div', { class: 'gf-slide' }, h('img', { src, alt: title ? t('ui.photoOfTitled', { i: String(i + 1), n: String(photos.length), title }) : t('ui.photoOf', { i: String(i + 1), n: String(photos.length) }), loading: i === index ? 'eager' : 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }))));
+  gal.thumbs.replaceChildren(...(photos.length > 1 ? photos.map((src, i) => h('button', { class: gal.main != null && i === gal.main ? 'gf-thumb gf-loose-first' : 'gf-thumb', type: 'button', 'aria-label': t('ui.goTo', { i: String(i + 1) }), onclick: () => { gal.strip.scrollLeft = i * gal.strip.clientWidth; } },
     h('img', { src, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }))) : []));
   gal.el.hidden = false; document.body.classList.add('gallery-open');
   gal.strip.scrollLeft = index * gal.strip.clientWidth;

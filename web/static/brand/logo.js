@@ -13,6 +13,7 @@
 /* The one place where the name lives. Change it here, then run `node tools/build.mjs`.
    The hand-drawn wordmark only exists for "Affût"; any other name falls back to live text
    set in the display face (see wordmarkSVG). */
+// i18n-ok-start: the brand's name and motto (brand identity, the same in every language; the page does not show the motto)
 export const BRAND = {
   name: 'Affût',
   tagline: 'Les bons appartements, avant tout le monde.',
@@ -20,6 +21,7 @@ export const BRAND = {
 };
 
 const DRAWN_NAME = 'Affût';
+// i18n-ok-end
 export const STATES = ['intro', 'idle', 'loading', 'alert'];
 
 /* ---------- Geometry (64 x 64 grid, 7 px strokes, round caps) ---------- */
@@ -66,7 +68,7 @@ export function wordmarkSVG(name = BRAND.name) {
   if (name === DRAWN_NAME) return { markup: `<g class="afl-wm">${WORDMARK}</g>`, width: WORDMARK_W };
   const text = name.toLowerCase();
   return {
-    markup: `<g class="afl-wm"><text class="afl-w afl-l1 afl-text" x="0" y="57" font-family="'Bricolage Grotesque','Avenir Next','Segoe UI',system-ui,sans-serif" font-weight="700" font-size="54" letter-spacing="-1">${esc(text)}</text></g>`,
+    markup: `<g class="afl-wm"><text class="afl-w afl-l1 afl-text" x="0" y="57" font-family="'Bricolage Grotesque','Avenir Next','Segoe UI',system-ui,sans-serif" font-weight="700" font-size="54" letter-spacing="-1">${esc(text)}</text></g>`,      // i18n-ok: SVG markup (a font list), not text
     width: Math.ceil(text.length * 30 + 6),
   };
 }
