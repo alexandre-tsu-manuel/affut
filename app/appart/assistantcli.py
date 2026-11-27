@@ -147,6 +147,7 @@ def cmd_wait(d, args) -> int:
                     return _refused(e)
                 if got is not None:
                     _out({"type": "message", "worker": wid, "message": got["message"], "context": got["context"],
+                          "language": q.language_note(got["message"].get("lang")),
                           "how": _how(wid, got["message"]["id"])})
                     return 0
             if args.max_idle and q.idle_seconds(conn, wid) > args.max_idle * 60:
@@ -273,6 +274,7 @@ def spawn_input(prompt: str, got: dict) -> str:
              "work, run `python -m appart assistant say \"<one short line>\"` (the worker and the message ids are in "
              "the environment). You do not remember earlier messages: the conversation below is your memory, and "
              "criteria-wishlist.md next to affut.toml is the record of what was decided.", "",
+             "## Language", "", q.language_note(msg.get("lang")), "",
              "## The conversation so far (oldest first)", ""]
     for m in got["context"]:
         who = "Owner" if m["role"] == "user" else "Assistant (you, earlier)"

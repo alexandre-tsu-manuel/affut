@@ -13,49 +13,47 @@
 // Every text goes through textContent / setAttribute, never as HTML: the answers come from a model and are untrusted.
 // Nothing touches the DOM at import time.
 import { registerSection, el, add, fill, makeApi, statusMessage } from './settingsview.js';
+import { t, date, locale, getLang } from './i18n.js';
 
 const CSS_ID = 'assistant-css';
 export const API = 'api/assistant';
 export const OPEN = ['pending', 'taken'];
-export const STATE_TEXT = { pending: 'en attente', taken: "l'assistant travaille…", cancelled: 'arrêté', failed: 'échec', answered: '' };
-export const MODE_TEXT = { attached: 'session ouverte sur le serveur', spawned: 'lancé à chaque message' };
-export const SOURCE_TEXT = { settings: 'réglé ici', config: 'réglé dans affut.toml', default: 'réglage par défaut' };
+const STATES = ['pending', 'taken', 'cancelled', 'failed'];       // 'answered' has no text: the answer says it
+const MODES = ['attached', 'spawned'];
+const SOURCES = ['settings', 'config', 'default'];
 export const STEPS_SHOWN = 3;            // progress lines shown under a message being worked on
 export const DELAY = { working: 1000, waiting: 3000, idle: 5000, offscreen: 2000 };
-const ERR_TEXT = {
-  403: "Seul un propriétaire du foyer peut parler à l'assistant.",
-  404: "La conversation avec l'assistant n'est pas disponible sur ce serveur.",
-};
+const errText = status => (status === 403 || status === 404 ? t(`assistantview.err.${status}`) : null);
 
 // ------------------------------------------------------------------------------------------------ pure helpers
-// French text of a user message's state ('' when answered: the answer says it).
-export function stateText(state) { return STATE_TEXT[state] ?? ''; }
+// Text of a user message's state ('' when answered: the answer says it).
+export function stateText(state) { return STATES.includes(state) ? t(`assistantview.state.${state}`) : ''; }
 
-// "il y a 3 min", relative to `now` (ms); '' for a missing or unreadable date.
+// "3 min ago" / "il y a 3 min", relative to `now` (ms); '' for a missing or unreadable date.
 export function ago(iso, now = Date.now()) {
-  const t = iso ? Date.parse(iso) : NaN;
-  if (Number.isNaN(t)) return '';
-  const s = Math.max(0, Math.round((now - t) / 1000));
-  if (s < 60) return "à l'instant";
+  const ms = iso ? Date.parse(iso) : NaN;
+  if (Number.isNaN(ms)) return '';
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  if (s < 60) return t('assistantview.ago.now');
   const m = Math.round(s / 60);
-  if (m < 60) return `il y a ${m} min`;
+  if (m < 60) return t('assistantview.ago.min', { n: m });
   const h = Math.round(m / 60);
-  if (h < 24) return `il y a ${h} h`;
+  if (h < 24) return t('assistantview.ago.hour', { n: h });
   const d = Math.round(h / 24);
-  if (d < 7) return `il y a ${d} jour${d > 1 ? 's' : ''}`;
-  return 'le ' + new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (d < 7) return t('assistantview.ago.day', { n: d });
+  return t('assistantview.ago.on', { date: date(new Date(ms), 'long') });
 }
 
 // The presence indicator, from the answer of GET api/assistant: { tone: on|away|off, title, detail }.
 export function presenceText(state, now = Date.now()) {
   const s = state || {}, p = s.presence || {};
-  if (s.enabled === false) return { tone: 'off', title: 'Conversation désactivée', detail: '' };
+  if (s.enabled === false) return { tone: 'off', title: t('assistantview.presence.off'), detail: '' };
   if (p.connected) {
-    return { tone: 'on', title: 'Assistant connecté',
-      detail: [MODE_TEXT[p.mode] || '', p.working_on != null ? 'il travaille sur un message' : ''].filter(Boolean).join(' · ') };
+    return { tone: 'on', title: t('assistantview.presence.on'),
+      detail: [MODES.includes(p.mode) ? t(`assistantview.mode.${p.mode}`) : '', p.working_on != null ? t('assistantview.presence.working') : ''].filter(Boolean).join(' · ') };
   }
   const seen = ago(p.last_seen_at, now);
-  return { tone: 'away', title: 'Aucun assistant connecté', detail: seen ? `dernier passage ${seen}` : 'aucun passage pour l’instant' };
+  return { tone: 'away', title: t('assistantview.presence.away'), detail: seen ? t('assistantview.presence.lastSeen', { ago: seen }) : t('assistantview.presence.never') };
 }
 
 // Milliseconds before the next poll; null: none (the tab is hidden; visibilitychange resumes). A message of the owner
@@ -89,19 +87,26 @@ export function mergeMessages(list, incoming, states) {
 export const isOpen = m => !!m && m.role === 'user' && OPEN.includes(m.state);
 export const isWorking = list => (list || []).some(isOpen);
 
-// The French message of a refused send (the server's own `message` when it gives one).
+// The message of a refused send, in the page's language: from the server's error code (and its limit, when it gives
+// one), else the server's own `message` (French), else a text of the status.
 export function sendError(status, data) {
   const d = data || {};
+  const n = Number.isFinite(d.max) ? String(d.max) : null;
+  if (d.detail === 'too_long' && (n || !d.message)) return t('assistantview.send.tooLong', { max: n || '4000' });
+  if (d.detail === 'assistant_off') return t('assistantview.send.off');
+  if (d.detail === 'busy' && n) return t('assistantview.send.busy', { n });
+  if (d.detail === 'rate_limited' && n) return t('assistantview.send.rate', { n });
+  if (d.detail === 'empty') return t('assistantview.send.empty');
+  if (d.detail === 'closed' && status === 409) return t('assistantview.send.closed');
+  if (d.detail === 'unknown' && status === 404) return t('assistantview.send.unknown');
   if (typeof d.message === 'string' && d.message) return d.message;
-  if (d.detail === 'too_long') return `Message trop long : ${d.max || 4000} caractères au plus.`;
-  if (d.detail === 'assistant_off') return "La conversation avec l'assistant est désactivée.";
-  return ERR_TEXT[status] || statusMessage(status, null);
+  return errText(status) || statusMessage(status, null);
 }
 
 // The counter under the text box: shown from 80 % of the limit ('' before).
 export function counterText(length, max) {
   if (!max || length < max * 0.8) return '';
-  const f = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const f = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, getLang() === 'fr' ? '\u202f' : ',');
   return `${f(length)} / ${f(max)}`;
 }
 
@@ -326,7 +331,7 @@ function mdInline(nodes, parent, doc) {
     else if (n.type === 'code') parent.append(mk(doc, 'code', null, n.text));
     else if (n.type === 'link' || n.type === 'image') {
       // the address stays visible text: the reader sees where it goes and copies it if they trust it
-      const label = n.type === 'image' ? `[image : ${n.text}]` : n.text;
+      const label = n.type === 'image' ? t('assistantview.md.image', { text: n.text }) : n.text;
       parent.append(doc.createTextNode(label));
       if (n.url !== n.text) { parent.append(doc.createTextNode(' (')); parent.append(mk(doc, 'span', 'as-url', n.url)); parent.append(doc.createTextNode(')')); }
     }
@@ -367,11 +372,11 @@ export function loadAssistantStyle(doc = document) {
 }
 
 function clock(iso) {
-  const t = iso ? new Date(iso) : null;
-  if (!t || Number.isNaN(t.getTime())) return '';
-  const today = new Date().toDateString() === t.toDateString();
-  return today ? t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
-    : t.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const when = iso ? new Date(iso) : null;
+  if (!when || Number.isNaN(when.getTime())) return '';
+  const today = new Date().toDateString() === when.toDateString();
+  return today ? when.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+    : when.toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 const dots = () => el('span', { class: 'as-dots', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'));
@@ -380,17 +385,17 @@ const dots = () => el('span', { class: 'as-dots', 'aria-hidden': 'true' }, el('i
 async function copyText(text, shown, note) {
   try {
     await navigator.clipboard.writeText(text);
-    note.textContent = 'Copié.';
+    note.textContent = t('assistantview.copy.done');
   } catch {
     try { const sel = getSelection(); sel.removeAllRanges(); const r = document.createRange(); r.selectNodeContents(shown); sel.addRange(r); } catch { /* nothing to select */ }
-    note.textContent = 'Copie impossible ici : le texte est sélectionné, copiez-le à la main.';
+    note.textContent = t('assistantview.copy.failed');
   }
 }
 
 function copyRow(text, label, note) {
   const code = el('code', { class: 'as-cmd', text });
   return el('div', { class: 'as-copy' }, code,
-    el('button', { type: 'button', class: 'btn small', text: 'Copier', 'aria-label': label, onclick: () => copyText(text, code, note) }));
+    el('button', { type: 'button', class: 'btn small', text: t('assistantview.copy.button'), 'aria-label': label, onclick: () => copyText(text, code, note) }));
 }
 
 // The box shown while no assistant is connected: how to start one on the server.
@@ -398,20 +403,20 @@ function awayBox(data) {
   const launch = data.launch || {};
   const note = el('p', { class: 'as-copied', 'aria-live': 'polite' });
   return el('div', { class: 'as-box as-away', 'data-box': 'away' },
-    el('p', { class: 'as-box-title', text: 'Aucun assistant connecté pour l’instant.' }),
-    el('p', {}, 'Sur le serveur, dans le dossier d’Affût (', el('code', { text: launch.folder || '…' }),
-      '), lancez votre agent de code (par exemple Claude Code) et dites-lui :'),
-    copyRow(launch.say || 'Follow prompts/assistant.md', 'Copier la phrase à dire à l’agent', note),
-    launch.example ? el('p', { class: 'as-small', text: 'Ou bien, en une seule commande :' }) : null,
-    launch.example ? copyRow(launch.example, 'Copier la commande d’exemple', note) : null,
+    el('p', { class: 'as-box-title', text: t('assistantview.away.title') }),
+    el('p', {}, t('assistantview.away.before'), el('code', { text: launch.folder || '…' }),
+      t('assistantview.away.after')),
+    copyRow(launch.say || 'Follow prompts/assistant.md', t('assistantview.away.copySay'), note),
+    launch.example ? el('p', { class: 'as-small', text: t('assistantview.away.or') }) : null,
+    launch.example ? copyRow(launch.example, t('assistantview.away.copyCmd'), note) : null,
     note,
-    el('p', { class: 'as-small', text: 'Testé avec Claude Code ; tout agent capable de lire des fichiers et de lancer des commandes convient.' }),
-    el('p', { class: 'as-small', text: 'Vos messages attendent ; ils seront lus dès qu’un assistant se connecte.' }));
+    el('p', { class: 'as-small', text: t('assistantview.away.tested') }),
+    el('p', { class: 'as-small', text: t('assistantview.away.waiting') }));
 }
 
 function offBox(onEnable) {
   const status = el('p', { class: 'as-err', role: 'alert', hidden: true });
-  const btn = el('button', { type: 'button', class: 'btn primary', text: 'Activer la conversation' });
+  const btn = el('button', { type: 'button', class: 'btn primary', text: t('assistantview.off.enable') });
   btn.addEventListener('click', async () => {
     btn.disabled = true; status.hidden = true;
     const msg = await onEnable();
@@ -419,14 +424,14 @@ function offBox(onEnable) {
     if (msg) { status.textContent = msg; status.hidden = false; }
   });
   return el('div', { class: 'as-box as-off', 'data-box': 'off' },
-    el('p', { class: 'as-box-title', text: 'La conversation avec l’assistant est désactivée.' }),
-    el('p', { text: 'En l’activant, vos messages restent sur ce serveur jusqu’à ce qu’un agent de code, que vous lancez vous-même sur le serveur, les lise et y réponde. Il agit avec les droits de l’utilisateur du serveur et peut écrire les critères du foyer.' }),
+    el('p', { class: 'as-box-title', text: t('assistantview.off.title') }),
+    el('p', { text: t('assistantview.off.body') }),
     el('div', { class: 'as-actions' }, btn), status);
 }
 
 function refusedNote(spawned) {
   if (!spawned || !spawned.configured || !spawned.refused) return null;
-  return el('p', { class: 'as-note' }, 'Le lancement automatique (assistant serve) est configuré mais refusé par le serveur : ',
+  return el('p', { class: 'as-note' }, t('assistantview.refused'),
     el('span', { class: 'as-refused', text: String(spawned.refused) }));
 }
 
@@ -441,29 +446,29 @@ export function mountChat(root, opts = {}) {
   const pres = { dot: el('span', { class: 'as-dot', 'aria-hidden': 'true' }), title: el('strong'), detail: el('span', { class: 'as-detail' }) };
   const presence = el('p', { class: 'as-presence', role: 'status' }, pres.dot, pres.title, pres.detail);
   const boxes = el('div', { class: 'as-boxes' });
-  const empty = el('p', { class: 'as-empty', text: 'Aucun message pour l’instant. Écrivez ci-dessous ce que vous cherchez, avec vos mots.' });
+  const empty = el('p', { class: 'as-empty', text: t('assistantview.chat.empty') });
   const log = el('div', { class: 'as-log', role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions text', tabindex: '0',
-    'aria-label': 'Conversation avec l’assistant' }, el('p', { class: 'as-empty', text: 'Chargement de la conversation…' }));
+    'aria-label': t('assistantview.chat.label') }, el('p', { class: 'as-empty', text: t('assistantview.chat.loading') }));
   const loadErr = el('p', { class: 'as-err', role: 'alert', hidden: true });
   const taId = 'as-text-' + Math.random().toString(36).slice(2, 8);
   const ta = el('textarea', { id: taId, class: 'as-input', rows: compact ? 2 : 3, maxlength: 4000, disabled: true,
-    placeholder: 'Écrivez votre message…', 'aria-describedby': taId + '-hint' });
+    placeholder: t('assistantview.chat.placeholder'), 'aria-describedby': taId + '-hint' });
   const counter = el('span', { class: 'as-counter', 'aria-live': 'polite' });
-  const sendBtn = el('button', { type: 'submit', class: 'btn primary', text: 'Envoyer', disabled: true });
+  const sendBtn = el('button', { type: 'submit', class: 'btn primary', text: t('assistantview.chat.send'), disabled: true });
   const sendErr = el('p', { class: 'as-err', role: 'alert', hidden: true });
   const form = el('form', { class: 'as-composer', novalidate: true },
-    el('label', { for: taId, class: 'as-sr', text: 'Votre message à l’assistant' }), ta,
-    el('div', { class: 'as-bar' }, el('span', { id: taId + '-hint', class: 'as-hint', text: 'Entrée pour envoyer, Maj+Entrée pour aller à la ligne.' }),
+    el('label', { for: taId, class: 'as-sr', text: t('assistantview.chat.messageLabel') }), ta,
+    el('div', { class: 'as-bar' }, el('span', { id: taId + '-hint', class: 'as-hint', text: t('assistantview.chat.hint') }),
       counter, sendBtn),
     sendErr);
-  const wrap = el('section', { class: 'as-chat' + (compact ? ' compact' : ''), 'aria-label': 'Conversation avec l’assistant' },
+  const wrap = el('section', { class: 'as-chat' + (compact ? ' compact' : ''), 'aria-label': t('assistantview.chat.label') },
     title || intro ? el('header', { class: 'as-head' },
-      title ? el(compact ? 'h3' : 'h2', { class: 'as-title', text: 'Parlez à votre assistant' }) : null,
+      title ? el(compact ? 'h3' : 'h2', { class: 'as-title', text: t('assistantview.chat.title') }) : null,
       presence) : presence,
-    intro ? el('p', { class: 'as-intro', text: 'Dites-lui ce que vous cherchez, avec vos mots : la zone, le budget, les trajets, ce qui compte pour vous. Il vous pose des questions et écrit les réglages du foyer.' }) : null,
+    intro ? el('p', { class: 'as-intro', text: t('assistantview.chat.intro') }) : null,
     boxes, loadErr, log, form,
     fallback && fallback.onClick ? el('p', { class: 'as-fallback' },
-      el('button', { type: 'button', class: 'as-link', text: fallback.text || 'Préférer le formulaire', onclick: () => fallback.onClick() })) : null);
+      el('button', { type: 'button', class: 'as-link', text: fallback.text || t('assistantview.chat.formInstead'), onclick: () => fallback.onClick() })) : null);
   fill(root, wrap);
 
   const enabled = () => !!(st.data && st.data.enabled);
@@ -488,7 +493,7 @@ export function mountChat(root, opts = {}) {
     row.node.setAttribute('data-state', m.state || '');
     const text = stateText(m.state);
     fill(row.stateEl, text ? el('span', { class: 'as-badge ' + (m.state || ''), text }, m.state === 'taken' ? dots() : null) : null,
-      open ? el('button', { type: 'button', class: 'btn ghost small as-stop', text: 'Arrêter', 'aria-label': 'Arrêter ce message',
+      open ? el('button', { type: 'button', class: 'btn ghost small as-stop', text: t('assistantview.chat.stop'), 'aria-label': t('assistantview.chat.stopLabel'),
         onclick: e => cancel(m.id, e.currentTarget) }) : null);
     row.stateEl.hidden = !text && !open;
     drawSteps(row);
@@ -500,11 +505,11 @@ export function mountChat(root, opts = {}) {
     const item = p => el('li', { text: p.text });
     if (OPEN.includes(row.msg.state)) fill(row.steps, el('ul', { class: 'as-step-list' }, lines.slice(-STEPS_SHOWN).map(item)));
     else fill(row.steps, el('details', { class: 'as-steps-done' },
-      el('summary', { text: lines.length === 1 ? '1 étape' : `${lines.length} étapes` }), el('ul', { class: 'as-step-list' }, lines.map(item))));
+      el('summary', { text: t('assistantview.chat.steps', { n: lines.length }) }), el('ul', { class: 'as-step-list' }, lines.map(item))));
   }
   function botRow(m) {
     return el('div', { class: 'as-msg as-bot', 'data-id': m.id, 'data-role': 'assistant' },
-      el('div', { class: 'as-who', text: 'Assistant' }),
+      el('div', { class: 'as-who', text: t('assistantview.chat.who') }),
       add(el('div', { class: 'as-bubble' }), renderMarkdown(m.text)),
       el('div', { class: 'as-meta', text: clock(m.created_at) }));
   }
@@ -552,7 +557,7 @@ export function mountChat(root, opts = {}) {
     const on = enabled();
     ta.disabled = !on;
     ta.maxLength = maxLen();
-    ta.placeholder = on ? 'Écrivez votre message…' : 'Activez la conversation pour écrire.';
+    ta.placeholder = on ? t('assistantview.chat.placeholder') : t('assistantview.chat.placeholderOff');
     sendBtn.disabled = !on || st.sending;
     counter.textContent = counterText(ta.value.length, maxLen());
   }
@@ -562,7 +567,7 @@ export function mountChat(root, opts = {}) {
     const r = await api('GET', `${API}?after=${st.lastId}`);
     if (st.stopped) return;
     if (!r.ok || !r.data) {
-      loadErr.textContent = ERR_TEXT[r.status] || statusMessage(r.status, r.data);
+      loadErr.textContent = errText(r.status) || statusMessage(r.status, r.data);
       loadErr.hidden = false;
       if (r.status === 403 || r.status === 404) st.halted = true;     // no point in asking again
       if (!st.loaded) fill(log);
@@ -667,17 +672,17 @@ export function mount(root, ctx = {}) {
 }
 
 // ------------------------------------------------------------------------------------------------ Réglages section
-export const SECTION_INTRO = 'Une fois la conversation activée, vous écrivez à un assistant depuis cette page : un agent de code (par exemple Claude Code), que vous lancez sur votre propre serveur, lit vos messages et y répond. Il agit avec les droits de l’utilisateur du serveur et peut écrire les critères et les réglages du foyer. Affût n’envoie vos messages nulle part ; seul l’agent que vous lancez utilise son propre service.';
+export const SECTION_INTRO = t('assistantview.section.intro');
 // GET api/assistant without the messages: an `after` above any id
 const STATE_ONLY = `${API}?after=2147483647`;
 
 async function drawSection(ctx, box) {
   const r = await ctx.api('GET', STATE_ONLY);
-  if (!r.ok || !r.data) { fill(box, el('p', { class: 'set-status bad', text: ERR_TEXT[r.status] || statusMessage(r.status, r.data) })); return; }
+  if (!r.ok || !r.data) { fill(box, el('p', { class: 'set-status bad', text: errText(r.status) || statusMessage(r.status, r.data) })); return; }
   const d = r.data, on = !!d.enabled, p = presenceText({ ...d, enabled: true });
   const status = el('p', { class: 'set-status', hidden: true, 'aria-live': 'polite' });
   const sw = el('button', { type: 'button', class: 'as-switch', role: 'switch', 'aria-checked': on ? 'true' : 'false',
-    'aria-label': 'Conversation avec l’assistant' }, el('span', { class: 'as-switch-knob', 'aria-hidden': 'true' }));
+    'aria-label': t('assistantview.chat.label') }, el('span', { class: 'as-switch-knob', 'aria-hidden': 'true' }));
   sw.addEventListener('click', async () => {
     sw.disabled = true;
     const w = await ctx.api('PUT', `${API}/enabled`, { body: { enabled: !on } });
@@ -689,22 +694,22 @@ async function drawSection(ctx, box) {
   });
   fill(box,
     el('div', { class: 'as-set-row' }, sw,
-      el('span', { class: 'as-set-state', text: on ? 'Conversation activée' : 'Conversation désactivée' }),
-      el('span', { class: 'set-badge', 'data-source': d.source, text: SOURCE_TEXT[d.source] || d.source })),
+      el('span', { class: 'as-set-state', text: on ? t('assistantview.section.on') : t('assistantview.presence.off') }),
+      el('span', { class: 'set-badge', 'data-source': d.source, text: SOURCES.includes(d.source) ? t(`assistantview.source.${d.source}`) : d.source })),
     on ? el('p', { class: 'as-presence' }, el('span', { class: 'as-dot ' + p.tone, 'aria-hidden': 'true' }), el('strong', { text: p.title }),
       el('span', { class: 'as-detail', text: p.detail ? ' · ' + p.detail : '' })) : null,
-    on && !(d.presence && d.presence.connected) ? el('p', { class: 'set-hint' }, 'Pour lui parler, lancez un agent sur le serveur, dans le dossier d’Affût, et dites-lui : ',
-      el('code', { text: (d.launch && d.launch.say) || 'Follow prompts/assistant.md' }), '.') : null,
+    on && !(d.presence && d.presence.connected) ? el('p', { class: 'set-hint' }, t('assistantview.section.hintBefore'),
+      el('code', { text: (d.launch && d.launch.say) || 'Follow prompts/assistant.md' }), t('assistantview.section.hintAfter')) : null,
     refusedNote(d.spawned),
     status);
 }
 
 registerSection({
-  id: 'assistant', title: 'Assistant',
+  id: 'assistant', title: t('assistantview.section.title'),
   intro: SECTION_INTRO,
   render(ctx, body) {
     loadAssistantStyle();
-    const box = el('div', { class: 'as-set' }, el('p', { class: 'dim', text: 'Chargement…' }));
+    const box = el('div', { class: 'as-set' }, el('p', { class: 'dim', text: t('assistantview.section.loading') }));
     add(body, box);
     drawSection(ctx, box);
   },

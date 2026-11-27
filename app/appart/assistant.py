@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS assistant_messages (
     state       TEXT CHECK (state IS NULL OR state IN ('pending', 'taken', 'answered', 'cancelled', 'failed')),
     worker_id   TEXT,
     attempts    INTEGER NOT NULL DEFAULT 0,
+    lang        TEXT,
     taken_at    TEXT,
     lease_until TEXT,
     created_at  TEXT NOT NULL,
@@ -113,6 +114,29 @@ def clean_text(text: str) -> str:
 
 def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(DDL)
+    # added later (additive): the page language of the member when the message was sent (fr or en)
+    if "lang" not in {r[1] for r in conn.execute("PRAGMA table_info(assistant_messages)")}:
+        try:
+            conn.execute("ALTER TABLE assistant_messages ADD COLUMN lang TEXT")
+        except sqlite3.OperationalError:              # added meanwhile by another process
+            pass
+
+
+LANGUAGES = {"fr": "French", "en": "English"}
+
+
+def norm_lang(value) -> str | None:
+    """'en', 'EN-gb' -> 'en'; anything but French or English -> None."""
+    v = value.strip().lower()[:2] if isinstance(value, str) else ""
+    return v if v in LANGUAGES else None
+
+
+def language_note(lang) -> str:
+    """The line given to the agent with each message: the language of the owner's page (French when unknown)."""
+    code = norm_lang(lang) or "fr"
+    if code == "en":
+        return "The user's interface language is English (en): answer in English."
+    return "The user's interface language is French (fr): answer in French."
 
 
 def _tx(conn, work):
@@ -134,22 +158,23 @@ def _tx(conn, work):
 def message_out(r) -> dict:
     """A row as served to the page and to the agent."""
     return {"id": r["id"], "role": r["role"], "text": r["body"], "author": r["member_id"], "reply_to": r["reply_to"],
-            "state": r["state"], "attempts": r["attempts"], "created_at": r["created_at"], "done_at": r["done_at"]}
+            "state": r["state"], "attempts": r["attempts"], "lang": r["lang"], "created_at": r["created_at"], "done_at": r["done_at"]}
 
 
 def _row(conn, msg_id):
     return conn.execute("SELECT * FROM assistant_messages WHERE id = ?", (msg_id,)).fetchone()
 
 
-def _insert(conn, role: str, body: str, now: datetime, member_id=None, reply_to=None, state=None) -> int:
-    cur = conn.execute("INSERT INTO assistant_messages(role, body, member_id, reply_to, state, created_at) "
-                       "VALUES (?, ?, ?, ?, ?, ?)", (role, body, member_id, reply_to, state, iso(now)))
+def _insert(conn, role: str, body: str, now: datetime, member_id=None, reply_to=None, state=None, lang=None) -> int:
+    cur = conn.execute("INSERT INTO assistant_messages(role, body, member_id, reply_to, state, lang, created_at) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?)", (role, body, member_id, reply_to, state, lang, iso(now)))
     return int(cur.lastrowid)
 
 
 # ------------------------------------------------------------------------------------------------ the owner's side
-def post(conn, member_id: str, text, now: datetime | None = None) -> dict:
-    """A message of the owner, pending. Refused: empty, too long, too many open, too many this hour."""
+def post(conn, member_id: str, text, now: datetime | None = None, lang: str | None = None) -> dict:
+    """A message of the owner, pending, with the language of their page (fr or en). Refused: empty, too long, too
+    many open, too many this hour."""
     now = now or now_utc()
     if not isinstance(text, str):
         raise QueueError("invalid", "texte attendu")
@@ -163,12 +188,13 @@ def post(conn, member_id: str, text, now: datetime | None = None) -> dict:
         n_open = conn.execute("SELECT COUNT(*) FROM assistant_messages WHERE role = 'user' AND state IN "
                               "('pending', 'taken')").fetchone()[0]
         if n_open >= MAX_OPEN:
-            raise QueueError("busy", f"{MAX_OPEN} messages attendent déjà une réponse : patientez ou arrêtez-en un.")
+            raise QueueError("busy", f"{MAX_OPEN} messages attendent déjà une réponse : patientez ou arrêtez-en un.",
+                             max=MAX_OPEN)
         n_hour = conn.execute("SELECT COUNT(*) FROM assistant_messages WHERE role = 'user' AND member_id = ? "
                               "AND created_at > ?", (member_id, iso(now - timedelta(hours=1)))).fetchone()[0]
         if n_hour >= RATE_PER_HOUR:
-            raise QueueError("rate_limited", f"Trop de messages : {RATE_PER_HOUR} par heure au plus.")
-        mid = _insert(conn, "user", body, now, member_id=member_id, state="pending")
+            raise QueueError("rate_limited", f"Trop de messages : {RATE_PER_HOUR} par heure au plus.", max=RATE_PER_HOUR)
+        mid = _insert(conn, "user", body, now, member_id=member_id, state="pending", lang=norm_lang(lang))
         return message_out(_row(conn, mid))
     return _tx(conn, work)
 

@@ -148,6 +148,54 @@ def test_round_trip_with_the_queue(house):
     assert doc["messages"][-1]["text"] == "**Bien noté.**" and doc["states"][str(mid)] == "answered"
 
 
+def _post_lang(client, headers=None, cookie=None):
+    if cookie:
+        client.cookies.set("affut_lang", cookie)
+    r = client.post("/api/assistant/messages", json={"text": "Bonjour ?"}, headers={**O, **(headers or {})})
+    assert r.status_code == 201, r.text
+    return r.json()["message"]
+
+
+def _taken(msg_id):
+    conn = db()
+    try:
+        w = q.register(conn, "attached", "session de test")
+        got = q.take(conn, w)
+        assert got["message"]["id"] == msg_id
+        return got
+    finally:
+        conn.close()
+
+
+def test_language_of_the_page_reaches_the_agent(house):
+    """The server resolves the page language (member choice, cookie, Accept-Language) and gives it to the agent."""
+    p1 = house["p1"]
+    turn_on(p1)
+    for headers, cookie, lang, note in [
+            ({"Accept-Language": "en-GB,en;q=0.9"}, None, "en", "interface language is English (en): answer in English"),
+            ({"Accept-Language": "fr-FR,fr;q=0.9"}, None, "fr", "interface language is French (fr): answer in French"),
+            ({"Accept-Language": "fr-FR"}, "en", "en", "answer in English"),          # the cookie wins
+            ({}, None, "fr", "answer in French")]:                                   # the installation default
+        sql("DELETE FROM assistant_messages")
+        sql("DELETE FROM assistant_workers")
+        msg = _post_lang(p1, headers, cookie)
+        assert msg["lang"] == lang
+        got = _taken(msg["id"])
+        assert got["message"]["lang"] == lang and note in q.language_note(got["message"]["lang"])
+        p1.cookies.clear()
+        p1.cookies.set("affut_session", authkit.session_for("p1"))
+
+
+def test_member_language_wins_and_a_client_value_is_ignored(house):
+    p1 = house["p1"]
+    turn_on(p1)
+    sql("UPDATE members SET language = 'en' WHERE id = 'p1'")
+    msg = _post_lang(p1, {"Accept-Language": "fr-FR"}, "fr")
+    assert msg["lang"] == "en" and _taken(msg["id"])["message"]["lang"] == "en"
+    r = p1.post("/api/assistant/messages", json={"text": "x", "lang": "de"}, headers=O)       # no extra field
+    assert r.status_code == 422
+
+
 def test_cancel(house):
     p1 = house["p1"]
     turn_on(p1)

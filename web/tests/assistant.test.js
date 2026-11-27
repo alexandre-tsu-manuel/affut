@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SECTIONS } from '../static/js/settingsview.js';
+import { setLang } from '../static/js/i18n.js';
 import { parseMarkdown, parseInline, renderMarkdown, presenceText, pollDelay, mergeMessages, stateText, ago, sendError,
   counterText, isWorking, DELAY, SECTION_INTRO } from '../static/js/assistantview.js';
 
@@ -230,6 +231,28 @@ test('the Réglages section « Assistant » is registered before « État »', (
   assert.match(SECTION_INTRO, /droits de l’utilisateur du serveur/);
   assert.match(SECTION_INTRO, /critères/);
   assert.match(SECTION_INTRO, /n’envoie vos messages nulle part/);
+});
+
+test('the panel texts follow the language, the server code gives the send error', async () => {
+  const now = Date.parse('2026-11-26T12:00:00Z');
+  await setLang('en');
+  try {
+    assert.equal(stateText('taken'), 'the assistant is working…');
+    assert.equal(stateText('answered'), '');
+    assert.equal(ago('2026-11-26T09:00:00Z', now), '3 h ago');
+    assert.equal(ago('2026-11-24T12:00:00Z', now), '2 days ago');
+    assert.equal(ago('2026-10-01T12:00:00Z', now), 'on 1 October 2026');
+    assert.deepEqual(presenceText({ enabled: true, presence: { connected: true, mode: 'attached', working_on: 4 } }, now),
+      { tone: 'on', title: 'Assistant connected', detail: 'session open on the server · working on a message' });
+    assert.equal(presenceText({ enabled: true, presence: { connected: false, last_seen_at: '2026-11-26T11:55:00Z' } }, now).detail, 'last seen 5 min ago');
+    assert.equal(sendError(429, { detail: 'busy', max: 5, message: '5 messages attendent déjà une réponse.' }), '5 messages are already waiting for an answer: please wait or stop one.');
+    assert.equal(sendError(413, { detail: 'too_long', max: 4000 }), 'Message too long: 4000 characters at most.');
+    assert.match(sendError(403, null), /Only an owner/);
+    assert.equal(counterText(3500, 4000), '3,500 / 4,000');
+    assert.match(renderMarkdown('![a](http://x.test/i.png)', doc).textContent, /^\[image: a\]/);
+  } finally { await setLang('fr'); }
+  assert.equal(stateText('taken'), "l'assistant travaille…");
+  assert.equal(sendError(429, { detail: 'busy', max: 5 }), '5 messages attendent déjà une réponse : patientez ou arrêtez-en un.');
 });
 
 test('no text is ever inserted as HTML, no code built from strings', () => {

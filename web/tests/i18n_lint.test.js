@@ -23,7 +23,6 @@ const PENDING = new Set([
   'extension/popup.html',
   'extension/popup.js',
   'web/static/ext/index.html',
-  'web/static/js/assistantview.js',
   'web/static/js/deal.js',
   'web/static/js/dealview.js',
   'web/static/js/dupreview.js',
