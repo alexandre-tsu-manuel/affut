@@ -68,6 +68,10 @@ same setting in `affut.toml`.
    `172.30.57.1` with the provided `compose.yaml` and a proxy installed on the host).
 3. `[auth.providers.<key>]`: at least one provider, with its `client_id` ([SSO.md](SSO.md)). Its secret goes in the
    environment file: `AFFUT_AUTH_<KEY>_CLIENT_SECRET`.
+4. `[server] remote_fonts` (optional, default `true`): by default the page loads its two typefaces from Google
+   Fonts, so each member's browser contacts Google on every visit. `remote_fonts = false` serves the pages without
+   them (system fonts, a stricter `Content-Security-Policy`); see [SECURITY.md](SECURITY.md), "What the browser asks
+   of third parties".
 
 ### 2.2 Sources and the alert mailbox
 

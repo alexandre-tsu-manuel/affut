@@ -1765,4 +1765,4 @@ def ext_page(request: Request):
     dashboard's page is. Registered before the static mount, so it wins over the plain file of the same address; the
     page's own texts come from the catalogue (static/i18n/{fr,en}/ext.js, filled by static/ext/index.js)."""
     text = (Path(__file__).resolve().parent.parent / "static" / "ext" / "index.html").read_text(encoding="utf-8")
-    return HTMLResponse(dash_lang.html(text, dash_lang.for_request(request)), headers={"Cache-Control": "no-cache", "Vary": "Cookie, Accept-Language"})
+    return HTMLResponse(auth.fonts_html(dash_lang.html(text, dash_lang.for_request(request))), headers={"Cache-Control": "no-cache", "Vary": "Cookie, Accept-Language"})

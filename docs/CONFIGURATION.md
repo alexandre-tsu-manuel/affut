@@ -50,6 +50,7 @@ The table below is generated from the schema and the defaults of the code
 | `server.trusted_proxies` | list | `["127.0.0.1"]` |  | Addresses of the reverse proxies whose `X-Forwarded-*` headers are trusted. |
 | `server.internal_url` | URL | `"http://127.0.0.1:<port>"` | http(s) | URL through which the commands of `app/` call the server. |
 | `server.default_language` | text | `"fr"` | `"fr"` \| `"en"` | Language of the page (`fr` or `en`) for a visitor whose browser asks for neither and who has not chosen one; a member's own choice (account menu) and the browser's `Accept-Language` come first. |
+| `server.remote_fonts` | boolean | `true` |  | `true`: the page and the brand page load their two typefaces (Bricolage Grotesque, Figtree) from Google Fonts, a third-party request to `fonts.googleapis.com` and `fonts.gstatic.com` on every visit. `false`: no font link is served, the Content-Security-Policy drops both hosts and the pages use the system fonts (docs/SECURITY.md). |
 | **`[paths]`** | table |  |  | Paths. Relative ones: from the folder of `affut.toml`. |
 | `paths.var_dir` | path | `"./var"` |  | Databases, logs, cache, captures, photos, mail, backups, `secret.key`, `service.token`. |
 | `paths.data_dir` | path | `"./data"` |  | Reference data built for the region. |

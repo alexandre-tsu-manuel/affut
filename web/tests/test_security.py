@@ -662,6 +662,46 @@ def test_html_answers_carry_csp_and_nosniff(c, kit):
     assert r.headers["x-content-type-options"] == "nosniff"
 
 
+GOOGLE_FONTS = ("fonts.googleapis.com", "fonts.gstatic.com")
+
+
+@pytest.mark.parametrize("remote", [None, True, False])
+def test_remote_fonts_decides_the_font_links_and_the_csp(c, kit, remote):
+    """[server] remote_fonts (default true): the Google Fonts links of the served pages and the two hosts in their
+    CSP; false: neither, on any HTML page the server serves (docs/SECURITY.md, "What the browser asks of third
+    parties")."""
+    if remote is not None:
+        kit.configure(server=f"remote_fonts = {'true' if remote else 'false'}\n")
+    on = remote is not False
+    assert auth.remote_fonts() is on and deploy.get().raw["server"]["remote_fonts"] is on
+    authkit.ensure_owners()
+    c.cookies.set("affut_session", authkit.session_for("p1"))
+    with_links = ("/", "/marque/")                        # the pages whose files link to Google Fonts
+    for path in with_links + ("/auth/login", "/auth/invite", "/auth/bootstrap", "/static/ext/index.html",
+                     f"/auth/callback/{PROVIDER}?code=x&state={'x' * 43}"):
+        r = c.get(path)
+        assert r.headers["content-type"].startswith("text/html"), path
+        csp = dict(d.strip().split(" ", 1) for d in r.headers["content-security-policy"].split(";"))
+        if on:
+            assert "https://fonts.googleapis.com" in csp["style-src"].split() and "https://fonts.gstatic.com" in csp["font-src"].split(), path
+            if path in with_links:
+                assert 'href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque' in r.text, path
+                assert 'rel="preconnect" href="https://fonts.gstatic.com"' in r.text, path
+        else:
+            assert not any(h in r.headers["content-security-policy"] or h in r.text for h in GOOGLE_FONTS), path
+            assert csp["font-src"] == "'self'" and csp["style-src"] == "'self' 'unsafe-inline' https://cdnjs.cloudflare.com", path
+        assert csp["default-src"] == "'self'" and csp["frame-ancestors"] == "'none'", path
+    if not on:                                            # the page keeps everything else it needs
+        page = c.get("/").text
+        assert 'href="static/brand/tokens.css"' in page and 'href="static/css/app.css"' in page
+
+
+def test_remote_fonts_is_a_boolean_of_the_schema(kit):
+    kit.configure(server='remote_fonts = "no"\n')
+    with pytest.raises(deploy.ConfigError):
+        deploy.get()
+
+
 # ================================================================================================ 15. secret key (§3.3)
 def test_a_short_secret_key_stops_the_start_up(app, kit, monkeypatch):
     assert auth.startup in app.router.on_startup
