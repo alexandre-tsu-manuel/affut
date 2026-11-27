@@ -11,6 +11,7 @@
 // turned off removed and the others renormalised (§9.1). The stored formula is never modified.
 
 import { doorOf, doorFrom, doorOption, regionHubs, doorHub, hubShort } from './journey.js';
+import { t, num, money, getLang } from './i18n.js';
 // Hooks: custom criteria (custom.js, §9.3) and rent or buy (deal.js, §10).
 // Neutral while the household has no custom criterion and rents: the notes stay those of before, exactly.
 import * as custom from './custom.js';
@@ -84,13 +85,13 @@ export const DEFAULTS = Object.freeze({
 // The criteria of a formula without household (the seed's two destinations first). With a household, criteriaOf(s)
 // gives the lines of the effective formula: its destinations, then these keys, less the criteria turned off.
 export const CRITERIA = [
-  ['drive', 'Trajet en voiture'], ['paris', 'Transports en commun'], ['cost', 'Coût total'], ['surface', 'Surface'],
-  ['parking', 'Parking'], ['outdoor', 'Extérieur'], ['capped', 'Loyer plafonné'],
-  ['safety', 'Sécurité'], ['supermarket', 'Supermarché'], ['pharmacy', 'Pharmacie'],
+  ['drive', t('scoring.crit.drive')], ['paris', t('scoring.crit.paris')], ['cost', t('scoring.crit.cost')], ['surface', t('scoring.crit.surface')],
+  ['parking', t('scoring.crit.parking')], ['outdoor', t('scoring.crit.outdoor')], ['capped', t('scoring.crit.capped')],
+  ['safety', t('scoring.crit.safety')], ['supermarket', t('scoring.crit.supermarket')], ['pharmacy', t('scoring.crit.pharmacy')],
 ];
 // Headings of the settings panel.
-export const GROUPS = [['Trajets', ['drive', 'paris']], ['Logement', ['surface', 'parking', 'outdoor']],
-  ['Prix', ['cost', 'capped']], ['Quartier', ['safety', 'supermarket', 'pharmacy']]];
+export const GROUPS = [[t('scoring.group.trips'), ['drive', 'paris']], [t('scoring.group.home'), ['surface', 'parking', 'outdoor']],
+  [t('scoring.group.price'), ['cost', 'capped']], [t('scoring.group.area'), ['safety', 'supermarket', 'pharmacy']]];
 const BASE_KEYS = ['cost', 'surface', 'parking', 'outdoor', 'capped', 'safety', 'supermarket', 'pharmacy'];
 const LABEL = Object.fromEntries(CRITERIA);
 
@@ -101,7 +102,6 @@ export function destDefaults(mode) {
   if (mode === 'bike') return { full: 10, zero: 40, curve: null };
   return { plateau: 10, exponent: 2, curve: null };
 }
-const MODE_WORDS = { drive: 'en voiture', transit: 'en transports', bike: 'à vélo' };
 // The destinations of a formula: those of the household (effective), else the seed's two.
 const LEGACY_DESTS = Object.freeze([
   Object.freeze({ id: 'drive', mode: 'drive', role: 'score', label: null, primary: true }),
@@ -117,8 +117,8 @@ function householdDests(hh) {
   return rows.map(d => ({ id: d.id, mode: d.mode || 'drive', role: d.role || 'score', label: d.label || null, primary: first[d.mode] === d.id }));
 }
 export function destLineLabel(d) {
-  if (!d.label) return LABEL[d.id] || 'Trajet';
-  return `${d.label} ${MODE_WORDS[d.mode] || ''}`.trim();
+  if (!d.label) return LABEL[d.id] || t('scoring.journey');
+  return `${d.label} ${['drive', 'transit', 'bike'].includes(d.mode) ? t(`scoring.modeWords.${d.mode}`) : ''}`.trim();
 }
 // Is a criterion of the registry turned off (or unavailable) in this effective formula.
 export const isOff = (s, id) => !!(s && Array.isArray(s._off) && s._off.includes(id));
@@ -130,7 +130,7 @@ export function criteriaOf(s) {
 export function groupsOf(s) {
   const keys = new Set(criteriaOf(s).map(c => c[0]));
   const trips = destsOf(s).filter(d => d.role === 'score' && keys.has(d.id)).map(d => d.id);
-  return [['Trajets', trips], ...GROUPS.slice(1).map(([g, ks]) => [g, ks.filter(k => keys.has(k))])].filter(g => g[1].length);
+  return [[GROUPS[0][0], trips], ...GROUPS.slice(1).map(([g, ks]) => [g, ks.filter(k => keys.has(k))])].filter(g => g[1].length);
 }
 
 // ---- household → formula (§5.3, §6.1, §9.3) --------------------------------------
@@ -240,14 +240,19 @@ export function bandWords(c) {
   if (!c) return null;
   if (c.label) return String(c.label);
   const b = String(c.band ?? '').toLowerCase();
-  if (/calme|low|bas|faible|^1$/.test(b)) return 'parmi les plus calmes de la zone';
-  if (/expos|high|haut|[ée]lev|^3$/.test(b)) return 'parmi les plus exposées de la zone';
-  if (/moy|mid|average|^2$/.test(b)) return 'dans la moyenne de la zone';
+  if (/calme|low|bas|faible|^1$/.test(b)) return t('scoring.band.calm');
+  if (/expos|high|haut|[ée]lev|^3$/.test(b)) return t('scoring.band.exposed');
+  if (/moy|mid|average|^2$/.test(b)) return t('scoring.band.average');
   if (!isNum(c.ratio)) return null;
-  return c.ratio <= 0.7 ? 'parmi les plus calmes de la zone' : c.ratio >= 1.2 ? 'parmi les plus exposées de la zone' : 'dans la moyenne de la zone';
+  return c.ratio <= 0.7 ? t('scoring.band.calm') : c.ratio >= 1.2 ? t('scoring.band.exposed') : t('scoring.band.average');
 }
 
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
+// The numbers inside the reasons and the raw values keep their plain French writing (1500, not 1 500); in English they
+// are written in the usual grouped way.
+const plain = v => (getLang() === 'fr' ? String(v) : num(v, 2));
+const eur0 = v => (getLang() === 'fr' ? `${Math.round(v)} €` : money(v));
+const dec1 = x => { const s = x.toFixed(1); return getLang() === 'fr' ? s.replace('.', ',') : s; };
 export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 export const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -379,7 +384,7 @@ export function outdoorOf(l) {
 }
 
 // Features a like or a dislike can bear on: true / false, null when the listing does not say.
-export const LIKES = [['ground_floor', 'rez-de-chaussée sans jardin'], ['top_floor', 'dernier étage'], ['high_floor', 'étage élevé (4e ou plus)'], ['cellar', 'cave']];
+export const LIKES = [['ground_floor', t('scoring.like.ground_floor')], ['top_floor', t('scoring.like.top_floor')], ['high_floor', t('scoring.like.high_floor')], ['cellar', t('scoring.like.cellar')]];
 export function featuresOf(l) {
   const floor = isNum(l.floor) ? l.floor : null, od = outdoorOf(l);
   return { ground_floor: floor == null ? null : floor === 0 && od.kind !== 'jardin', top_floor: l.summer && typeof l.summer.top_floor === 'boolean' ? l.summer.top_floor : null,
@@ -391,14 +396,14 @@ export function featuresOf(l) {
 export function hardCuts(l, s) {
   const c = s.cuts, cuts = [], flags = [], sale = deal.isSale(l);
   if (sale) saleCuts(l, c, cuts);
-  const rent = sale ? null : rentOf(l), about = rentCCOf(l).estimated ? 'estimé ' : '';
-  if (c.rent.on && isNum(rent) && rent > c.rent.max) cuts.push(`loyer ${about}${Math.round(rent)} € > ${c.rent.max} €`);
-  if (c.surface.on && isNum(l.surface) && l.surface < c.surface.min) cuts.push(`surface ${l.surface} m² < ${c.surface.min} m²`);
-  if (c.rooms.on && isNum(l.rooms) && l.rooms < c.rooms.min) cuts.push(`${l.rooms} pièce${l.rooms > 1 ? 's' : ''} < ${c.rooms.min}`);
-  if (!sale && c.furnished.on && l.furnished === true) cuts.push('meublé');
+  const rent = sale ? null : rentOf(l), about = rentCCOf(l).estimated ? t('scoring.cut.estimated') : '';
+  if (c.rent.on && isNum(rent) && rent > c.rent.max) cuts.push(t('scoring.cut.rent', { about, n: plain(Math.round(rent)), max: plain(c.rent.max) }));
+  if (c.surface.on && isNum(l.surface) && l.surface < c.surface.min) cuts.push(t('scoring.cut.surface', { n: String(l.surface), min: String(c.surface.min) }));
+  if (c.rooms.on && isNum(l.rooms) && l.rooms < c.rooms.min) cuts.push(t(l.rooms > 1 ? 'scoring.cut.rooms' : 'scoring.cut.room', { n: String(l.rooms), min: String(c.rooms.min) }));
+  if (!sale && c.furnished.on && l.furnished === true) cuts.push(t('scoring.cut.furnished'));
   const es = employerCut(l, s);
   if (es) cuts.push(es);
-  if (c.ppm.on && isNum(rent) && isNum(l.surface) && l.surface > 0 && rent / l.surface < c.ppm.min) cuts.push(`${(rent / l.surface).toFixed(1).replace('.', ',')} €/m² < ${c.ppm.min} €/m² (chambre en colocation ?)`);
+  if (c.ppm.on && isNum(rent) && isNum(l.surface) && l.surface > 0 && rent / l.surface < c.ppm.min) cuts.push(t('scoring.cut.ppm', { a: dec1(rent / l.surface), min: String(c.ppm.min) }));
   // one cut per destination of role score or cut (§9.2); a value not computed yet or being recomputed never cuts
   for (const d of destsOf(s)) {
     const dc = c[d.id];
@@ -415,21 +420,21 @@ export function hardCuts(l, s) {
         if (!dd) continue;
         m = [dd.min];
       }
-      if (!m.length) cuts.push('aucune gare à portée');
-      else if (Math.min(...m) > dc.max) cuts.push(`${d.label || 'transports'} en ${Math.round(Math.min(...m))} min > ${dc.max} min`);
+      if (!m.length) cuts.push(t('scoring.cut.noStation'));
+      else if (Math.min(...m) > dc.max) cuts.push(t('scoring.cut.transit', { name: d.label || t('scoring.transitName'), n: String(Math.round(Math.min(...m))), max: String(dc.max) }));
       continue;
     }
-    const t = isNum(v.mid) ? v.mid : null;
-    if (t == null) continue;
-    const near = v.estimate && Math.abs(t - dc.max) <= (isNum(dc.margin) ? dc.margin : 0);
-    if (near) flags.push(d.label ? `trajet incertain vers ${d.label}` : 'trajet incertain');
-    else if (t > dc.max) cuts.push(`trajet ${d.label ? `vers ${d.label} ` : ''}${Math.round(t)} min > ${dc.max} min`);
+    const tm = isNum(v.mid) ? v.mid : null;
+    if (tm == null) continue;
+    const near = v.estimate && Math.abs(tm - dc.max) <= (isNum(dc.margin) ? dc.margin : 0);
+    if (near) flags.push(d.label ? t('scoring.flag.uncertainTo', { label: d.label }) : t('scoring.flag.uncertain'));
+    else if (tm > dc.max) cuts.push(d.label ? t('scoring.cut.journeyTo', { label: d.label, n: String(Math.round(tm)), max: String(dc.max) }) : t('scoring.cut.journey', { n: String(Math.round(tm)), max: String(dc.max) }));
   }
   // optional cuts (off by default), proposed by the Questions page; an unknown value never cuts
-  if (c.parking && c.parking.on && l.parking === 'no') cuts.push('pas de parking');
-  if (c.outdoor && c.outdoor.on) { const o = outdoorOf(l); if (o.known && !o.kind) cuts.push("pas d'extérieur mentionné"); }
+  if (c.parking && c.parking.on && l.parking === 'no') cuts.push(t('scoring.cut.noParking'));
+  if (c.outdoor && c.outdoor.on) { const o = outdoorOf(l); if (o.known && !o.kind) cuts.push(t('scoring.cut.noOutdoor')); }
   const sm = l.area && l.area.supermarket;
-  if (c.supermarket && c.supermarket.on && sm && sm.kind !== 'superette' && isNum(sm.walk_min) && sm.walk_min > c.supermarket.max) cuts.push(`supermarché à ${Math.round(sm.walk_min)} min > ${c.supermarket.max} min`);
+  if (c.supermarket && c.supermarket.on && sm && sm.kind !== 'superette' && isNum(sm.walk_min) && sm.walk_min > c.supermarket.max) cuts.push(t('scoring.cut.supermarket', { n: String(Math.round(sm.walk_min)), max: String(c.supermarket.max) }));
   const ft = featuresOf(l);
   for (const [k, label] of LIKES) if (c[k] && c[k].on && ft[k] === true) cuts.push(label);
   custom.cuts(l, s, cuts, flags);
@@ -439,14 +444,14 @@ export function hardCuts(l, s) {
 // The cuts of a SALE (§10.3): price, price per m², kind of sale. "prix 360 000 € > 350 000 €".
 function saleCuts(l, c, cuts) {
   const p = c.price, pm = c.price_m2, sk = c.sale_kind, m2 = deal.priceM2Of(l);
-  if (p && p.on && isNum(p.max) && p.max > 0 && isNum(l.price) && l.price > p.max) cuts.push(`prix ${deal.euros(l.price)} > ${deal.euros(p.max)}`);
-  if (pm && pm.on && isNum(pm.max) && pm.max > 0 && m2 != null && m2 > pm.max) cuts.push(`prix au m² ${deal.eurosM2(m2)} > ${deal.eurosM2(pm.max)}`);
+  if (p && p.on && isNum(p.max) && p.max > 0 && isNum(l.price) && l.price > p.max) cuts.push(t('scoring.cut.price', { a: deal.euros(l.price), b: deal.euros(p.max) }));
+  if (pm && pm.on && isNum(pm.max) && pm.max > 0 && m2 != null && m2 > pm.max) cuts.push(t('scoring.cut.priceM2', { a: deal.eurosM2(m2), b: deal.eurosM2(pm.max) }));
   const kind = deal.SALE_KIND_LABEL[l.sale_kind];
-  if (sk && sk.on && kind) { const why = l.sale_kind_reason ? String(l.sale_kind_reason).slice(0, 200) : ''; cuts.push(why ? `${kind} : ${why}` : kind); }
+  if (sk && sk.on && kind) { const why = l.sale_kind_reason ? String(l.sale_kind_reason).slice(0, 200) : ''; cuts.push(why ? t('scoring.labelWhy', { label: kind, why }) : kind); }
 }
 
 // ---- sub-scores ------------------------------------------------------------
-const fmtMin = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
+const fmtMin = v => num(Math.round(v * 10) / 10, 1);
 
 // Minutes of one hub option for the chosen period (offpeak | peak | average) and end of the range.
 function hubMinutes(modeData, period, rangeMode) {
@@ -484,13 +489,13 @@ export function parisOptions(l, s) {
   const d = doorOf(l, s);              // computed door-to-door journey to the destination: replaces the station model below
   if (d) {
     const note = m => curveAt(p.curve, m) ?? falling(m, p.full, p.zero);
-    out.push({ mode: 'walk', minutes: d.min, sub: note(p.bus_penalty === false ? d.min : d.scored), option: doorOption(d, 'walk'), label: `${fmtMin(Math.round(d.min))} min porte à porte${d.bus ? ' avec bus' : ''}` });
+    out.push({ mode: 'walk', minutes: d.min, sub: note(p.bus_penalty === false ? d.min : d.scored), option: doorOption(d, 'walk'), label: t(d.bus ? 'scoring.raw.doorBus' : 'scoring.raw.door', { n: fmtMin(Math.round(d.min)) }) });
     return out;
   }
-  for (const [mode, factor, word] of [['walk', 1, 'à pied'], ['bike', p.bike_factor, 'à vélo']]) {
+  for (const [mode, factor] of [['walk', 1], ['bike', p.bike_factor]]) {
     const m = parisMinutes(l, s, mode);
     if (!isNum(m)) continue;
-    out.push({ mode, minutes: m, sub: (curveAt(p.curve, m) ?? falling(m, p.full, p.zero)) * factor, option: parisOption(l, s, mode), label: `${fmtMin(Math.round(m))} min ${word}` });
+    out.push({ mode, minutes: m, sub: (curveAt(p.curve, m) ?? falling(m, p.full, p.zero)) * factor, option: parisOption(l, s, mode), label: t(mode === 'walk' ? 'scoring.raw.minWalk' : 'scoring.raw.minBike', { n: fmtMin(Math.round(m)) }) });
   }
   return out;
 }
@@ -520,29 +525,29 @@ export function destValue(l, d) {
 function destSub(l, s, d) {
   const v = destValue(l, d), p = s[d.id] || destDefaults(d.mode);
   const unknownNote = d.mode === 'transit' ? (isNum(p.unknown) ? p.unknown : 0.3) : 0;
-  if (v && v.stale) return { sub: unknownNote, raw: 'recalcul en cours', unknown: true, stale: true, options: [] };
+  if (v && v.stale) return { sub: unknownNote, raw: t('scoring.raw.recalculating'), unknown: true, stale: true, options: [] };
   if (d.mode === 'transit') {
     if (v && v.legacy) {
       // the seed's transit destination: the journey; else the station model of the region's hubs
-      if (!l.paris.complete && !doorOf(l, s)) return { sub: s.paris.unknown, raw: 'inconnu (hors des gares recensées)', unknown: true, options: [] };
-      if (noTransitData(l, s)) return { sub: s.paris.unknown, raw: 'inconnu', unknown: true, options: [] };
+      if (!l.paris.complete && !doorOf(l, s)) return { sub: s.paris.unknown, raw: t('scoring.raw.unknownOutsideStations'), unknown: true, options: [] };
+      if (noTransitData(l, s)) return { sub: s.paris.unknown, raw: t('scoring.raw.unknown'), unknown: true, options: [] };
       const opts = parisOptions(l, s);
-      if (!opts.length) return { sub: 0, raw: 'aucune gare à portée', options: [] };
+      if (!opts.length) return { sub: 0, raw: t('scoring.raw.noStation'), options: [] };
       const best = opts.reduce((a, b) => (b.sub > a.sub ? b : a));
-      const names = d.label || Object.entries(s.paris.hubs || {}).filter(e => e[1] > 0).map(e => hubShort(e[0])).join(', ') || 'Destination';
-      return { sub: best.sub, raw: `${names} en ${best.label}`, options: opts, best };
+      const names = d.label || Object.entries(s.paris.hubs || {}).filter(e => e[1] > 0).map(e => hubShort(e[0])).join(', ') || t('scoring.raw.destinationCap');
+      return { sub: best.sub, raw: t('scoring.raw.namesIn', { name: names, label: best.label }), options: opts, best };
     }
     const dd = v && v.door ? doorFrom(v.door, p) : null;
-    if (!dd) return { sub: unknownNote, raw: 'inconnu', unknown: true, options: [] };
+    if (!dd) return { sub: unknownNote, raw: t('scoring.raw.unknown'), unknown: true, options: [] };
     const m = p.bus_penalty === false ? dd.min : dd.scored;
     const opt = { mode: 'walk', minutes: dd.min, sub: curveAt(p.curve, m) ?? falling(m, p.full, p.zero),
-      option: doorOption(dd, 'walk', d.label), label: `${fmtMin(Math.round(dd.min))} min porte à porte${dd.bus ? ' avec bus' : ''}` };
-    return { sub: opt.sub, raw: `${d.label || 'destination'} en ${opt.label}`, options: [opt], best: opt };
+      option: doorOption(dd, 'walk', d.label), label: t(dd.bus ? 'scoring.raw.doorBus' : 'scoring.raw.door', { n: fmtMin(Math.round(dd.min)) }) };
+    return { sub: opt.sub, raw: t('scoring.raw.namesIn', { name: d.label || t('scoring.raw.destinationLow'), label: opt.label }), options: [opt], best: opt };
   }
-  const t = v && !v.missing && isNum(v.mid) ? v.mid : null;
-  if (t == null) return { sub: 0, raw: 'inconnu', unknown: true };
-  const sub = curveAt(p.curve, t) ?? (d.mode === 'bike' ? falling(t, p.full, p.zero) : driveCurve(t, p.plateau, p.exponent));
-  return { sub, raw: `${fmtMin(t)} min (estimé)` };
+  const tm = v && !v.missing && isNum(v.mid) ? v.mid : null;
+  if (tm == null) return { sub: 0, raw: t('scoring.raw.unknown'), unknown: true };
+  const sub = curveAt(p.curve, tm) ?? (d.mode === 'bike' ? falling(tm, p.full, p.zero) : driveCurve(tm, p.plateau, p.exponent));
+  return { sub, raw: t('scoring.raw.minEstimated', { n: fmtMin(tm) }) };
 }
 
 export function subScores(l, s) {
@@ -552,56 +557,56 @@ export function subScores(l, s) {
   // Coût total: rent + charges + estimated energy; the rent alone while the energy is unknown
   const co = costOf(l, s);
   if (co.kind === 'buy') r.cost = saleCost(l, s, co);
-  else if (co.total == null) r.cost = { sub: 0, raw: 'inconnu', unknown: true };
+  else if (co.total == null) r.cost = { sub: 0, raw: t('scoring.raw.unknown'), unknown: true };
   else {
-    const e = n => `${Math.round(n)} €`;
-    const raw = co.energy != null ? `${e(co.total)} par mois, dont énergie estimée ${e(co.energy)}${rentCCOf(l).estimated ? ', charges estimées' : co.basis === 'hc' ? ', charges inconnues' : ''}`
-      : `${e(co.total)} ${rentCCOf(l).estimated ? 'avec des charges estimées, énergie inconnue' : co.basis === 'hc' ? 'hors charges, charges et énergie inconnues' : 'charges comprises, énergie inconnue'}`;
+    const est = rentCCOf(l).estimated;
+    const raw = co.energy != null ? t('scoring.raw.costEnergy', { total: eur0(co.total), energy: eur0(co.energy), note: est ? t('scoring.raw.chargesEstimated') : co.basis === 'hc' ? t('scoring.raw.chargesUnknown') : '' })
+      : t('scoring.raw.costNoEnergy', { total: eur0(co.total), why: est ? t('scoring.raw.noEnergyEstimated') : co.basis === 'hc' ? t('scoring.raw.noEnergyHc') : t('scoring.raw.noEnergyCc') });
     r.cost = { sub: curveAt(s.cost.curve, co.total) ?? falling(co.total, s.cost.full, s.cost.zero), raw, incomplete: !co.complete };
   }
   // Surface: the stated one
   const sf0 = surfaceOf(l);
   r.surface = sf0.used != null
-    ? { sub: curveAt(s.surface.curve, sf0.used) ?? rising(sf0.used, s.surface.zero, s.surface.full), raw: `${sf0.stated} m² annoncés` }
-    : { sub: 0, raw: 'inconnue', unknown: true };
+    ? { sub: curveAt(s.surface.curve, sf0.used) ?? rising(sf0.used, s.surface.zero, s.surface.full), raw: t('scoring.raw.surfaceStated', { n: String(sf0.stated) }) }
+    : { sub: 0, raw: t('scoring.raw.unknownF'), unknown: true };
   // Parking
-  const pk = { yes: [1, 'oui'], no: [0, 'non'], optional: [s.parking.optional, 'en option / supplément'], nearby: [s.parking.nearby, 'dans la rue seulement'] }[l.parking];
-  r.parking = pk ? { sub: pk[0], raw: pk[1] } : { sub: s.parking.unknown, raw: 'inconnu', unknown: true };
+  const pk = { yes: [1, t('scoring.raw.yes')], no: [0, t('scoring.raw.no')], optional: [s.parking.optional, t('scoring.raw.optional')], nearby: [s.parking.nearby, t('scoring.raw.street')] }[l.parking];
+  r.parking = pk ? { sub: pk[0], raw: pk[1] } : { sub: s.parking.unknown, raw: t('scoring.raw.unknown'), unknown: true };
   // Extérieur
   const od = outdoorOf(l), op = s.outdoor;
-  if (!od.known) r.outdoor = { sub: op.unknown, raw: 'non précisé', unknown: true };
-  else if (!od.kind) r.outdoor = { sub: 0, raw: od.loggia ? 'loggia seule, comptée dans la surface' : 'aucun mentionné' };
+  if (!od.known) r.outdoor = { sub: op.unknown, raw: t('scoring.raw.notStated'), unknown: true };
+  else if (!od.kind) r.outdoor = { sub: 0, raw: t(od.loggia ? 'scoring.raw.loggiaOnly' : 'scoring.raw.noneMentioned') };
   else {
-    const size = od.m2 != null ? ` de ${Math.round(od.m2)} m²` : '';
-    r.outdoor = { sub: { jardin: op.garden, terrasse: op.terrace, balcon: op.balcony }[od.kind], raw: `${od.kind}${size}` };
+    const kindWord = t(`scoring.raw.kind.${od.kind}`);
+    r.outdoor = { sub: { jardin: op.garden, terrasse: op.terrace, balcon: op.balcony }[od.kind], raw: od.m2 != null ? t('scoring.raw.outdoorSized', { kind: kindWord, m2: String(Math.round(od.m2)) }) : kindWord };
   }
   // Loyer plafonné (never for a sale: the line is dropped)
   const kind = l.capped ? l.capped.kind : null;
   const hint = capHint(l, s);
   if (co.kind === 'buy') { /* no rent cap on a sale */ }
-  else if (kind === 'intermediate' || kind === 'mention') r.capped = { sub: 1, raw: kind === 'intermediate' ? 'logement intermédiaire' : 'mention dans le texte' };
-  else if (hint) r.capped = { sub: s.capped.hint, raw: 'loyer sous le plafond (indice)' };
-  else r.capped = { sub: 0, raw: l.cap ? 'non' : 'non (zone ou surface inconnue)' };
+  else if (kind === 'intermediate' || kind === 'mention') r.capped = { sub: 1, raw: t(kind === 'intermediate' ? 'scoring.raw.cappedIntermediate' : 'scoring.raw.cappedMention') };
+  else if (hint) r.capped = { sub: s.capped.hint, raw: t('scoring.raw.cappedHint') };
+  else r.capped = { sub: 0, raw: t(l.cap ? 'scoring.raw.no' : 'scoring.raw.cappedUnknown') };
   // Quartier: sécurité, supermarché, pharmacie ("non évalué" = neutral note while the data is missing)
   const ar = l.area || {}, sf = ar.safety || {}, ss = s.safety;
   const ratioSub = c => (c && isNum(c.ratio) ? falling(c.ratio, ss.good, ss.bad) : null);
   const sv = ratioSub(sf.violence), sb = ratioSub(sf.property);
-  if (sv == null && sb == null) r.safety = { sub: ss.unknown, raw: 'non évalué', unknown: true };
+  if (sv == null && sb == null) r.safety = { sub: ss.unknown, raw: t('scoring.raw.notRated'), unknown: true };
   else {
     const v = sv != null && sb != null ? ss.w_violence * sv + (1 - ss.w_violence) * sb : (sv ?? sb);
-    r.safety = { sub: clamp(v), raw: [bandWords(sf.violence) ? `violences : ${bandWords(sf.violence)}` : null, bandWords(sf.property) ? `atteintes aux biens : ${bandWords(sf.property)}` : null].filter(Boolean).join(' ; ') || 'chiffres de la commune' };
+    r.safety = { sub: clamp(v), raw: [bandWords(sf.violence) ? t('scoring.raw.violence', { band: bandWords(sf.violence) }) : null, bandWords(sf.property) ? t('scoring.raw.property', { band: bandWords(sf.property) }) : null].filter(Boolean).join(t('scoring.raw.sep')) || t('scoring.raw.townFigures') };
   }
   const shopNote = m => curveAt(s.supermarket.curve, m) ?? falling(m, s.supermarket.full, s.supermarket.zero);
   const market = ar.supermarket && isNum(ar.supermarket.walk_min) && ar.supermarket.kind !== 'superette' ? shopNote(ar.supermarket.walk_min) : null;
   const ette = [ar.superette, ar.supermarket && ar.supermarket.kind === 'superette' ? ar.supermarket : null].filter(x => x && isNum(x.walk_min)).map(x => shopNote(x.walk_min) * s.supermarket.superette);
-  if (market == null && !ette.length) r.supermarket = { sub: s.supermarket.unknown, raw: 'non évalué', unknown: true };
+  if (market == null && !ette.length) r.supermarket = { sub: s.supermarket.unknown, raw: t('scoring.raw.notRated'), unknown: true };
   else {
     const best = Math.max(market ?? 0, ...ette), isMarket = market != null && market >= best;
     const m = isMarket ? ar.supermarket.walk_min : Math.min(...[ar.superette, ar.supermarket && ar.supermarket.kind === 'superette' ? ar.supermarket : null].filter(x => x && isNum(x.walk_min)).map(x => x.walk_min));
-    r.supermarket = { sub: best, raw: `${isMarket ? 'supermarché' : 'supérette'} à ${fmtMin(Math.round(m))} min à pied` };
+    r.supermarket = { sub: best, raw: t(isMarket ? 'scoring.raw.supermarketWalk' : 'scoring.raw.superetteWalk', { n: fmtMin(Math.round(m)) }) };
   }
-  r.pharmacy = ar.pharmacy && isNum(ar.pharmacy.walk_min) ? { sub: curveAt(s.pharmacy.curve, ar.pharmacy.walk_min) ?? falling(ar.pharmacy.walk_min, s.pharmacy.full, s.pharmacy.zero), raw: `à ${fmtMin(Math.round(ar.pharmacy.walk_min))} min à pied` }
-    : { sub: s.pharmacy.unknown, raw: 'non évalué', unknown: true };
+  r.pharmacy = ar.pharmacy && isNum(ar.pharmacy.walk_min) ? { sub: curveAt(s.pharmacy.curve, ar.pharmacy.walk_min) ?? falling(ar.pharmacy.walk_min, s.pharmacy.full, s.pharmacy.zero), raw: t('scoring.raw.pharmacyWalk', { n: fmtMin(Math.round(ar.pharmacy.walk_min)) }) }
+    : { sub: s.pharmacy.unknown, raw: t('scoring.raw.notRated'), unknown: true };
   custom.subs(l, s, r);
   return r;
 }
@@ -610,15 +615,15 @@ export function subScores(l, s) {
 // formula (unknown when there is none: price_max not entered). No rate: the PRICE, 1 at half of price_max, 0 at price_max
 // (thresholds, else the price cut of the formula), said so in the text. Neither: unknown, with the reason.
 function saleCost(l, s, co) {
-  if (co.price == null) return { sub: 0, raw: 'prix inconnu', unknown: true };
+  if (co.price == null) return { sub: 0, raw: t('scoring.raw.priceUnknown'), unknown: true };
   if (co.total != null) {
     const pb = deal.priceBlock(l, s), cb = s.cost_buy || null;
     const sub = cb ? curveAt(cb.curve, co.total) ?? (isNum(cb.full) && isNum(cb.zero) ? falling(co.total, cb.full, cb.zero) : null) : null;
-    if (sub == null) return { sub: 0, raw: `${pb.main}, non noté : prix maximal non saisi`, unknown: true };
+    if (sub == null) return { sub: 0, raw: t('scoring.raw.notScoredNoMax', { main: pb.main }), unknown: true };
     return { sub, raw: `${pb.main} (${pb.sub})`, incomplete: !co.complete };
   }
   const max = isNum(s._priceMax) && s._priceMax > 0 ? s._priceMax : s.cuts.price && isNum(s.cuts.price.max) && s.cuts.price.max > 0 ? s.cuts.price.max : null;
-  if (max == null) return { sub: 0, raw: "inconnu : taux d'emprunt et prix maximal non saisis", unknown: true };
+  if (max == null) return { sub: 0, raw: t('scoring.raw.unknownNoRateNoMax'), unknown: true };
   return { sub: deal.priceNote(co.price, max), raw: `${deal.euros(co.price)}, ${deal.WORDS.buy.rateMissing}`, incomplete: true, priceBased: true };
 }
 
@@ -664,11 +669,11 @@ export function roomOnlyFlag(l) {
 // looking for one (ad_kind 'unknown-suspect'; absent or null = an offer). The ads known to be demands never reach the page.
 // ---- housing reserved through Action Logement (backend features/employer.py) ----------------------------------
 // l.employer_scheme: 'reserved' | 'probable' | absent; l.employer_scheme_reason: the sentence of the ad, quoted.
-export const EMPLOYER_LABEL = { reserved: 'réservé Action Logement', probable: 'barème Foncière Logement' };
+export const EMPLOYER_LABEL = { get reserved() { return t('scoring.employer.reserved'); }, get probable() { return t('scoring.employer.probable'); } };
 export function employerLabel(l) {
   if (!l || deal.isSale(l) || !EMPLOYER_LABEL[l.employer_scheme]) return null;
   // "probable" also covers a bare "réservé aux salariés": named after Foncière Logement only when the sentence says so
-  return l.employer_scheme === 'probable' && l.employer_scheme_reason && !/fonci[èeê]re/i.test(l.employer_scheme_reason) ? 'réservé aux salariés ?' : EMPLOYER_LABEL[l.employer_scheme];
+  return l.employer_scheme === 'probable' && l.employer_scheme_reason && !/fonci[èeê]re/i.test(l.employer_scheme_reason) ? t('scoring.employer.employees') : EMPLOYER_LABEL[l.employer_scheme];
 }
 // The reason of the cut, or null: the label and the quoted sentence ("réservé Action Logement : « … »").
 export function employerCut(l, s) {
@@ -676,9 +681,9 @@ export function employerCut(l, s) {
   const on = k === 'reserved' ? c.employer && c.employer.on : k === 'probable' ? c.employer_probable && c.employer_probable.on : false;
   if (!on) return null;
   const why = l.employer_scheme_reason ? String(l.employer_scheme_reason).slice(0, 200) : '';
-  return why ? `${employerLabel(l)} : ${why}` : employerLabel(l);
+  return why ? t('scoring.labelWhy', { label: employerLabel(l), why }) : employerLabel(l);
 }
-export const WANTED_BADGE = 'demande de location ?';
+export const WANTED_BADGE = t('scoring.wantedBadge');
 export function wantedSuspect(l) {
   return !!l && l.ad_kind === 'unknown-suspect';
 }
