@@ -19,15 +19,15 @@ import json
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from appart import deploy as deploy_mod
 from appart import household as household_mod
-from appart import texts
 from appart.texts import Bi
 
 from . import adapter, auth, lang as lang_mod, userdb
+from .langjson import JSONResponse
 from .auth import Actor
 
 router = APIRouter()
@@ -143,7 +143,7 @@ def _member_public(r, full: bool, idents: list | None = None) -> dict:
 
 
 @router.get("/api/household")
-def get_household(request: Request, actor: Actor = Depends(auth.current_actor)):
+def get_household(actor: Actor = Depends(auth.current_actor)):
     from appart import criteria, deal
     d = deploy_mod.get()
     h = household_mod.load(d)
@@ -191,8 +191,7 @@ def get_household(request: Request, actor: Actor = Depends(auth.current_actor)):
             "services": {k: d.service_enabled(k) for k in ("enrich", "routing", "journeys")},
             "setup": {"done": bool(s.get("setup", {}).get("done")), "missing": missing},
             "search": {"kind": kind}, "finance": s.get("finance"), "sources": sources}
-    # the registry's labels and texts (appart.texts.Bi) in the language of the request
-    body = texts.in_lang(body, lang_mod.for_request(request))
+    # the registry's labels and texts (appart.texts.Bi) come out in the language of the request (langjson.JSONResponse)
     return JSONResponse(body, headers={"ETag": f'"{h.revision}"', "Cache-Control": "no-cache",
                                        "Vary": "Cookie, Accept-Language"})
 

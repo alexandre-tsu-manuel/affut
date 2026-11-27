@@ -538,7 +538,8 @@ def add(conn, fields: dict, by: str, *, expect_revision=None, max_active: int | 
         taken = {r["id"] for r in rs}
         if clean.get("id"):
             if clean["id"] in taken:
-                raise Refused([{"path": "id", "message": f"identifiant déjà pris (jamais réutilisé) : {clean['id']}"}])
+                raise Refused([{"path": "id", "message": Bi(f"identifiant déjà pris (jamais réutilisé) : {clean['id']}",
+                                                        f"identifier already taken (never reused): {clean['id']}")}])
             cid = clean["id"]
         else:
             cid = slug_id(clean["label"], taken)

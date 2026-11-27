@@ -41,6 +41,7 @@ from starlette.datastructures import Headers
 
 from . import adapter, oidc, userdb  # adapter first: it puts the backend (appart) on sys.path
 from . import lang as lang_mod
+from appart.texts import Bi  # noqa: E402 (after adapter: it puts the backend on sys.path)
 from appart import deploy as deploy_mod  # noqa: E402
 
 log = logging.getLogger("affut.auth")
@@ -820,7 +821,7 @@ def own_profile(actor: Actor, profile: str | None) -> str:
         return actor.member_id
     if profile not in userdb.all_member_ids(adapter.dash_db_path()):
         from fastapi import HTTPException
-        raise HTTPException(422, f"profil inconnu: {profile}")
+        raise HTTPException(422, Bi(f"profil inconnu: {profile}", f"unknown profile: {profile}"))
     raise AuthError(403, {"detail": "profile_mismatch"})
 
 

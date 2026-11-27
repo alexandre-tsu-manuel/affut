@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from . import adapter, auth, userdb
+from appart.texts import Bi  # noqa: E402 (after adapter: it puts the backend on sys.path)
 from .auth import Actor
 
 router = APIRouter()
@@ -128,11 +129,11 @@ def get_notes(status: str | None = None, catalog: int = 0):
 def post_note(n: NoteIn, actor: Actor = Depends(auth.current_actor)):
     text = n.text.strip()
     if not text and not n.prompt.startswith("listing:"):
-        raise HTTPException(422, "texte vide")
+        raise HTTPException(422, Bi("texte vide", "empty text"))
     catalog = [{"id": _text(c.get("id"), 40), "label": _text(c.get("label"), 120)} for c in n.catalog if isinstance(c, dict) and c.get("id")]
     data = json.dumps(n.data, ensure_ascii=False) if n.data is not None else None
     if data is not None and len(data) > 4000:
-        raise HTTPException(422, "data trop volumineux")
+        raise HTTPException(422, Bi("data trop volumineux", "data too large"))
     conn = _conn()
     try:
         with conn:
@@ -152,7 +153,7 @@ def put_result(note_id: int, body: ResultIn):
     try:
         r = conn.execute("SELECT * FROM answer_notes WHERE id=?", (note_id,)).fetchone()
         if not r:
-            raise HTTPException(404, "note introuvable")
+            raise HTTPException(404, Bi("note introuvable", "note not found"))
         with conn:
             if body.error is not None:
                 conn.execute("UPDATE answer_notes SET status='failed', error=? WHERE id=?", (body.error.strip()[:500], note_id))
@@ -168,12 +169,12 @@ def put_result(note_id: int, body: ResultIn):
 def put_decisions(note_id: int, body: DecisionsIn, actor: Actor = Depends(auth.current_actor)):
     """What the author did with each suggestion ("a0": adjustment 0, "f1": filter 1): accepted or rejected. A record only."""
     if any(v not in DECISIONS for v in body.decisions.values()) or any(len(k) > 8 for k in body.decisions):
-        raise HTTPException(422, "décision inconnue")
+        raise HTTPException(422, Bi("décision inconnue", "unknown decision"))
     conn = _conn()
     try:
         r = conn.execute("SELECT * FROM answer_notes WHERE id=? AND profile=?", (note_id, _profile(actor, body.profile))).fetchone()
         if not r:
-            raise HTTPException(404, "note introuvable pour ce profil")
+            raise HTTPException(404, Bi("note introuvable pour ce profil", "note not found for this profile"))
         merged = {**(json.loads(r["decisions"]) if r["decisions"] else {}), **body.decisions}
         with conn:
             conn.execute("UPDATE answer_notes SET decisions=? WHERE id=?", (json.dumps(merged), note_id))
@@ -189,7 +190,7 @@ def delete_note(note_id: int, profile: str | None = None, actor: Actor = Depends
         with conn:
             n = conn.execute("DELETE FROM answer_notes WHERE id=? AND profile=?", (note_id, _profile(actor, profile))).rowcount
         if not n:
-            raise HTTPException(404, "note introuvable pour ce profil")
+            raise HTTPException(404, Bi("note introuvable pour ce profil", "note not found for this profile"))
         return {"deleted": note_id}
     finally:
         conn.close()

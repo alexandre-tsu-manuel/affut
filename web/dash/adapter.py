@@ -42,6 +42,9 @@ def geo_dir() -> Path:
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from appart.features.context import BAND_LABELS, BAND_LABELS_EN, SAFETY_NOTE, SAFETY_NOTE_EN  # noqa: E402
+from appart.texts import Bi  # noqa: E402  (texts of the page: French, with their English version)
+
 
 def main_db_path() -> Path:
     """paths.db of affut.toml (AFFUT_DB, formerly APPART_DB)."""
@@ -133,14 +136,24 @@ def _via(j: dict) -> str:
     parts, first_rail = [], True
     for leg in j.get("legs") or []:
         if leg.get("kind") in ("walk", "bike") and not leg.get("transfer"):
-            parts.append(f"{max(1, round(leg.get('min') or 0))} min {'à vélo' if leg['kind'] == 'bike' else 'à pied'}")
+            n = max(1, round(leg.get('min') or 0))
+            parts.append(Bi(f"{n} min {'à vélo' if leg['kind'] == 'bike' else 'à pied'}",
+                            f"{n} min {'by bike' if leg['kind'] == 'bike' else 'on foot'}"))
         elif leg.get("kind") == "ride":
             if leg.get("mode") == "bus":
                 parts.append(str(leg.get("line")))
             else:
                 parts.append(f"{leg.get('line')} {leg.get('from')}" if first_rail and leg.get("from") else str(leg.get("line")))
                 first_rail = False
-    return ", ".join(parts)
+    return _join_bi(parts)
+
+
+def _join_bi(parts: list) -> Bi | str:
+    """", ".join(parts), as one Bi when a part is (the French text first)."""
+    fr = ", ".join(str(p) for p in parts)
+    if not any(isinstance(p, Bi) for p in parts):
+        return fr
+    return Bi(fr, ", ".join(p.en if isinstance(p, Bi) else str(p) for p in parts))
 
 
 def _door(d) -> dict | None:
@@ -217,10 +230,19 @@ def _first(holders, *names):
     return None
 
 
+def _band_label(v: dict):
+    """The stored French words of the band (`band_label`), with their English version found from the band (1..5) when
+    the stored text is the known one; anything else as it is."""
+    label, band = v.get("band_label"), v.get("band")
+    if label and label == BAND_LABELS.get(band):
+        return Bi(label, BAND_LABELS_EN[band])
+    return label
+
+
 def _composite(v) -> dict | None:
     """Commune-level crime composite: index = ratio to the Île-de-France average (1.0 = average), band 1..5 in words."""
     if isinstance(v, dict) and (v.get("index") is not None or v.get("band") is not None):
-        return {"ratio": _num(v.get("index")), "band": v.get("band"), "label": v.get("band_label"), "reliable": v.get("reliable"),
+        return {"ratio": _num(v.get("index")), "band": v.get("band"), "label": _band_label(v), "reliable": v.get("reliable"),
                 "percentile": _num(v.get("percentile_among_reliable"))}
     return {"ratio": _num(v), "band": None, "label": None, "reliable": None, "percentile": None} if _num(v) is not None else None
 
@@ -240,8 +262,16 @@ def _place(v) -> dict | None:
             "unverified": v.get("source") == "bpe"}
 
 
-NEARBY = (("bakeries", "boulangeries"), ("restaurants_cafes_bars", "restaurants, cafés, bars"), ("shops", "commerces"), ("market", "marché"),
-          ("cultural_venues", "lieux culturels"), ("parks_gardens", "parcs et jardins"), ("sports_facilities", "équipements sportifs"), ("riverside_path", "berges aménagées"))
+# the neighbourhood counts of the detail: key, label (French with its English version). The page tells the two
+# "yes / no" ones (market, riverside_path) by `key`.
+NEARBY = (("bakeries", Bi("boulangeries", "bakeries")), ("restaurants_cafes_bars", Bi("restaurants, cafés, bars", "restaurants, cafés, bars")),
+          ("shops", Bi("commerces", "shops")), ("market", Bi("marché", "market")),
+          ("cultural_venues", Bi("lieux culturels", "cultural venues")), ("parks_gardens", Bi("parcs et jardins", "parks and gardens")),
+          ("sports_facilities", Bi("équipements sportifs", "sports facilities")), ("riverside_path", Bi("berges aménagées", "landscaped riverbanks")))
+
+
+def _safety_note(note):
+    return Bi(note, SAFETY_NOTE_EN) if note == SAFETY_NOTE else note
 
 
 def _area(f: dict) -> dict:
@@ -257,12 +287,12 @@ def _area(f: dict) -> dict:
     w10, w5 = hood.get("within_10min") or {}, hood.get("within_5min") or {}
     return {
         "safety": {"violence": _composite(comp.get("violence_personnes")), "property": _composite(comp.get("atteintes_biens")),
-                   "sexual": _rate(rates.get("violences_sexuelles")), "note": safety.get("note"), "commune": safety.get("commune"),
+                   "sexual": _rate(rates.get("violences_sexuelles")), "note": _safety_note(safety.get("note")), "commune": safety.get("commune"),
                    "qpv": {"value": qpv.get("value"), "name": (qpv.get("nearest") or {}).get("name"), "distance_m": qpv.get("distance_m")}
                    if qpv.get("value") in ("inside", "near", "possibly") else None},
         "life": {"quartier": _num(hood.get("vie_quartier")), "commune": _num(town.get("vie_commune")),
                  "park": {"name": park.get("name"), "walk_min": _num(park.get("walk_min"))} if park and park.get("walk_min") is not None else None,
-                 "items": [{"label": label, "n10": w10.get(k), "n5": w5.get(k)} for k, label in NEARBY if w10.get(k)]},
+                 "items": [{"key": k, "label": label, "n10": w10.get(k), "n5": w5.get(k)} for k, label in NEARBY if w10.get(k)]},
         "supermarket": _place(shops.get("supermarket")), "superette": _place(shops.get("superette")), "organic": _place(shops.get("organic")),
         "pharmacy": _place(shops.get("pharmacy")),
     }
