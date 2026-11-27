@@ -32,13 +32,14 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from .langjson import JSONResponse
 
 from appart import deploy as deploy_mod
 from appart import household as household_mod
 from appart import jobs as jobs_mod
 
 from . import adapter, auth, userdb
+from appart.texts import Bi  # noqa: E402 (after adapter: it puts the backend on sys.path)
 from .auth import Actor
 
 router = APIRouter()
@@ -180,7 +181,7 @@ def settings_errors(s, destinations: list[dict]) -> list[dict]:
         for i, site in enumerate(s["capture"]["autopilot_sites"]):
             if site not in sites:
                 errs.append({"path": f"capture.autopilot_sites.{i}",
-                             "message": "site inconnu de la configuration de capture"})
+                             "message": Bi("site inconnu de la configuration de capture", "site unknown to the capture configuration")})
     return errs
 
 
@@ -193,11 +194,11 @@ def destination_errors(body, conn, actives: list[dict], creating: bool) -> tuple
     """(the destination's fields, the wanted position or None, errors). The keys the server keeps (id, geo_rev, state,
     created_at...) are ignored when the page sends back what it read; `position` moves the destination."""
     if not isinstance(body, dict):
-        return None, None, [{"path": "", "message": "un objet JSON est attendu"}]
+        return None, None, [{"path": "", "message": Bi("un objet JSON est attendu", "a JSON object is expected")}]
     position = body.get("position")
     errs: list[dict] = []
     if position is not None and (not isinstance(position, int) or isinstance(position, bool) or position < 0):
-        errs.append({"path": "position", "message": "doit être un entier positif ou nul"})
+        errs.append({"path": "position", "message": Bi("doit être un entier positif ou nul", "must be a positive integer or zero")})
     fields = {k: v for k, v in body.items() if k not in SERVER_KEYS}
     errs += deploy_mod.schema_errors(fields, _dest_schema())
     if errs:
@@ -205,12 +206,14 @@ def destination_errors(body, conn, actives: list[dict], creating: bool) -> tuple
     known = {r["id"] for r in conn.execute("SELECT id FROM members")}
     for i, m in enumerate(fields.get("members") or []):
         if m not in known:
-            errs.append({"path": f"members.{i}", "message": "membre inconnu"})
+            errs.append({"path": f"members.{i}", "message": Bi("membre inconnu", "unknown member")})
     if not str(fields.get("label", "")).strip():
-        errs.append({"path": "label", "message": "le libellé est vide"})
+        errs.append({"path": "label", "message": Bi("le libellé est vide", "the label is empty")})
     if creating and len(actives) >= household_mod.MAX_DESTINATIONS:
-        errs.append({"path": "", "message": f"au plus {household_mod.MAX_DESTINATIONS} destinations actives : "
-                                            "retirez-en une d'abord"})
+        errs.append({"path": "", "message": Bi(f"au plus {household_mod.MAX_DESTINATIONS} destinations actives : "
+                                                 "retirez-en une d'abord",
+                                                 f"at most {household_mod.MAX_DESTINATIONS} active destinations: "
+                                                 "remove one first")})
     out = {"label": str(fields.get("label", "")).strip(), "lat": float(fields["lat"]), "lon": float(fields["lon"]),
            "address": (str(fields.get("address") or "").strip() or None), "mode": fields["mode"],
            "members": list(fields.get("members") or []), "max_minutes": fields.get("max_minutes"),
@@ -304,7 +307,7 @@ async def _dest_write(request: Request, actor: Actor, dest_id: str | None, archi
             if dest_id is not None:
                 old = next((x for x in household_mod.read_destinations(conn, archived=True) if x["id"] == dest_id), None)
                 if old is None or old.get("archived_at"):
-                    raise HTTPException(404, "destination introuvable")
+                    raise HTTPException(404, Bi("destination introuvable", "destination not found"))
             if want != str(revision):
                 conn.execute("ROLLBACK")
                 return _stale(revision)
@@ -315,8 +318,9 @@ async def _dest_write(request: Request, actor: Actor, dest_id: str | None, archi
             if archive:
                 if anchor == dest_id:
                     conn.execute("ROLLBACK")
-                    return JSONResponse({"detail": "zone_anchor", "message": "Cette destination délimite la zone de "
-                                         "recherche : choisissez d'abord une autre zone."}, status_code=409)
+                    return JSONResponse({"detail": "zone_anchor", "message": Bi(
+                        "Cette destination délimite la zone de recherche : choisissez d'abord une autre zone.",
+                        "This destination defines the search area: choose another area first.")}, status_code=409)
                 conn.execute("UPDATE destinations SET archived_at = ?, updated_at = ? WHERE id = ?", (now, now, dest_id))
                 plan = jobs_mod.plan_destination_change(old, {**old, "archived_at": now}, anchor)
                 _renumber(conn, [x for x in order if x != dest_id])
@@ -445,6 +449,8 @@ def _gtfs_validity(gtfs_dir: Path) -> dict | None:
 TIMETABLE_WARN_DAYS = 14          # same as appart.setupcli: the region pipeline is run by hand, never by a job
 TIMETABLE_REFRESH = ("python -m appart region build --step gtfs --step stations --step transit, "
                      "puis python -m appart journeys")
+TIMETABLE_REFRESH_EN = ("python -m appart region build --step gtfs --step stations --step transit, "
+                        "then python -m appart journeys")
 
 
 def timetable_advice(validity: dict | None, today: date | None = None) -> dict:
@@ -456,9 +462,11 @@ def timetable_advice(validity: dict | None, today: date | None = None) -> dict:
     today = today or date.today()
     left = (date.fromisoformat(end) - today).days
     if left < 0:
-        advice = f"Les horaires ont expiré le {end} : lancez {TIMETABLE_REFRESH} sur le serveur."
+        advice = Bi(f"Les horaires ont expiré le {end} : lancez {TIMETABLE_REFRESH} sur le serveur.",
+                    f"The timetables expired on {end}: run {TIMETABLE_REFRESH_EN} on the server.")
     elif left <= TIMETABLE_WARN_DAYS:
-        advice = f"Les horaires ne sont valables que jusqu'au {end} : lancez {TIMETABLE_REFRESH} sur le serveur."
+        advice = Bi(f"Les horaires ne sont valables que jusqu'au {end} : lancez {TIMETABLE_REFRESH} sur le serveur.",
+                    f"The timetables are only valid until {end}: run {TIMETABLE_REFRESH_EN} on the server.")
     else:
         advice = None
     return {"days_left": left, "advice": advice}

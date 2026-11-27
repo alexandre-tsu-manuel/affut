@@ -32,7 +32,7 @@ import json
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse
+from .langjson import JSONResponse
 
 from appart import customcrit
 from appart import deploy as deploy_mod
@@ -40,6 +40,7 @@ from appart import household as household_mod
 from appart import jobs as jobs_mod
 
 from . import adapter, auth, settings_api
+from appart.texts import Bi  # noqa: E402 (after adapter: it puts the backend on sys.path)
 from .auth import Actor
 
 router = APIRouter()
@@ -89,7 +90,7 @@ async def _write(request: Request, actor: Actor, work, status: int = 200):
     if request.method != "DELETE":
         body = await settings_api._body(request)
         if isinstance(body, settings_api._Bad) or not isinstance(body, dict):
-            return _invalid([{"path": "", "message": "objet JSON attendu"}])
+            return _invalid([{"path": "", "message": Bi("objet JSON attendu", "JSON object expected")}])
     limit = int(customcrit.conf().get("max_active", 8))
     conn = settings_api._db()
     try:
@@ -206,7 +207,8 @@ def _trial_crit(body: dict) -> tuple[dict | None, list, list[dict]]:
     errs = []
     if keys is not None and (not isinstance(keys, list) or len(keys) > TEST_KEYS_MAX
                              or not all(isinstance(k, str) and ":" in k for k in keys)):
-        errs.append({"path": "keys", "message": f"liste de {TEST_KEYS_MAX} clés d'annonce au plus (source:identifiant)"})
+        errs.append({"path": "keys", "message": Bi(f"liste de {TEST_KEYS_MAX} clés d'annonce au plus (source:identifiant)",
+                                      f"list of at most {TEST_KEYS_MAX} listing keys (source:identifier)")})
     for k in ("id", "state", "position"):
         body.pop(k, None)
     if isinstance(body.get("phrase"), str) and not body.get("label"):
@@ -236,7 +238,7 @@ def _today_tests(conn) -> int:
 async def post_test(request: Request, actor: Actor = OWNER):
     body = await settings_api._body(request)
     if isinstance(body, settings_api._Bad) or not isinstance(body, dict):
-        return _invalid([{"path": "", "message": "objet JSON attendu"}])
+        return _invalid([{"path": "", "message": Bi("objet JSON attendu", "JSON object expected")}])
     refused = _disk_refusal(body.get("id"))                     # a criterion written on the server is never tried here
     if refused is not None:
         return refused

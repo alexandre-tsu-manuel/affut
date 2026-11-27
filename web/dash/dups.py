@@ -21,12 +21,14 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from . import adapter, auth
+from appart.texts import Bi  # noqa: E402 (after adapter: it puts the backend on sys.path)
 from .auth import Actor
 
 DECISIONS = ("same", "different", "lots")
 AI_DECIDERS = ("claude",)                     # an automatic reviewer: the backend never lets it replace a human decision
 CLASS_ORDER = {"uncertain": 0, "near_miss": 1, "probable": 2}
-BUSY = "La base est occupée par la collecte. Réessayez dans un instant."
+BUSY = Bi("La base est occupée par la collecte. Réessayez dans un instant.",
+          "The database is busy with the collection. Try again in a moment.")
 _lock = threading.Lock()                      # one decision at a time in this process
 
 
@@ -74,7 +76,7 @@ def _archive_days():
 def _open():
     path = adapter.main_db_path()
     if not path.exists():
-        raise HTTPException(503, "Pas encore de base de données.")
+        raise HTTPException(503, Bi("Pas encore de base de données.", "No database yet."))
     from appart import dupreview
     try:
         return dupreview, dupreview.connect(path)
@@ -86,7 +88,7 @@ def _listing_id(conn, key: str) -> int:
     source, _, source_id = key.partition(":")
     row = conn.execute("SELECT id FROM listings WHERE source=? AND source_id=?", (source, source_id)).fetchone()
     if row is None:
-        raise HTTPException(404, f"annonce introuvable : {key}")
+        raise HTTPException(404, Bi(f"annonce introuvable : {key}", f"listing not found: {key}"))
     return row["id"]
 
 
@@ -233,10 +235,10 @@ def make_router(forget_cache=lambda: None) -> APIRouter:
     def need(actor: Actor, profile: str | None, decision: str | None = None) -> str:
         """The member deciding: the session's (the automatic reviewer writes with dupreview, never through here)."""
         if profile in AI_DECIDERS:
-            raise HTTPException(422, f"profil inconnu: {profile}")
+            raise HTTPException(422, Bi(f"profil inconnu: {profile}", f"unknown profile: {profile}"))
         who = auth.own_profile(actor, profile)
         if decision is not None and decision not in DECISIONS:
-            raise HTTPException(422, f"décision inconnue: {decision}")
+            raise HTTPException(422, Bi(f"décision inconnue: {decision}", f"unknown decision: {decision}"))
         return who
 
     def write(fn):
@@ -254,7 +256,8 @@ def make_router(forget_cache=lambda: None) -> APIRouter:
                 raise HTTPException(503, BUSY) from e
             except ValueError as e:
                 refused = type(e).__name__ == "Superseded"       # an automatic reviewer against a human decision
-                raise HTTPException(409 if refused else 422, "décision prise par une personne : elle ne peut pas être remplacée automatiquement" if refused else str(e)) from e
+                raise HTTPException(409 if refused else 422, Bi("décision prise par une personne : elle ne peut pas être remplacée automatiquement",
+                                                                      "decision made by a person: it cannot be replaced automatically") if refused else str(e)) from e
             finally:
                 conn.close()
         forget_cache()
@@ -316,7 +319,7 @@ def make_router(forget_cache=lambda: None) -> APIRouter:
         except Exception:  # noqa: BLE001  unreadable file
             data = None
         if data is None:
-            raise HTTPException(404, "photo inconnue")
+            raise HTTPException(404, Bi("photo inconnue", "unknown photo"))
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
     @router.get("/api/dups/count")
@@ -343,7 +346,7 @@ def make_router(forget_cache=lambda: None) -> APIRouter:
         replaces its decision."""
         who = need(actor, body.profile, body.decision)
         if body.a == body.b:
-            raise HTTPException(422, "les deux annonces sont la même")
+            raise HTTPException(422, Bi("les deux annonces sont la même", "both listings are the same one"))
 
         def fn(dupreview, conn):
             a, b = _listing_id(conn, body.a), _listing_id(conn, body.b)
@@ -362,7 +365,7 @@ def make_router(forget_cache=lambda: None) -> APIRouter:
             others = [] if row is None else [r["listing_id"] for r in conn.execute(
                 "SELECT listing_id FROM listing_dups WHERE group_id=? AND listing_id<>? ORDER BY listing_id", (row["group_id"], lid))]
             if not others:
-                raise HTTPException(409, "cette annonce n'est regroupée avec aucune autre")
+                raise HTTPException(409, Bi("cette annonce n'est regroupée avec aucune autre", "this listing is grouped with no other"))
             previous = [_public(d) for o in others
                         if (d := conn.execute("SELECT * FROM dup_decisions WHERE a_id=? AND b_id=?", (min(lid, o), max(lid, o))).fetchone())]
             now = _now()
@@ -376,7 +379,7 @@ def make_router(forget_cache=lambda: None) -> APIRouter:
         def fn(dupreview, conn):
             d = dupreview.change(conn, decision_id, body.decision, who, body.note, _now())
             if d is None:
-                raise HTTPException(404, "décision introuvable")
+                raise HTTPException(404, Bi("décision introuvable", "decision not found"))
             return [d], {}
         return write(fn)
 
@@ -387,7 +390,7 @@ def make_router(forget_cache=lambda: None) -> APIRouter:
         def fn(dupreview, conn):
             d = dupreview.revoke(conn, decision_id, by=who)
             if d is None:
-                raise HTTPException(404, "décision introuvable")
+                raise HTTPException(404, Bi("décision introuvable", "decision not found"))
             return [], {"deleted": _public(d)}
         return write(fn)
 
