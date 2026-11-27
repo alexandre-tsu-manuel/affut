@@ -269,6 +269,78 @@
   "ap_gateNotAllowedNoConsent": {
     "message": "Autopilot inactive: Affût does not allow it for this site. The household’s owner must declare, in Affût’s settings, that the household has the site’s permission; you will also have to tick your own declaration in the extension’s settings."
   },
+  "ap_mode": {
+    "message": "Autopilot mode"
+  },
+  "bg_adNotRecognised": {
+    "message": "Listing address not recognised"
+  },
+  "bg_apNext": {
+    "message": ", next in $S$ s",
+    "placeholders": {
+      "s": {
+        "content": "$1"
+      }
+    }
+  },
+  "bg_apStopped": {
+    "message": "Affût — autopilot stopped. $TEXT$",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "bg_apWait": {
+    "message": "Affût — autopilot: page $RUN$$NEXT$",
+    "placeholders": {
+      "run": {
+        "content": "$1"
+      },
+      "next": {
+        "content": "$2"
+      }
+    }
+  },
+  "bg_captureRefused": {
+    "message": "Capture refused"
+  },
+  "bg_gone": {
+    "message": "Listing removed"
+  },
+  "bg_goneFailed": {
+    "message": "Affût — $WHAT$, report failed: $ERROR$",
+    "placeholders": {
+      "what": {
+        "content": "$1"
+      },
+      "error": {
+        "content": "$2"
+      }
+    }
+  },
+  "bg_goneRedirected": {
+    "message": "Listing removed (address redirected)"
+  },
+  "bg_goneReported": {
+    "message": "$WHAT$: reported to Affût",
+    "placeholders": {
+      "what": {
+        "content": "$1"
+      }
+    }
+  },
+  "bg_photosError": {
+    "message": "Photos: $ERROR$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "bg_reportRefused": {
+    "message": "Report refused"
+  },
   "cfg_adData": {
     "message": "list of at most 8 locations expected"
   },
@@ -526,6 +598,50 @@
   "core_tokenEmpty": {
     "message": "Paste the API token created in Affût."
   },
+  "ct_captureFailed": {
+    "message": "Affût: capture failed ($ERROR$)",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "ct_error": {
+    "message": "error"
+  },
+  "ct_goneFailed": {
+    "message": "Affût: listing removed, report failed ($ERROR$)",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "ct_goneRedirectedReported": {
+    "message": "Listing removed (address redirected) — reported to Affût ✓"
+  },
+  "ct_goneReported": {
+    "message": "Listing removed — reported to Affût ✓"
+  },
+  "ct_photosDone": {
+    "message": "Affût: $PHOTOS$ ✓",
+    "placeholders": {
+      "photos": {
+        "content": "$1"
+      }
+    }
+  },
+  "ct_say": {
+    "message": "Affût: $TEXT$",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "ct_sent": {
+    "message": "Sent to Affût ✓"
+  },
   "diag_address": {
     "message": "Address: $PATH$ · HTTP $STATUS$",
     "placeholders": {
@@ -627,6 +743,21 @@
   "diag_visible": {
     "message": "visible"
   },
+  "ext_description": {
+    "message": "When you view a listing or a search on Leboncoin, SeLoger or a site you have allowed, copies what the page shows (text and photos) to your Affût server."
+  },
+  "ext_name": {
+    "message": "Affût — listing capture"
+  },
+  "ext_title": {
+    "message": "Affût"
+  },
+  "msg_needsConfig": {
+    "message": "The extension needs setting up (right-click the icon, Options)"
+  },
+  "msg_unexpected": {
+    "message": "unexpected response"
+  },
   "n_ad_one": {
     "message": "$N$ listing",
     "placeholders": {
@@ -685,6 +816,22 @@
   },
   "n_page_other": {
     "message": "$N$ pages",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "n_photo_one": {
+    "message": "$N$ photo",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "n_photo_other": {
+    "message": "$N$ photos",
     "placeholders": {
       "n": {
         "content": "$1"
@@ -751,6 +898,170 @@
   "net_unreachable": {
     "message": "Server unreachable"
   },
+  "opt_ap1": {
+    "message": "Off by default. It only works on a site when two conditions are met: Affût allows it for that site (the household’s owner has declared, in Affût’s settings, that the household has the site’s permission), and you have ticked your own declaration for that site below. Otherwise the site’s “Start” button stays inactive and the extension’s window says why."
+  },
+  "opt_ap2": {
+    "message": "Your declaration is kept in this browser and sent to your Affût server. You can untick it at any time: this site’s autopilot stops at once."
+  },
+  "opt_ap3": {
+    "message": "Once these conditions are met, you turn it on yourself from the extension’s window, site by site; never by itself when the browser opens. Each site has its own window, pace and counters. If a site asks for a check (captcha), its autopilot stops without trying anything."
+  },
+  "opt_apDay": {
+    "message": "Pages per day (0 = unlimited)"
+  },
+  "opt_apDefaults": {
+    "message": "Default values (those of the site’s configuration, if you leave a field empty): 30 s, 80 pages per session, 300 per day, resume after 6 h (0 = never, manual unblocking). “Also open listings outside the criteria”: unticked by default, so the autopilot only opens the listings that pass your criteria (and those to re-check); the extension’s window says how many are left aside. The next page is never loaded before the capture and the sending of the photos of the current page are finished. A fast pace increases the risk of a check by the site."
+  },
+  "opt_apInterval": {
+    "message": "One page every (seconds)"
+  },
+  "opt_apOut": {
+    "message": "Also open listings outside the criteria"
+  },
+  "opt_apResume": {
+    "message": "Automatic resume after a block (hours)"
+  },
+  "opt_apRun": {
+    "message": "Pages per session (0 = unlimited)"
+  },
+  "opt_apVariation": {
+    "message": "Delay variation (%) (0 = fixed delay)"
+  },
+  "opt_chromeRefused": {
+    "message": "Chrome did not allow access to $ORIGIN$.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_connected": {
+    "message": "Connection successful. $CAPTURES$ capture(s) received, $TODO$ listing(s) to complete.",
+    "placeholders": {
+      "captures": {
+        "content": "$1"
+      },
+      "todo": {
+        "content": "$2"
+      }
+    }
+  },
+  "opt_connectedAs": {
+    "message": "Connected to Affût as $NAME$.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_connectedWho": {
+    "message": "Connection successful: you are $WHO$. $CAPTURES$ capture(s) received, $TODO$ listing(s) to complete.",
+    "placeholders": {
+      "who": {
+        "content": "$1"
+      },
+      "captures": {
+        "content": "$2"
+      },
+      "todo": {
+        "content": "$3"
+      }
+    }
+  },
+  "opt_consentLocal": {
+    "message": "Declaration saved in this browser, not yet sent to Affût: $ERROR$.",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_consentRemoved": {
+    "message": "Declaration withdrawn: this site’s autopilot can no longer run."
+  },
+  "opt_consentSent": {
+    "message": "Declaration saved and sent to Affût."
+  },
+  "opt_failed": {
+    "message": "Failed: $ERROR$.",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_fillIn": {
+    "message": "Enter your Affût server address and your API token, then “Test the connection”."
+  },
+  "opt_gateAllowed": {
+    "message": "Affût: allowed by the household’s owner."
+  },
+  "opt_gateBuiltin": {
+    "message": "Affût: no answer from the server yet (save the address and the token, then “Test the connection”)."
+  },
+  "opt_gateNotAllowed": {
+    "message": "Affût: not allowed — the household’s owner has not declared it in Affût’s settings."
+  },
+  "opt_heading": {
+    "message": "Affût — settings"
+  },
+  "opt_intro": {
+    "message": "The extension copies the listings and searches you view on the sites you have allowed (Leboncoin, SeLoger, and any you allow from the extension’s window) to your Affût server. Nothing is sent anywhere else."
+  },
+  "opt_notAffut": {
+    "message": "this server does not answer like Affût"
+  },
+  "opt_notTold": {
+    "message": "Your choice has not been sent to Affût yet: it will be as soon as the server answers."
+  },
+  "opt_pageTitle": {
+    "message": "Affût — extension settings"
+  },
+  "opt_save": {
+    "message": "Save"
+  },
+  "opt_saved": {
+    "message": "Settings saved."
+  },
+  "opt_serverHint": {
+    "message": "The address of the Affût page, as shown in your browser. When you save, Chrome asks you to allow the extension to connect to it."
+  },
+  "opt_serverLabel": {
+    "message": "Your Affût server address"
+  },
+  "opt_test": {
+    "message": "Test the connection"
+  },
+  "opt_testing": {
+    "message": "Testing…"
+  },
+  "opt_tokenHint": {
+    "message": "Create a token in Affût (your account, “API tokens”), then paste it here. Affût only shows it once; it is only used to send captures and can be revoked at any time from Affût."
+  },
+  "opt_tokenKept": {
+    "message": "The token is kept in this browser (the extension’s local storage) and is only sent to the server above."
+  },
+  "opt_tokenLabel": {
+    "message": "API token"
+  },
+  "opt_tokenStored": {
+    "message": "Token saved (leave empty to keep it)"
+  },
+  "opt_told": {
+    "message": "Your choice has been sent to Affût."
+  },
+  "opt_tooOld": {
+    "message": "This Affût server is too old for this extension: it does not support API tokens."
+  },
+  "opt_version": {
+    "message": "Affût — extension version $VERSION$",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
   "photo_blocked": {
     "message": "Photos: the image server refused ($STATUS$), stopped for this page",
     "placeholders": {
@@ -769,6 +1080,410 @@
   },
   "photo_sendFailed": {
     "message": "upload failed"
+  },
+  "popup_accessAll": {
+    "message": "Nothing is captured on this site until you allow it: $HOSTS$.",
+    "placeholders": {
+      "hosts": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_accessPhotos": {
+    "message": "Photos are not fetched until you allow: $HOSTS$.",
+    "placeholders": {
+      "hosts": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_allow": {
+    "message": "Allow $SITE$",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_allowPhotos": {
+    "message": "Allow photos from $SITE$",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_already": {
+    "message": "already opened"
+  },
+  "popup_andMore": {
+    "message": "… and $N$ more",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_apIntro": {
+    "message": "Loads one page at a time in a separate window, per site: your whole search from its page 1 (a complete walk lets Affût know that a listing has disappeared), then the listings to open (to re-check, to complete). Each site says why it is running or has stopped. After a site check, “Start” resumes the walk at the refused page for one hour; “Restart the search from page 1” always starts it again from the beginning."
+  },
+  "popup_cfgBuiltin": {
+    "message": "Rules built into the extension"
+  },
+  "popup_cfgChecked": {
+    "message": "Last checked $WHEN$.",
+    "placeholders": {
+      "when": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_cfgLine": {
+    "message": "$SOURCE$: version $VERSION$ of $DATE$ · sites: $SITES$.",
+    "placeholders": {
+      "source": {
+        "content": "$1"
+      },
+      "version": {
+        "content": "$2"
+      },
+      "date": {
+        "content": "$3"
+      },
+      "sites": {
+        "content": "$4"
+      }
+    }
+  },
+  "popup_cfgNeedsUpdate": {
+    "message": "Extension update needed: the server’s configuration asks for a newer version than $VERSION$. The previous rules stay in use.",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_cfgReceived": {
+    "message": "Received $WHEN$.",
+    "placeholders": {
+      "when": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_cfgServer": {
+    "message": "Server configuration"
+  },
+  "popup_cfgUpToDate": {
+    "message": "Configuration up to date (version $VERSION$).",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_checking": {
+    "message": "Checking…"
+  },
+  "popup_chromeRefusedSite": {
+    "message": "Chrome did not allow this site."
+  },
+  "popup_configNote": {
+    "message": "The extension needs setting up:"
+  },
+  "popup_configRefresh": {
+    "message": "Update the configuration"
+  },
+  "popup_continue": {
+    "message": "Continue"
+  },
+  "popup_continueMore": {
+    "message": "Continue ($N$ more)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_copied": {
+    "message": "Copied."
+  },
+  "popup_copy": {
+    "message": "Copy"
+  },
+  "popup_dashboard": {
+    "message": "Open the dashboard"
+  },
+  "popup_dateAt": {
+    "message": "$DATE$ at $TIME$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
+  },
+  "popup_details": {
+    "message": "Details"
+  },
+  "popup_enable": {
+    "message": "Start"
+  },
+  "popup_failed": {
+    "message": "failed"
+  },
+  "popup_flagBlocked": {
+    "message": "BLOCKED"
+  },
+  "popup_flagNotAllowed": {
+    "message": "NOT ALLOWED"
+  },
+  "popup_gone": {
+    "message": "listing removed"
+  },
+  "popup_goneRedirected": {
+    "message": "listing removed (address redirected)"
+  },
+  "popup_hidden": {
+    "message": "$N$ outside the criteria, not opened (settings: “Also open listings outside the criteria”).",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_idleState": {
+    "message": "One page every $S$ s$VARIATION$. $TODAY$",
+    "placeholders": {
+      "s": {
+        "content": "$1"
+      },
+      "variation": {
+        "content": "$2"
+      },
+      "today": {
+        "content": "$3"
+      }
+    }
+  },
+  "popup_kindAd": {
+    "message": "listing"
+  },
+  "popup_kindSearch": {
+    "message": "search"
+  },
+  "popup_known": {
+    "message": "listing already known to Affût"
+  },
+  "popup_lastCaptures": {
+    "message": "Latest captures"
+  },
+  "popup_lastWalk": {
+    "message": "Last complete walk received by Affût: $WHEN$ ($COUNTS$).",
+    "placeholders": {
+      "when": {
+        "content": "$1"
+      },
+      "counts": {
+        "content": "$2"
+      }
+    }
+  },
+  "popup_listUnavailable": {
+    "message": "List unavailable: $ERROR$.",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_loading": {
+    "message": "Loading…"
+  },
+  "popup_needsConfig": {
+    "message": "Available once the extension is set up."
+  },
+  "popup_nextIn": {
+    "message": "Next page in $S$ s",
+    "placeholders": {
+      "s": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_noCaptures": {
+    "message": "No captures yet. Open a listing on an allowed site (Leboncoin, SeLoger…)."
+  },
+  "popup_noReply": {
+    "message": "No reply."
+  },
+  "popup_noWalkYet": {
+    "message": "Affût has not received a complete walk of this site yet."
+  },
+  "popup_notApplied": {
+    "message": "Not applied."
+  },
+  "popup_notStarted": {
+    "message": "Not started: $WHY$",
+    "placeholders": {
+      "why": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_nothing": {
+    "message": "Nothing to open for now."
+  },
+  "popup_onState": {
+    "message": "$WAIT$. Session: $RUN$. $TODAY$$WALK$",
+    "placeholders": {
+      "wait": {
+        "content": "$1"
+      },
+      "run": {
+        "content": "$2"
+      },
+      "today": {
+        "content": "$3"
+      },
+      "walk": {
+        "content": "$4"
+      }
+    }
+  },
+  "popup_open5": {
+    "message": "Open the next 5"
+  },
+  "popup_openLast": {
+    "message": "Open the last one"
+  },
+  "popup_openN": {
+    "message": "Open the remaining $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_openSettings": {
+    "message": "open the settings"
+  },
+  "popup_pageLoading": {
+    "message": "Page loading"
+  },
+  "popup_pinFailed": {
+    "message": "Search not saved: $ERROR$.",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_price": {
+    "message": "€$N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_refused": {
+    "message": "refused by Affût"
+  },
+  "popup_reported": {
+    "message": "reported to Affût"
+  },
+  "popup_retry": {
+    "message": "Retry"
+  },
+  "popup_rulesToValidate": {
+    "message": "rules to validate"
+  },
+  "popup_selected": {
+    "message": "Text selected: Ctrl+C to copy."
+  },
+  "popup_siteConfig": {
+    "message": "Site configuration"
+  },
+  "popup_stop": {
+    "message": "Stop"
+  },
+  "popup_today": {
+    "message": "Today: $COUNT$ page(s).",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_todoPhotos": {
+    "message": "photos to fetch ($N$)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_todoTitle": {
+    "message": "Listings to complete"
+  },
+  "popup_todoTitleN": {
+    "message": "Listings to complete ($N$)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_unblock": {
+    "message": "Unblock"
+  },
+  "popup_unopenable": {
+    "message": "$N$ cannot be opened: Affût only knows the link in the alert email, not the listing’s address.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_unvalidated": {
+    "message": "This site’s rules are still to be validated: the pages are sent to Affût as they are, and it will learn their structure."
+  },
+  "popup_updateNeeded": {
+    "message": "Extension update needed."
+  },
+  "popup_usePinned": {
+    "message": "Use this tab’s search"
+  },
+  "popup_variation": {
+    "message": "± $N$ %",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_waiting": {
+    "message": "$N$ already captured, waiting for Affût to process them.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_walkFromFirst": {
+    "message": "Restart the search from page 1"
+  },
+  "popup_walkFromStart": {
+    "message": "Restart the search from the beginning"
+  },
+  "popup_walkingPages": {
+    "message": "Walking the search from its page 1; the listings to open will follow."
+  },
+  "popup_walkingScroll": {
+    "message": "Walking the search by scrolling; the listings to open will follow."
   },
   "todoGroup_complete": {
     "message": "To complete"

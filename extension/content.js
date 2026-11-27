@@ -7,7 +7,7 @@
 // (plain window.scrollTo, no simulated input) so that this content loads, then captures once.
 (function () {
   'use strict';
-  const C = globalThis.AffutCore;
+  const C = globalThis.AffutCore, tr = C.tr;
   if (!C || window.top !== window || globalThis.__affutContent) return;
   globalThis.__affutContent = true;
 
@@ -34,7 +34,7 @@
         const style = document.createElement('style');
         style.textContent = ':host{all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647;pointer-events:none}' +
           '.t{display:flex;align-items:center;gap:8px;max-width:320px;padding:8px 12px;border-radius:999px;background:#2A2473;color:#F3F1FF;' +
-          'font:500 13px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 4px 16px rgba(15,15,40,.28);opacity:0;transform:translateY(6px);' +
+          'font:500 13px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 4px 16px rgba(15,15,40,.28);opacity:0;transform:translateY(6px);' +       // i18n-ok: CSS
           'transition:opacity .2s,transform .2s}.t.on{opacity:1;transform:none}.d{flex:none;width:8px;height:8px;border-radius:50%;background:#FFB000}' +
           '.t.err{background:#FFF1CC;color:#2A1E00;border:1px solid #FFB000}.t.err .d{background:#855600}' +
           '@media (prefers-reduced-motion:reduce){.t{transition:none}}';
@@ -382,8 +382,8 @@
   // What the service worker answered about a removed ad (404 / 410, "no longer online" page, redirected address).
   function goneToast(r) {
     if (!r || !r.gone) return;
-    if (r.ok) toast(r.redirected ? 'Annonce supprimée (adresse redirigée) — signalée à Affût ✓' : 'Annonce supprimée — signalée à Affût ✓', false, 4000);
-    else toast('Affût : annonce supprimée, signalement impossible (' + (r.error || 'erreur') + ')', true);
+    if (r.ok) toast(tr(r.redirected ? 'ct_goneRedirectedReported' : 'ct_goneReported'), false, 4000);
+    else toast(tr('ct_goneFailed', r.error || tr('ct_error')), true);
   }
 
   // checked: the challenge confirmation was already made (autopilot tab, before scrolling).
@@ -416,7 +416,7 @@
       }
       if (!sign || sign.reason === 'login') got = collect();
       if (got && got.other) { shape = got.other; got = null; }
-    } catch (e) { toast('Affût : capture impossible (' + (e && e.message || e) + ')', true); return; }
+    } catch (e) { toast(tr('ct_captureFailed', e && e.message || e), true); return; }
     const reason = sign ? sign.reason : null;
     try {
       if (!got) {
@@ -436,9 +436,9 @@
         v.moved = false;
       }
       if (update) return;                                   // updates stay silent
-      if (r.ok && !r.skipped) toast('Envoyé à Affût ✓', false);
-      else if (r.config) { if (!warnedConfig) toast('Affût : ' + r.error, true); warnedConfig = true; }
-      else if (!r.ok && r.error) toast('Affût : ' + r.error, true);
+      if (r.ok && !r.skipped) toast(tr('ct_sent'), false);
+      else if (r.config) { if (!warnedConfig) toast(tr('ct_say', r.error), true); warnedConfig = true; }
+      else if (!r.ok && r.error) toast(tr('ct_say', r.error), true);
       if (r.ok && !autopilot) watch(myRun);
     } catch (e) {
       alive = false;                       // extension reloaded or removed: this script is orphaned, stop quietly
@@ -609,7 +609,7 @@
     if (msg.type === 'where') { sendResponse({ url: location.href }); return false; }
     if (sender.tab) return false;                             // the rest only from the service worker
     if (msg.type === 'ap-wait') sendResponse({ ok: true });
-    if (msg.type === 'photos' && msg.count > 0) toast('Affût : ' + msg.count + ' photo' + (msg.count > 1 ? 's' : '') + ' ✓', false);
+    if (msg.type === 'photos' && msg.count > 0) toast(tr('ct_photosDone', C.plural(msg.count, 'n_photo_')), false);
     if (msg.type === 'ap-toast') toast(String(msg.text || ''), !!msg.error, msg.error ? 60000 : 4000);
     if (msg.type === 'ap-wait') {
       // The service worker may be suspended between two pages: this tab is the clock that wakes it (an alarm is the backup).

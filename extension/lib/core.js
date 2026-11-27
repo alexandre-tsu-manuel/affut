@@ -75,6 +75,19 @@
   }
   const LOCALES = { fr: 'fr-FR', en: 'en-GB' };        // i18n-ok: the locales of the two catalogues (dates, numbers)
   const locale = () => LOCALES[uiLang()];
+  // The texts written in an extension page: data-i18n="key" (textContent) and data-i18n-attr="attr=key;attr=key"
+  // (attributes). textContent and setAttribute only, never markup.
+  function applyStatic(doc) {
+    if (!doc || !doc.querySelectorAll) return;
+    for (const el of doc.querySelectorAll('[data-i18n]')) el.textContent = tr(el.dataset.i18n);
+    for (const el of doc.querySelectorAll('[data-i18n-attr]')) {
+      for (const pair of el.dataset.i18nAttr.split(';')) {
+        const [attr, key] = pair.split('=').map(x => x.trim());
+        if (attr && key) el.setAttribute(attr, tr(key));
+      }
+    }
+    if (doc.documentElement) doc.documentElement.lang = uiLang();
+  }
   // "1 page" / "3 pages": keyPrefix + 'one' | 'other'. French puts 0 and 1 in 'one' (as the code always did).
   function plural(n, keyPrefix) {
     const many = uiLang() === 'fr' ? n > 1 : n !== 1;
@@ -2140,7 +2153,7 @@
   }
 
   const api = {
-    DEDUP_WINDOW_MS, HARD, LIMITS_HARD, BUILTIN, tr, uiLang, locale, plural, setTestLang,
+    DEDUP_WINDOW_MS, HARD, LIMITS_HARD, BUILTIN, tr, uiLang, locale, plural, setTestLang, applyStatic,
     validateConfig, regexProblem, useConfig, resetConfig, configInfo, siteRules, siteOrigins, mayCapture, cmpVersion,
     siteOf, externalId, isPrivatePath, isSearchPath, detectPageType, isAllowedAdUrl, dedupKey, shouldSend, recordSent, hashText,
     distill, decodeEntities, blobKind, pickBlobs, ldTypes, nextPage, utf8Length, fitPayload, normalizeServer, normalizeToken, bearerAuth,

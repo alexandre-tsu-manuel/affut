@@ -269,6 +269,78 @@
   "ap_gateNotAllowedNoConsent": {
     "message": "Autopilote inactif : Affût ne l'autorise pas pour ce site. Le propriétaire du foyer doit déclarer, dans les Réglages d'Affût, que le foyer dispose de l'autorisation du site ; vous devrez aussi cocher votre propre déclaration dans les réglages de l'extension."
   },
+  "ap_mode": {
+    "message": "Mode autopilote"
+  },
+  "bg_adNotRecognised": {
+    "message": "Adresse d'annonce non reconnue"
+  },
+  "bg_apNext": {
+    "message": ", prochaine dans $S$ s",
+    "placeholders": {
+      "s": {
+        "content": "$1"
+      }
+    }
+  },
+  "bg_apStopped": {
+    "message": "Affût — autopilote arrêté. $TEXT$",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "bg_apWait": {
+    "message": "Affût — autopilote : page $RUN$$NEXT$",
+    "placeholders": {
+      "run": {
+        "content": "$1"
+      },
+      "next": {
+        "content": "$2"
+      }
+    }
+  },
+  "bg_captureRefused": {
+    "message": "Capture refusée"
+  },
+  "bg_gone": {
+    "message": "Annonce supprimée"
+  },
+  "bg_goneFailed": {
+    "message": "Affût — $WHAT$, signalement impossible : $ERROR$",
+    "placeholders": {
+      "what": {
+        "content": "$1"
+      },
+      "error": {
+        "content": "$2"
+      }
+    }
+  },
+  "bg_goneRedirected": {
+    "message": "Annonce supprimée (adresse redirigée)"
+  },
+  "bg_goneReported": {
+    "message": "$WHAT$ : signalée à Affût",
+    "placeholders": {
+      "what": {
+        "content": "$1"
+      }
+    }
+  },
+  "bg_photosError": {
+    "message": "Photos : $ERROR$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "bg_reportRefused": {
+    "message": "Signalement refusé"
+  },
   "cfg_adData": {
     "message": "liste d'au plus 8 emplacements attendue"
   },
@@ -526,6 +598,50 @@
   "core_tokenEmpty": {
     "message": "Coller le jeton d'API créé dans Affût."
   },
+  "ct_captureFailed": {
+    "message": "Affût : capture impossible ($ERROR$)",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "ct_error": {
+    "message": "erreur"
+  },
+  "ct_goneFailed": {
+    "message": "Affût : annonce supprimée, signalement impossible ($ERROR$)",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "ct_goneRedirectedReported": {
+    "message": "Annonce supprimée (adresse redirigée) — signalée à Affût ✓"
+  },
+  "ct_goneReported": {
+    "message": "Annonce supprimée — signalée à Affût ✓"
+  },
+  "ct_photosDone": {
+    "message": "Affût : $PHOTOS$ ✓",
+    "placeholders": {
+      "photos": {
+        "content": "$1"
+      }
+    }
+  },
+  "ct_say": {
+    "message": "Affût : $TEXT$",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "ct_sent": {
+    "message": "Envoyé à Affût ✓"
+  },
   "diag_address": {
     "message": "Adresse : $PATH$ · HTTP $STATUS$",
     "placeholders": {
@@ -627,6 +743,21 @@
   "diag_visible": {
     "message": "visible"
   },
+  "ext_description": {
+    "message": "Quand vous consultez une annonce ou une recherche sur Leboncoin, SeLoger ou un site que vous avez autorisé, copie ce que la page affiche (texte et photos) vers votre serveur Affût."
+  },
+  "ext_name": {
+    "message": "Affût — capture d'annonces"
+  },
+  "ext_title": {
+    "message": "Affût"
+  },
+  "msg_needsConfig": {
+    "message": "Extension à configurer (clic droit sur l'icône, Options)"
+  },
+  "msg_unexpected": {
+    "message": "réponse inattendue"
+  },
   "n_ad_one": {
     "message": "$N$ annonce",
     "placeholders": {
@@ -685,6 +816,22 @@
   },
   "n_page_other": {
     "message": "$N$ pages",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "n_photo_one": {
+    "message": "$N$ photo",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "n_photo_other": {
+    "message": "$N$ photos",
     "placeholders": {
       "n": {
         "content": "$1"
@@ -751,6 +898,170 @@
   "net_unreachable": {
     "message": "Serveur injoignable"
   },
+  "opt_ap1": {
+    "message": "Inactif par défaut. Il ne fonctionne sur un site que si deux conditions sont réunies : Affût l'autorise pour ce site (le propriétaire du foyer a déclaré, dans les Réglages d'Affût, que le foyer dispose de l'autorisation du site), et vous avez coché ci-dessous votre propre déclaration pour ce site. Sinon, le bouton « Activer » de ce site reste inactif et la fenêtre de l'extension dit pourquoi."
+  },
+  "opt_ap2": {
+    "message": "Votre déclaration est gardée dans ce navigateur et transmise à votre serveur Affût. Vous pouvez la décocher à tout moment : l'autopilote de ce site s'arrête aussitôt."
+  },
+  "opt_ap3": {
+    "message": "Une fois ces conditions remplies, c'est vous qui l'activez depuis la fenêtre de l'extension, site par site ; jamais tout seul à l'ouverture du navigateur. Chaque site a sa propre fenêtre, son rythme et ses compteurs. Si un site demande une vérification (captcha), son autopilote s'arrête sans rien tenter."
+  },
+  "opt_apDay": {
+    "message": "Pages par jour (0 = illimité)"
+  },
+  "opt_apDefaults": {
+    "message": "Valeurs par défaut (celles de la configuration du site, si vous laissez un champ vide) : 30 s, 80 pages par session, 300 par jour, reprise après 6 h (0 = jamais, déblocage manuel). « Ouvrir aussi les annonces hors critères » : décoché par défaut, l'autopilote n'ouvre alors que les annonces qui passent vos critères (et celles à revérifier) ; la fenêtre de l'extension indique combien sont laissées de côté. La page suivante n'est jamais chargée avant la fin de la capture et de l'envoi des photos de la page en cours. Un rythme rapide augmente le risque de vérification par le site."
+  },
+  "opt_apInterval": {
+    "message": "Une page toutes les (secondes)"
+  },
+  "opt_apOut": {
+    "message": "Ouvrir aussi les annonces hors critères"
+  },
+  "opt_apResume": {
+    "message": "Reprise automatique après un blocage (heures)"
+  },
+  "opt_apRun": {
+    "message": "Pages par session (0 = illimité)"
+  },
+  "opt_apVariation": {
+    "message": "Variation du délai (%) (0 = délai fixe)"
+  },
+  "opt_chromeRefused": {
+    "message": "Chrome n'a pas autorisé l'accès à $ORIGIN$.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_connected": {
+    "message": "Connexion réussie. $CAPTURES$ capture(s) reçue(s), $TODO$ annonce(s) à compléter.",
+    "placeholders": {
+      "captures": {
+        "content": "$1"
+      },
+      "todo": {
+        "content": "$2"
+      }
+    }
+  },
+  "opt_connectedAs": {
+    "message": "Connecté à Affût en tant que $NAME$.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_connectedWho": {
+    "message": "Connexion réussie : vous êtes $WHO$. $CAPTURES$ capture(s) reçue(s), $TODO$ annonce(s) à compléter.",
+    "placeholders": {
+      "who": {
+        "content": "$1"
+      },
+      "captures": {
+        "content": "$2"
+      },
+      "todo": {
+        "content": "$3"
+      }
+    }
+  },
+  "opt_consentLocal": {
+    "message": "Déclaration enregistrée dans ce navigateur, pas encore transmise à Affût : $ERROR$.",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_consentRemoved": {
+    "message": "Déclaration retirée : l'autopilote de ce site ne peut plus fonctionner."
+  },
+  "opt_consentSent": {
+    "message": "Déclaration enregistrée et transmise à Affût."
+  },
+  "opt_failed": {
+    "message": "Échec : $ERROR$.",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_fillIn": {
+    "message": "Saisissez l'adresse de votre serveur Affût et votre jeton d'API, puis « Tester la connexion »."
+  },
+  "opt_gateAllowed": {
+    "message": "Affût : autorisé par le propriétaire du foyer."
+  },
+  "opt_gateBuiltin": {
+    "message": "Affût : pas encore de réponse du serveur (enregistrez l'adresse et le jeton, puis « Tester la connexion »)."
+  },
+  "opt_gateNotAllowed": {
+    "message": "Affût : pas autorisé — le propriétaire du foyer ne l'a pas déclaré dans les Réglages d'Affût."
+  },
+  "opt_heading": {
+    "message": "Affût — réglages"
+  },
+  "opt_intro": {
+    "message": "L'extension copie vers votre serveur Affût les annonces et les recherches que vous consultez sur les sites autorisés (Leboncoin, SeLoger, et ceux que vous autorisez depuis la fenêtre de l'extension). Rien n'est envoyé ailleurs."
+  },
+  "opt_notAffut": {
+    "message": "ce serveur ne répond pas comme Affût"
+  },
+  "opt_notTold": {
+    "message": "Votre choix n'a pas encore été transmis à Affût : il le sera dès que le serveur répondra."
+  },
+  "opt_pageTitle": {
+    "message": "Affût — réglages de l'extension"
+  },
+  "opt_save": {
+    "message": "Enregistrer"
+  },
+  "opt_saved": {
+    "message": "Réglages enregistrés."
+  },
+  "opt_serverHint": {
+    "message": "L'adresse de la page d'Affût, telle qu'elle s'affiche dans votre navigateur. À l'enregistrement, Chrome vous demande d'autoriser l'extension à s'y connecter."
+  },
+  "opt_serverLabel": {
+    "message": "Adresse de votre serveur Affût"
+  },
+  "opt_test": {
+    "message": "Tester la connexion"
+  },
+  "opt_testing": {
+    "message": "Test en cours…"
+  },
+  "opt_tokenHint": {
+    "message": "Créez un jeton dans Affût (votre compte, « Jetons d'API »), puis collez-le ici. Affût ne l'affiche qu'une fois ; il ne sert qu'à envoyer des captures et se révoque à tout moment depuis Affût."
+  },
+  "opt_tokenKept": {
+    "message": "Le jeton est gardé dans ce navigateur (stockage local de l'extension) et n'est envoyé qu'au serveur ci-dessus."
+  },
+  "opt_tokenLabel": {
+    "message": "Jeton d'API"
+  },
+  "opt_tokenStored": {
+    "message": "Jeton enregistré (laisser vide pour le garder)"
+  },
+  "opt_told": {
+    "message": "Votre choix a été transmis à Affût."
+  },
+  "opt_tooOld": {
+    "message": "Ce serveur Affût est trop ancien pour cette extension : il ne prend pas en charge les jetons d'API."
+  },
+  "opt_version": {
+    "message": "Affût — extension version $VERSION$",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
   "photo_blocked": {
     "message": "Photos : le serveur d'images a refusé ($STATUS$), arrêt pour cette page",
     "placeholders": {
@@ -769,6 +1080,410 @@
   },
   "photo_sendFailed": {
     "message": "envoi impossible"
+  },
+  "popup_accessAll": {
+    "message": "Rien n'est capturé sur ce site tant que vous ne l'avez pas autorisé : $HOSTS$.",
+    "placeholders": {
+      "hosts": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_accessPhotos": {
+    "message": "Photos non récupérées tant que vous n'avez pas autorisé : $HOSTS$.",
+    "placeholders": {
+      "hosts": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_allow": {
+    "message": "Autoriser $SITE$",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_allowPhotos": {
+    "message": "Autoriser les photos de $SITE$",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_already": {
+    "message": "déjà ouverte"
+  },
+  "popup_andMore": {
+    "message": "… et $N$ autre(s)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_apIntro": {
+    "message": "Charge une page à la fois dans une fenêtre à part, par site : toute votre recherche depuis sa page 1 (un parcours complet permet à Affût de savoir qu'une annonce a disparu), puis les annonces à ouvrir (à revérifier, à compléter). Chaque site indique pourquoi il tourne ou s'est arrêté. Après une vérification du site, « Activer » reprend le parcours à la page refusée pendant une heure ; « Relancer la recherche depuis la page 1 » le recommence toujours du début."
+  },
+  "popup_cfgBuiltin": {
+    "message": "Règles intégrées à l'extension"
+  },
+  "popup_cfgChecked": {
+    "message": "Dernière vérification $WHEN$.",
+    "placeholders": {
+      "when": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_cfgLine": {
+    "message": "$SOURCE$ : version $VERSION$ du $DATE$ · sites : $SITES$.",
+    "placeholders": {
+      "source": {
+        "content": "$1"
+      },
+      "version": {
+        "content": "$2"
+      },
+      "date": {
+        "content": "$3"
+      },
+      "sites": {
+        "content": "$4"
+      }
+    }
+  },
+  "popup_cfgNeedsUpdate": {
+    "message": "Mise à jour de l'extension nécessaire : la configuration du serveur demande une version plus récente que la $VERSION$. Les règles précédentes restent utilisées.",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_cfgReceived": {
+    "message": "Reçue $WHEN$.",
+    "placeholders": {
+      "when": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_cfgServer": {
+    "message": "Configuration du serveur"
+  },
+  "popup_cfgUpToDate": {
+    "message": "Configuration à jour (version $VERSION$).",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_checking": {
+    "message": "Vérification…"
+  },
+  "popup_chromeRefusedSite": {
+    "message": "Chrome n'a pas autorisé ce site."
+  },
+  "popup_configNote": {
+    "message": "Extension à configurer :"
+  },
+  "popup_configRefresh": {
+    "message": "Mettre à jour la configuration"
+  },
+  "popup_continue": {
+    "message": "Continuer"
+  },
+  "popup_continueMore": {
+    "message": "Continuer ($N$ de plus)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_copied": {
+    "message": "Copié."
+  },
+  "popup_copy": {
+    "message": "Copier"
+  },
+  "popup_dashboard": {
+    "message": "Ouvrir le tableau de bord"
+  },
+  "popup_dateAt": {
+    "message": "$DATE$ à $TIME$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
+  },
+  "popup_details": {
+    "message": "Détails"
+  },
+  "popup_enable": {
+    "message": "Activer"
+  },
+  "popup_failed": {
+    "message": "échec"
+  },
+  "popup_flagBlocked": {
+    "message": "BLOQUÉ"
+  },
+  "popup_flagNotAllowed": {
+    "message": "NON AUTORISÉ"
+  },
+  "popup_gone": {
+    "message": "annonce supprimée"
+  },
+  "popup_goneRedirected": {
+    "message": "annonce supprimée (adresse redirigée)"
+  },
+  "popup_hidden": {
+    "message": "$N$ hors critères, non ouvertes (réglages : « ouvrir aussi les annonces hors critères »).",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_idleState": {
+    "message": "Une page toutes les $S$ s$VARIATION$. $TODAY$",
+    "placeholders": {
+      "s": {
+        "content": "$1"
+      },
+      "variation": {
+        "content": "$2"
+      },
+      "today": {
+        "content": "$3"
+      }
+    }
+  },
+  "popup_kindAd": {
+    "message": "annonce"
+  },
+  "popup_kindSearch": {
+    "message": "recherche"
+  },
+  "popup_known": {
+    "message": "annonce connue d'Affût"
+  },
+  "popup_lastCaptures": {
+    "message": "Dernières captures"
+  },
+  "popup_lastWalk": {
+    "message": "Dernier parcours complet reçu par Affût : $WHEN$ ($COUNTS$).",
+    "placeholders": {
+      "when": {
+        "content": "$1"
+      },
+      "counts": {
+        "content": "$2"
+      }
+    }
+  },
+  "popup_listUnavailable": {
+    "message": "Liste indisponible : $ERROR$.",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_loading": {
+    "message": "Chargement…"
+  },
+  "popup_needsConfig": {
+    "message": "Disponible une fois l'extension configurée."
+  },
+  "popup_nextIn": {
+    "message": "Prochaine page dans $S$ s",
+    "placeholders": {
+      "s": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_noCaptures": {
+    "message": "Aucune capture pour l'instant. Ouvrez une annonce sur un site autorisé (Leboncoin, SeLoger…)."
+  },
+  "popup_noReply": {
+    "message": "Pas de réponse."
+  },
+  "popup_noWalkYet": {
+    "message": "Affût n'a encore reçu aucun parcours complet de ce site."
+  },
+  "popup_notApplied": {
+    "message": "Non appliquée."
+  },
+  "popup_notStarted": {
+    "message": "Non démarré : $WHY$",
+    "placeholders": {
+      "why": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_nothing": {
+    "message": "Rien à ouvrir pour l'instant."
+  },
+  "popup_onState": {
+    "message": "$WAIT$. Session : $RUN$. $TODAY$$WALK$",
+    "placeholders": {
+      "wait": {
+        "content": "$1"
+      },
+      "run": {
+        "content": "$2"
+      },
+      "today": {
+        "content": "$3"
+      },
+      "walk": {
+        "content": "$4"
+      }
+    }
+  },
+  "popup_open5": {
+    "message": "Ouvrir les 5 suivantes"
+  },
+  "popup_openLast": {
+    "message": "Ouvrir la dernière"
+  },
+  "popup_openN": {
+    "message": "Ouvrir les $N$ restantes",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_openSettings": {
+    "message": "ouvrir les réglages"
+  },
+  "popup_pageLoading": {
+    "message": "Page en cours de chargement"
+  },
+  "popup_pinFailed": {
+    "message": "Recherche non enregistrée : $ERROR$.",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_price": {
+    "message": "$N$ €",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_refused": {
+    "message": "refusée par Affût"
+  },
+  "popup_reported": {
+    "message": "signalée à Affût"
+  },
+  "popup_retry": {
+    "message": "Réessayer"
+  },
+  "popup_rulesToValidate": {
+    "message": "règles à valider"
+  },
+  "popup_selected": {
+    "message": "Texte sélectionné : Ctrl+C pour copier."
+  },
+  "popup_siteConfig": {
+    "message": "Configuration des sites"
+  },
+  "popup_stop": {
+    "message": "Arrêter"
+  },
+  "popup_today": {
+    "message": "Aujourd'hui : $COUNT$ page(s).",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_todoPhotos": {
+    "message": "photos à récupérer ($N$)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_todoTitle": {
+    "message": "Annonces à compléter"
+  },
+  "popup_todoTitleN": {
+    "message": "Annonces à compléter ($N$)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_unblock": {
+    "message": "Débloquer"
+  },
+  "popup_unopenable": {
+    "message": "$N$ non ouvrables : Affût n'en connaît que le lien de l'e-mail d'alerte, pas l'adresse de l'annonce.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_unvalidated": {
+    "message": "Règles de ce site encore à valider : les pages sont envoyées telles quelles à Affût, qui apprendra leur structure."
+  },
+  "popup_updateNeeded": {
+    "message": "Mise à jour de l'extension nécessaire."
+  },
+  "popup_usePinned": {
+    "message": "Utiliser la recherche de cet onglet"
+  },
+  "popup_variation": {
+    "message": "± $N$ %",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_waiting": {
+    "message": "$N$ déjà capturée(s), en attente de traitement par Affût.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_walkFromFirst": {
+    "message": "Relancer la recherche depuis la page 1"
+  },
+  "popup_walkFromStart": {
+    "message": "Relancer la recherche depuis le début"
+  },
+  "popup_walkingPages": {
+    "message": "Parcours de la recherche depuis sa page 1, les annonces à ouvrir suivront."
+  },
+  "popup_walkingScroll": {
+    "message": "Parcours de la recherche par défilement, les annonces à ouvrir suivront."
   },
   "todoGroup_complete": {
     "message": "À compléter"

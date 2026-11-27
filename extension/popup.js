@@ -2,8 +2,9 @@
 // only ever opened here, by a click of the user: a link, or the one button that opens the next five in background tabs.
 (function () {
   'use strict';
-  const C = globalThis.AffutCore, Net = globalThis.AffutNet;
+  const C = globalThis.AffutCore, Net = globalThis.AffutNet, tr = C.tr;
   const $ = id => document.getElementById(id);
+  C.applyStatic(document);
   const BATCH = 5, OPENED_TTL_MS = 24 * 3600 * 1000;
   let pending = [], opened = {};
 
@@ -18,28 +19,29 @@
     const d = new Date(iso);
     if (isNaN(d)) return '';
     const sameDay = d.toDateString() === new Date().toDateString();
-    return sameDay ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
-      : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const lc = C.locale();
+    return sameDay ? d.toLocaleTimeString(lc, { hour: '2-digit', minute: '2-digit' })
+      : d.toLocaleDateString(lc, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString(lc, { hour: '2-digit', minute: '2-digit' });
   }
 
   async function showCaptures() {
     const { captures = [] } = await chrome.storage.local.get('captures');
     const ul = $('captures');
     ul.replaceChildren();
-    if (!captures.length) { ul.append(el('li', 'Aucune capture pour l\'instant. Ouvrez une annonce sur un site autorisé (Leboncoin, SeLoger…).', 'muted')); return; }
+    if (!captures.length) { ul.append(el('li', tr('popup_noCaptures'), 'muted')); return; }
     for (const c of captures.slice(0, 5)) {
       const li = el('li');
       li.append(el('span', c.ok ? '✓ ' : '✗ ', c.ok ? 'ok' : 'err'), el('span', c.title || c.url));
-      const kind = c.gone ? (c.redirected ? 'annonce supprimée (adresse redirigée)' : 'annonce supprimée') + (c.ok ? ' · signalée à Affût' : '') : c.page_type === 'search' ? 'recherche' : 'annonce';
-      const photos = c.photos ? ' · ' + c.photos + ' photo' + (c.photos > 1 ? 's' : '') : '';
-      li.append(el('span', when(c.at) + ' · ' + kind + (c.ok ? (c.known ? ' · annonce connue d\'Affût' : '') + photos : ' · ' + (c.error || 'échec')), 'sub'));
+      const kind = c.gone ? tr(c.redirected ? 'popup_goneRedirected' : 'popup_gone') + (c.ok ? ' · ' + tr('popup_reported') : '') : tr(c.page_type === 'search' ? 'popup_kindSearch' : 'popup_kindAd');
+      const photos = c.photos ? ' · ' + C.plural(c.photos, 'n_photo_') : '';
+      li.append(el('span', when(c.at) + ' · ' + kind + (c.ok ? (c.known ? ' · ' + tr('popup_known') : '') + photos : ' · ' + (c.error || tr('popup_failed'))), 'sub'));
       if (c.photo_error) li.append(el('span', c.photo_error, 'sub err'));
       ul.append(li);
     }
   }
 
   function price(v) {
-    return typeof v === 'number' && isFinite(v) ? Math.round(v).toLocaleString('fr-FR') + ' €' : null;
+    return typeof v === 'number' && isFinite(v) ? tr('popup_price', Math.round(v).toLocaleString(C.locale())) : null;
   }
 
   // The list is C.todoView's: the SAME selection as the autopilot's queue (C.todoSelect), so the number in the title
@@ -56,7 +58,7 @@
       head.dataset.group = g.key;
       if (g.note) head.append(el('span', g.note, 'sub'));
       if (g.retry) {
-        const b = el('button', 'Réessayer');
+        const b = el('button', tr('popup_retry'));
         b.type = 'button'; b.dataset.retry = '1';
         head.append(' ', b);
       }
@@ -67,16 +69,16 @@
         const link = C.isAllowedAdUrl(it.url) && C.mayCapture(it.url, allowed), a = el(link ? 'a' : 'span', it.title || it.url);
         if (link) { a.href = it.url; a.target = '_blank'; a.rel = 'noopener'; }
         li.dataset.group = g.key;
-        li.append(a, el('span', [it.city, price(it.price), C.todoReason(it) || null, seen ? 'déjà ouverte' : null].filter(Boolean).join(' · '), 'sub'));
+        li.append(a, el('span', [it.city, price(it.price), C.todoReason(it) || null, seen ? tr('popup_already') : null].filter(Boolean).join(' · '), 'sub'));
         ul.append(li);
       }
-      if (apart && g.items.length > SHOWN_APART) ul.append(el('li', '… et ' + (g.items.length - SHOWN_APART) + ' autre(s)', 'muted'));
+      if (apart && g.items.length > SHOWN_APART) ul.append(el('li', tr('popup_andMore', g.items.length - SHOWN_APART), 'muted'));
     }
     const next = view.items.filter(it => !(opened[it.url] && now - opened[it.url] < OPENED_TTL_MS));
     ul.hidden = !view.groups.length;
     $('open5').disabled = !next.length;
-    $('open5').textContent = next.length && next.length < BATCH ? 'Ouvrir les ' + next.length + ' restantes' : 'Ouvrir les 5 suivantes';
-    if (next.length === 1) $('open5').textContent = 'Ouvrir la dernière';
+    $('open5').textContent = next.length && next.length < BATCH ? tr('popup_openN', next.length) : tr('popup_open5');
+    if (next.length === 1) $('open5').textContent = tr('popup_openLast');
     return next;
   }
 
@@ -88,25 +90,25 @@
     const n = view.count - view.photos, state = $('todo-state');
     const apart = k => (view.groups.find(g => g.key === k) || { items: [] }).items.length;
     const unopenable = (d.unopenable || 0) + apart('unopenable');
-    $('todo-title').textContent = 'Annonces à compléter (' + n + ')' + (view.photos ? ' · photos à récupérer (' + view.photos + ')' : '');
+    $('todo-title').textContent = tr('popup_todoTitleN', n) + (view.photos ? ' · ' + tr('popup_todoPhotos', view.photos) : '');
     state.className = 'muted';
-    state.textContent = [view.count ? '' : 'Rien à ouvrir pour l\'instant.',
-      view.hidden ? view.hidden + ' hors critères, non ouvertes (réglages : « ouvrir aussi les annonces hors critères »).' : '',
-      unopenable ? unopenable + ' non ouvrables : Affût n\'en connaît que le lien de l\'e-mail d\'alerte, pas l\'adresse de l\'annonce.' : '',
-      view.waiting ? view.waiting + ' déjà capturée(s), en attente de traitement par Affût.' : ''].filter(Boolean).join(' ');
+    state.textContent = [view.count ? '' : tr('popup_nothing'),
+      view.hidden ? tr('popup_hidden', view.hidden) : '',
+      unopenable ? tr('popup_unopenable', unopenable) : '',
+      view.waiting ? tr('popup_waiting', view.waiting) : ''].filter(Boolean).join(' ');
     state.hidden = !state.textContent;
     renderTodo();
   }
 
   async function showTodo(cfg) {
     const state = $('todo-state');
-    if (!cfg.ready) { state.textContent = 'Disponible une fois l\'extension configurée.'; return; }
+    if (!cfg.ready) { state.textContent = tr('popup_needsConfig'); return; }
     // criteria=in: without the ads out of the owners' criteria, unless a site's option asks for them (an older server
     // ignores the parameter: they are then set aside here, by the same rule)
     const settings = C.apSettings((await chrome.storage.local.get('apSettings')).apSettings);
     const all = C.AP_SITES.some(site => settings[site] && settings[site].outOfCriteria);
     const r = await Net.call('api/capture/todo?photos=1&criteria=' + (all ? 'all' : 'in'), {}, cfg);
-    if (!r.ok || !Array.isArray(r.data.items)) { state.textContent = 'Liste indisponible : ' + (r.error || 'réponse inattendue') + '.'; state.className = 'err'; return; }
+    if (!r.ok || !Array.isArray(r.data.items)) { state.textContent = tr('popup_listUnavailable', r.error || tr('msg_unexpected')); state.className = 'err'; return; }
     todoData = { items: r.data.items.filter(it => it && typeof it.url === 'string'), counts: r.data.counts_by_site || null, unopenable: Number(r.data.unopenable) || 0,
       granted: (await Net.grants()).hosts, blocked: todoData ? todoData.blocked : {} };
     await buildTodo();
@@ -155,8 +157,8 @@
     const bar = el('div', null, 'bar'), name = el('strong', label + ' '), btns = el('span');
     name.id = 'ap-name-' + site;
     name.append(mk('span', 'ap-flag', 'OFF', 'flag'));
-    const unblock = mk('button', 'ap-unblock', 'Débloquer'), toggle = mk('button', 'ap-toggle', 'Activer'), allow = mk('button', 'ap-allow', 'Autoriser ' + label, 'primary');
-    const cont = mk('button', 'ap-continue', 'Continuer', 'primary');
+    const unblock = mk('button', 'ap-unblock', tr('popup_unblock')), toggle = mk('button', 'ap-toggle', tr('popup_enable')), allow = mk('button', 'ap-allow', tr('popup_allow', label), 'primary');
+    const cont = mk('button', 'ap-continue', tr('popup_continue'), 'primary');
     for (const b of [unblock, toggle, allow, cont]) b.type = 'button';
     unblock.hidden = true; allow.hidden = true; cont.hidden = true;
     toggle.setAttribute('aria-pressed', 'false');
@@ -164,13 +166,13 @@
     bar.append(name, btns);
     const state = mk('p', 'ap-state', '', 'muted'), last = mk('p', 'ap-last', '', 'muted'), access = mk('p', 'ap-access', '', 'muted');
     state.setAttribute('role', 'status'); last.hidden = true; access.hidden = true;
-    const walkP = el('p', null, 'walk'), walk = mk('button', 'ap-walk', 'Relancer la recherche depuis la page 1'), pin = mk('button', 'ap-pin', 'Utiliser la recherche de cet onglet');
+    const walkP = el('p', null, 'walk'), walk = mk('button', 'ap-walk', tr('popup_walkFromFirst')), pin = mk('button', 'ap-pin', tr('popup_usePinned'));
     walk.type = 'button'; walk.hidden = true; pin.type = 'button'; pin.hidden = true; walkP.append(walk, ' ', pin);
     const info = mk('p', 'ap-walkinfo', '', 'muted');
     info.hidden = true;
-    const diag = mk('details', 'ap-diag', null, 'diag'), copy = mk('button', 'ap-diag-copy', 'Copier'), copied = mk('span', 'ap-diag-copied', '', 'muted');
+    const diag = mk('details', 'ap-diag', null, 'diag'), copy = mk('button', 'ap-diag-copy', tr('popup_copy')), copied = mk('span', 'ap-diag-copied', '', 'muted');
     diag.hidden = true; copy.type = 'button'; copied.setAttribute('role', 'status');
-    diag.append(el('summary', 'Détails'), mk('pre', 'ap-diag-text', ''), copy, ' ', copied);
+    diag.append(el('summary', tr('popup_details')), mk('pre', 'ap-diag-text', ''), copy, ' ', copied);
     row.append(bar, last, state, access, walkP, info, diag);
     $('ap-rows').append(row);
     rows.add(site);
@@ -184,13 +186,13 @@
 
   function showConfig(c) {
     if (!c) return;
-    const st = c.state || {}, d = new Date(c.updated_at), date = isNaN(d) ? '?' : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
-    $('config-info').textContent = (c.builtin ? 'Règles intégrées à l\'extension' : 'Configuration du serveur') + ' : version ' + c.config_version + ' du ' + date +
-      ' · sites : ' + c.sites.map(s => s.label + (s.validated ? '' : ' (règles à valider)')).join(', ') + '.' +
-      (c.fetched_at ? ' Reçue ' + when(new Date(c.fetched_at).toISOString()) + '.' : '') + (st.checked_at ? ' Dernière vérification ' + when(new Date(st.checked_at).toISOString()) + '.' : '');
+    const st = c.state || {}, d = new Date(c.updated_at), date = isNaN(d) ? '?' : d.toLocaleDateString(C.locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+    $('config-info').textContent = tr('popup_cfgLine', [tr(c.builtin ? 'popup_cfgBuiltin' : 'popup_cfgServer'), c.config_version, date,
+      c.sites.map(s => s.label + (s.validated ? '' : ' (' + tr('popup_rulesToValidate') + ')')).join(', ')]) +
+      (c.fetched_at ? ' ' + tr('popup_cfgReceived', when(new Date(c.fetched_at).toISOString())) : '') + (st.checked_at ? ' ' + tr('popup_cfgChecked', when(new Date(st.checked_at).toISOString())) : '');
     const warn = $('config-warning');
     warn.hidden = !(st.needs_update || (st.error && !st.ok));
-    warn.textContent = st.needs_update ? 'Mise à jour de l\'extension nécessaire : la configuration du serveur demande une version plus récente que la ' + c.version + '. Les règles précédentes restent utilisées.'
+    warn.textContent = st.needs_update ? tr('popup_cfgNeedsUpdate', c.version)
       : st.error ? st.error + '.' : '';
   }
   // The walk of a site's search, in plain words (C.walkLine): in progress, held after a verification of the site
@@ -199,12 +201,12 @@
   function walkLine(site, s, now) {
     const parts = [C.walkLine({ walk: s.walk, lastWalk: s.lastWalk, now, time: ms => when(new Date(ms).toISOString()) })].filter(Boolean);
     const st = serverStart[site];
-    const fmt = ms => new Date(ms).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' à ' + new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const fmt = ms => tr('popup_dateAt', [new Date(ms).toLocaleDateString(C.locale(), { day: '2-digit', month: '2-digit' }), new Date(ms).toLocaleTimeString(C.locale(), { hour: '2-digit', minute: '2-digit' })]);
     if (st) parts.push(C.walkDueLine(st, now, fmt));
     else {
       const sw = serverWalks[site];
-      if (sw && sw.last_complete) parts.push('Dernier parcours complet reçu par Affût : ' + when(sw.last_complete.received_at) + ' (' + sw.last_complete.n_pages + ' pages, ' + sw.last_complete.n_ads + ' annonces).');
-      else if (sw) parts.push('Affût n\'a encore reçu aucun parcours complet de ce site.');
+      if (sw && sw.last_complete) parts.push(tr('popup_lastWalk', [when(sw.last_complete.received_at), C.plural(sw.last_complete.n_pages, 'n_page_') + ', ' + C.plural(sw.last_complete.n_ads, 'n_ad_')]));
+      else if (sw) parts.push(tr('popup_noWalkYet'));
     }
     return parts.join(' ');
   }
@@ -230,23 +232,22 @@
       const allow = $('ap-allow-' + site), access = $('ap-access-' + site), need = s.access && s.access.missing.length > 0;
       $('ap-name-' + site).firstChild.textContent = s.label + ' ';
       allow.hidden = !need; allow.disabled = false;
-      allow.textContent = (s.access.pages ? 'Autoriser les photos de ' : 'Autoriser ') + s.label;
+      allow.textContent = tr(s.access.pages ? 'popup_allowPhotos' : 'popup_allow', s.label);
       access.hidden = !need && s.validated;
       access.className = need ? 'err' : 'muted';
-      access.textContent = need ? (s.access.pages ? 'Photos non récupérées tant que vous n\'avez pas autorisé : ' : 'Rien n\'est capturé sur ce site tant que vous ne l\'avez pas autorisé : ') +
-        s.access.missing.map(o => o.replace(/^https:\/\/|\/\*$/g, '')).join(', ') + '.'
-        : !s.validated ? 'Règles de ce site encore à valider : les pages sont envoyées telles quelles à Affût, qui apprendra leur structure.' : '';
+      access.textContent = need ? tr(s.access.pages ? 'popup_accessPhotos' : 'popup_accessAll', s.access.missing.map(o => o.replace(/^https:\/\/|\/\*$/g, '')).join(', '))
+        : !s.validated ? tr('popup_unvalidated') : '';
       if (!s.access.pages) {                               // not approved: nothing but the button
         for (const id of ['ap-toggle-', 'ap-unblock-', 'ap-continue-', 'ap-walk-', 'ap-last-', 'ap-walkinfo-', 'ap-diag-']) $(id + site).hidden = true;
-        $('ap-flag-' + site).textContent = 'NON AUTORISÉ'; $('ap-flag-' + site).className = 'flag';
+        $('ap-flag-' + site).textContent = tr('popup_flagNotAllowed'); $('ap-flag-' + site).className = 'flag';
         $('ap-state-' + site).textContent = '';
         continue;
       }
       const b = $('ap-toggle-' + site), flag = $('ap-flag-' + site), state = $('ap-state-' + site), last = $('ap-last-' + site), unblock = $('ap-unblock-' + site);
       const blocked = !s.on && !!s.block;
-      flag.textContent = s.on ? 'ON' : blocked ? 'BLOQUÉ' : 'OFF';
+      flag.textContent = s.on ? 'ON' : blocked ? tr('popup_flagBlocked') : 'OFF';
       flag.className = 'flag' + (s.on ? ' on' : blocked ? ' blocked' : '');
-      b.textContent = s.on ? 'Arrêter' : 'Activer';
+      b.textContent = tr(s.on ? 'popup_stop' : 'popup_enable');
       b.setAttribute('aria-pressed', s.on ? 'true' : 'false');
       b.className = s.on ? '' : 'primary';
       b.hidden = blocked; b.disabled = false;
@@ -256,13 +257,13 @@
       if (gated) b.title = gate.text; else b.removeAttribute('title');
       unblock.hidden = !blocked;
       const cap = n => (n > 0 ? ' / ' + n : '');
-      const today = 'Aujourd\'hui : ' + s.today + cap(s.settings.dayCap) + ' page(s).';
+      const today = tr('popup_today', s.today + cap(s.settings.dayCap));
       if (s.on) {
-        const wait = s.phase === 'waiting' ? 'prochaine page dans ' + Math.max(0, Math.ceil((s.nextAt - now) / 1000)) + ' s' : 'page en cours de chargement';
-        state.textContent = wait.charAt(0).toUpperCase() + wait.slice(1) + '. Session : ' + s.run + cap(s.settings.runCap) + '. ' + today +
-          (s.walking ? (s.mode === 'scroll' ? ' Parcours de la recherche par défilement, les annonces à ouvrir suivront.' : ' Parcours de la recherche depuis sa page 1, les annonces à ouvrir suivront.') : '');
+        const wait = s.phase === 'waiting' ? tr('popup_nextIn', Math.max(0, Math.ceil((s.nextAt - now) / 1000))) : tr('popup_pageLoading');
+        state.textContent = tr('popup_onState', [wait, s.run + cap(s.settings.runCap), today,
+          s.walking ? ' ' + tr(s.mode === 'scroll' ? 'popup_walkingScroll' : 'popup_walkingPages') : '']);
       } else {
-        state.textContent = 'Une page toutes les ' + s.settings.intervalS + ' s' + (s.settings.variationPct > 0 && s.settings.intervalS > 0 ? ' (± ' + s.settings.variationPct + ' %)' : '') + '. ' + today;
+        state.textContent = tr('popup_idleState', [s.settings.intervalS, s.settings.variationPct > 0 && s.settings.intervalS > 0 ? ' (' + tr('popup_variation', s.settings.variationPct) + ')' : '', today]);
       }
       showDiag(site, s.on ? null : s.last);
       const walk = $('ap-walk-' + site), info = $('ap-walkinfo-' + site);
@@ -274,7 +275,7 @@
       const pin = $('ap-pin-' + site);
       pin.hidden = !mine || mine === restart || s.on;
       pin.dataset.url = mine || '';
-      walk.textContent = s.mode === 'scroll' ? 'Relancer la recherche depuis le début' : 'Relancer la recherche depuis la page 1';
+      walk.textContent = tr(s.mode === 'scroll' ? 'popup_walkFromStart' : 'popup_walkFromFirst');
       info.textContent = walkLine(site, s, now);
       info.className = s.walk && s.walk.held ? 'err' : 'muted';
       info.hidden = !info.textContent;
@@ -284,10 +285,10 @@
       const why = C.apWhy(Object.assign({}, s, { todoCount: view.bySite[site] || 0 }), now, ms => when(new Date(ms).toISOString()));
       last.hidden = false;
       last.className = 'why ' + (gated ? 'muted' : no ? 'err' : why.tone === 'on' ? 'ok' : why.tone);
-      last.textContent = gated ? gate.text : no ? 'Non démarré : ' + no : why.text + (/[.!?]$/.test(why.text) ? '' : '.');
+      last.textContent = gated ? gate.text : no ? tr('popup_notStarted', no) : why.text + (/[.!?]$/.test(why.text) ? '' : '.');
       const cont = $('ap-continue-' + site);
       cont.hidden = !why.canContinue || !!no || gated;
-      cont.textContent = 'Continuer (' + why.more + ' de plus)';
+      cont.textContent = tr('popup_continueMore', why.more);
       cont.disabled = false;
       b.className = s.on || why.canContinue || gated ? '' : 'primary';
     }
@@ -313,7 +314,7 @@
     $('ap-allow-' + site).addEventListener('click', async () => {      // the owner's click: Chrome's own prompt follows
       $('ap-allow-' + site).disabled = true;
       const ok = await Net.approveSite(site);
-      if (!ok) { $('ap-access-' + site).textContent = 'Chrome n\'a pas autorisé ce site.'; $('ap-allow-' + site).disabled = false; return; }
+      if (!ok) { $('ap-access-' + site).textContent = tr('popup_chromeRefusedSite'); $('ap-allow-' + site).disabled = false; return; }
       showAutopilot(await chrome.runtime.sendMessage({ type: 'grants-changed' }));
     });
     $('ap-pin-' + site).addEventListener('click', async () => {        // stored on the server: survives a browser restart, a reinstall
@@ -323,7 +324,7 @@
       const r = await Net.call('api/capture/walk-start', { body: { site, url } });
       b.disabled = false;
       if (r.ok && r.data.start) { serverStart[site] = r.data.start; b.hidden = true; refreshAutopilot(); }
-      else { $('ap-walkinfo-' + site).hidden = false; $('ap-walkinfo-' + site).className = 'err'; $('ap-walkinfo-' + site).textContent = 'Recherche non enregistrée : ' + (r.error || 'refusée par Affût') + '.'; }
+      else { $('ap-walkinfo-' + site).hidden = false; $('ap-walkinfo-' + site).className = 'err'; $('ap-walkinfo-' + site).textContent = tr('popup_pinFailed', r.error || tr('popup_refused')); }
     });
     $('ap-toggle-' + site).addEventListener('click', async () => {
       const on = $('ap-toggle-' + site).getAttribute('aria-pressed') === 'true';
@@ -347,12 +348,12 @@
     });
     $('ap-diag-copy-' + site).addEventListener('click', async () => {
       const text = $('ap-diag-text-' + site).textContent, note = $('ap-diag-copied-' + site);
-      try { await navigator.clipboard.writeText(text); note.textContent = 'Copié.'; }
+      try { await navigator.clipboard.writeText(text); note.textContent = tr('popup_copied'); }
       catch (e) {                                              // clipboard refused: select the text, Ctrl+C does the rest
         const r = document.createRange();
         r.selectNodeContents($('ap-diag-text-' + site));
         const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
-        note.textContent = 'Texte sélectionné : Ctrl+C pour copier.';
+        note.textContent = tr('popup_selected');
       }
     });
     $('ap-unblock-' + site).addEventListener('click', async () => {
@@ -364,13 +365,13 @@
 
   $('config-refresh').addEventListener('click', async () => {
     const b = $('config-refresh'), out = $('config-result');
-    b.disabled = true; out.textContent = 'Vérification…'; out.className = 'muted';
+    b.disabled = true; out.textContent = tr('popup_checking'); out.className = 'muted';
     let s = null;
     try { s = await chrome.runtime.sendMessage({ type: 'config-refresh' }); } catch (e) { /* worker restarting */ }
     b.disabled = false;
     const r = s && s.refreshed;
     out.className = r && r.ok ? 'ok' : 'err';
-    out.textContent = !r ? 'Pas de réponse.' : r.ok ? 'Configuration à jour (version ' + r.served_version + ').' : r.needs_update ? 'Mise à jour de l\'extension nécessaire.' : 'Non appliquée.';
+    out.textContent = !r ? tr('popup_noReply') : r.ok ? tr('popup_cfgUpToDate', r.served_version) : r.needs_update ? tr('popup_updateNeeded') : tr('popup_notApplied');
     if (s) { await Net.loadStoredConfig(); showAutopilot(s); }
   });
 
